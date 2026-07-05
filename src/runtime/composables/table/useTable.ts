@@ -32,6 +32,7 @@ export interface UseTableReturn<T> {
   tblContextMenuItems: Ref<ContextMenuItem[]>
   deletingRowKey: Ref<number | null>
   editingRowKey: Ref<number | null>
+  activeActionRowKey: Ref<number | null>
 }
 
 export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
@@ -228,7 +229,7 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
     fetchList
   })
 
-  const { getRowActions, generateActionColumn, deletingRowKey, editingRowKey } = rowActionsComposable
+  const { getRowActions, generateActionColumn, deletingRowKey, editingRowKey, activeActionRowKey } = rowActionsComposable
 
   // Generate final columns with all processing
   const columns = computed<VColumn<T>[]>(() => {
@@ -330,6 +331,8 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
           highlightClass = '!bg-(--ui-color-error-50) dark:!bg-(--ui-color-error-900)'
         } else if (editingRowKey.value !== null && editingRowKey.value === rowKeyValue) {
           highlightClass = '!bg-(--ui-color-primary-50) dark:!bg-(--ui-color-primary-900)'
+        } else if (activeActionRowKey.value !== null && activeActionRowKey.value === rowKeyValue) {
+          highlightClass = '!bg-muted'
         }
         const existingClass = typeof existingTdClass === 'function' ? existingTdClass(cell) : (existingTdClass || '')
         return [existingClass, highlightClass].filter(Boolean).join(' ')
@@ -457,6 +460,7 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
     // others
     tblContextMenuItems,
     deletingRowKey,
-    editingRowKey
+    editingRowKey,
+    activeActionRowKey
   } as UseTableReturn<T>
 }

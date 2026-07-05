@@ -47,6 +47,18 @@ export function useTableRowActions<T>(props: {
   const actionLoadingRowIdxSet = ref<Set<number>>(new Set())
   const deletingRowKey = ref<number | null>(null)
   const editingRowKey = ref<number | null>(null)
+  const activeActionRowKey = ref<number | null>(null)
+
+  function updateActiveActionRow(row: TableRow<T>, open: boolean) {
+    const key = row.original[rowKey] as number
+    if (open) {
+      activeActionRowKey.value = key
+      return
+    }
+    if (activeActionRowKey.value === key) {
+      activeActionRowKey.value = null
+    }
+  }
 
   function getRowActions(row: TableRow<T>) {
     const actionItems: DropdownMenuItem[] = []
@@ -205,10 +217,11 @@ export function useTableRowActions<T>(props: {
           h(
             UDropdownMenu,
             {
-              content: {
+              'content': {
                 align: 'end'
               },
-              items: getRowActions(row)
+              'items': getRowActions(row),
+              'onUpdate:open': (open: boolean) => updateActiveActionRow(row, open)
             },
             {
               'default': () => h(UButton, {
@@ -238,6 +251,7 @@ export function useTableRowActions<T>(props: {
     generateActionColumn,
     actionLoadingRowIdxSet,
     deletingRowKey,
-    editingRowKey
+    editingRowKey,
+    activeActionRowKey
   }
 }
