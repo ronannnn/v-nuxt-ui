@@ -28,6 +28,7 @@ const list = defineModel<Column[]>('list', { required: true })
       class="min-w-48 border border-dashed border-default rounded-md p-2"
       enable-bottom-transparent
       enable-top-transparent
+      viewport-class="!overscroll-auto"
     >
       <Dnd
         v-model="list"
