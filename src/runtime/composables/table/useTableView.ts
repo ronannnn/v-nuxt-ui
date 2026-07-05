@@ -60,6 +60,7 @@ const PINNED_POSITION_CLASS = [
   '[&_td[data-pinned=right]]:!duration-150'
 ].join(' ')
 const PINNED_HOVER_CLASS = '[&_tbody_tr:hover_td[data-pinned=left]]:!bg-muted [&_tbody_tr:hover_td[data-pinned=right]]:!bg-muted'
+const PINNED_SELECTED_CLASS = '[&_tbody_tr[data-selected=true]_td[data-pinned=left]]:!bg-muted [&_tbody_tr[data-selected=true]_td[data-pinned=right]]:!bg-muted'
 const HIDE_LAST_ROW_BORDER_CLASS = '[&_tbody_tr:last-child_td]:border-b-0'
 const TABLE_ROOT_CLASS = 'relative overflow-clip'
 const TABLE_HEAD_CLASS = '!bg-default !backdrop-blur-none'
@@ -154,7 +155,7 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
     showRightPinnedShadow.value ? PINNED_SHADOW_CLASSES.right.show : PINNED_SHADOW_CLASSES.right.hide
   ])
 
-  const tblClasses = computed(() => [pinnedShadowClasses.value, EXPANDED_ROW_CLASS, PINNED_POSITION_CLASS, PINNED_HOVER_CLASS, hasVerticalOverflow.value && HIDE_LAST_ROW_BORDER_CLASS])
+  const tblClasses = computed(() => [pinnedShadowClasses.value, EXPANDED_ROW_CLASS, PINNED_POSITION_CLASS, PINNED_HOVER_CLASS, PINNED_SELECTED_CLASS, hasVerticalOverflow.value && HIDE_LAST_ROW_BORDER_CLASS])
   const tblUi = computed(() => ({ root: TABLE_ROOT_CLASS, thead: TABLE_HEAD_CLASS, th: thClass.value, td: tdClass.value }))
   const tblProps = computed<TableProps<T>>(() => ({
     ...baseTblProps.value,
