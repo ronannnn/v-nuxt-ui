@@ -166,11 +166,11 @@ defineExpose({ focusField })
       </div>
     </ScrollArea>
     <!-- action bar -->
-    <div ref="actionBar" class="shrink-0 flex items-center gap-2.5 p-4">
+    <div ref="actionBar" class="shrink-0 flex flex-wrap items-center gap-2.5 p-4">
       <div class="flex-1 hidden min-w-0 sm:flex">
         <slot name="extra" />
       </div>
-      <div class="flex items-center gap-2.5">
+      <div class="flex min-w-0 flex-wrap items-center gap-2.5">
         <UButton
           v-if="!hideQueryButton"
           label="查询"
@@ -218,7 +218,7 @@ defineExpose({ focusField })
           @new="onNewField"
         />
       </div>
-      <div class="flex-1 flex justify-end items-center">
+      <div class="flex min-w-0 flex-1 justify-end items-center">
         <UFieldGroup size="sm">
           <UButton
             color="neutral"
