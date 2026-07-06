@@ -120,6 +120,27 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
       @update:open="tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen"
     >
       <template #content>
+        <div class="flex items-center gap-3 border-b border-default px-4 py-3">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <UIcon name="i-lucide-list-filter" class="size-5 shrink-0 text-primary" />
+            <div class="min-w-0">
+              <div class="truncate text-sm font-semibold text-highlighted">
+                筛选条件
+              </div>
+              <div class="truncate text-xs text-muted">
+                常用条件与高级条件
+              </div>
+            </div>
+          </div>
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            aria-label="关闭筛选条件"
+            @click="tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen?.(false)"
+          />
+        </div>
         <TableQueryWhere
           ref="proTableQueryWhere"
           v-bind="tblWhereQueryProps"
