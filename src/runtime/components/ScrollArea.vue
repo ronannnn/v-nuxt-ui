@@ -203,7 +203,7 @@ onActivated(() => {
     </Transition>
 
     <ScrollAreaViewport
-      :class="['size-full overscroll-contain', viewportClass]"
+      :class="['size-full overscroll-contain outline-none', viewportClass]"
       :style="viewportStyle"
       @scroll="onScrollWithSave"
     >
