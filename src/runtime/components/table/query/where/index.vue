@@ -1,8 +1,7 @@
 <script setup lang="ts" generic="T">
 import type { ComponentPublicInstance } from 'vue'
 import type { WhereQueryProps } from '#v/types'
-import { computed, ref, nextTick, useTemplateRef } from 'vue'
-import { useElementSize } from '@vueuse/core'
+import { ref, nextTick } from 'vue'
 import { useTableWhereQuery } from '#v/composables'
 import { useToast } from '@nuxt/ui/composables'
 import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue'
@@ -13,9 +12,7 @@ import TableQueryWhereSimpleItem from '#v/components/table/query/where/simple/it
 import TableQueryWhereNewer from '#v/components/table/query/where/Newer.vue'
 import ButtonConfirm from '#v/components/button/Confirm.vue'
 
-const props = defineProps<WhereQueryProps<T> & {
-  panelMaxHeight?: number
-}>()
+const props = defineProps<WhereQueryProps<T>>()
 
 defineSlots<{
   'extra'?: () => any
@@ -24,18 +21,6 @@ defineSlots<{
   'inner-left'?: () => any
   'inner-right'?: () => any
 }>()
-
-const actionBarRef = useTemplateRef<HTMLElement>('actionBar')
-const { height: actionBarHeight } = useElementSize(actionBarRef, undefined, { box: 'border-box' })
-const panelStyle = computed(() =>
-  props.panelMaxHeight ? { maxHeight: `${props.panelMaxHeight}px` } : undefined
-)
-const viewportStyle = computed(() => {
-  if (!props.panelMaxHeight) return undefined
-  return {
-    maxHeight: `${Math.max(0, props.panelMaxHeight - actionBarHeight.value)}px`
-  }
-})
 
 const {
   empty,
@@ -100,14 +85,13 @@ defineExpose({ focusField })
 
 <template>
   <div
-    class="flex h-fit max-h-full flex-col divide-y divide-default overflow-hidden"
-    :style="panelStyle"
+    class="flex min-h-0 max-h-full flex-col divide-y divide-default overflow-hidden"
   >
     <ScrollArea
       v-if="!empty || $slots['inner-top'] || $slots['inner-bottom'] || $slots['inner-left'] || $slots['inner-right']"
-      class="!h-fit"
-      viewport-class="!h-auto"
-      :viewport-style="viewportStyle"
+      class="grid min-h-0 flex-1"
+      :enable-horizontal="false"
+      viewport-class="!min-h-0"
     >
       <div class="p-4 space-y-6">
         <div v-if="$slots['inner-top']">
@@ -166,7 +150,7 @@ defineExpose({ focusField })
       </div>
     </ScrollArea>
     <!-- action bar -->
-    <div ref="actionBar" class="shrink-0 flex flex-wrap items-center gap-2.5 p-4">
+    <div class="shrink-0 flex flex-wrap items-center gap-2.5 p-4">
       <div class="flex-1 hidden min-w-0 sm:flex">
         <slot name="extra" />
       </div>

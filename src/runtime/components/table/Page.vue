@@ -1,6 +1,5 @@
 <script setup lang="ts" generic="T">
-import { computed, useId } from 'vue'
-import { useElementSize } from '@vueuse/core'
+import { useId } from 'vue'
 import type { VTableProps } from '#v/types'
 import { useProTableView } from '#v/composables/table/useTableView'
 import USlideover from '@nuxt/ui/components/Slideover.vue'
@@ -46,17 +45,10 @@ const {
   tblContextMenuItems,
   // view
   tableWidth,
-  tableDiv,
   updateTableWidth,
   tblClasses,
   tblUi
 } = useProTableView<T>(props)
-const { height: tableHeight } = useElementSize(tableDiv)
-const whereQueryPanelMaxHeight = computed(() => {
-  const inset = 16
-  const availableHeight = tableHeight.value - inset * 2
-  return Math.max(0, availableHeight)
-})
 
 // expose
 defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data })
@@ -114,13 +106,13 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
       :close="false"
       :portal="`#${tablePortalId}`"
       :ui="{
-        content: '!absolute z-3 h-fit overflow-hidden',
+        content: '!absolute z-3 flex h-fit max-h-[calc(100%-2rem)] flex-col overflow-hidden',
         overlay: 'z-1'
       }"
       @update:open="tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen"
     >
       <template #content>
-        <div class="flex items-center gap-3 border-b border-default px-4 py-3">
+        <div class="shrink-0 flex items-center gap-3 border-b border-default px-4 py-3">
           <div class="flex min-w-0 flex-1 items-center gap-3">
             <UIcon name="i-lucide-list-filter" class="size-5 shrink-0 text-primary" />
             <div class="min-w-0">
@@ -144,7 +136,6 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
         <TableQueryWhere
           ref="proTableQueryWhere"
           v-bind="tblWhereQueryProps"
-          :panel-max-height="whereQueryPanelMaxHeight"
           :trigger-fetching="async (fromStart: boolean) => {
             await tblWhereQueryProps.triggerFetching(fromStart)
             tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen?.(false)
