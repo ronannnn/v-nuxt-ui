@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const codeJson = ref(JSON.stringify({ name: 'John', age: 30, role: 'admin', permissions: ['read', 'write', 'delete'] }, null, 2))
-const codeSql = ref("SELECT u.name, u.email FROM users u WHERE u.status = 'active' ORDER BY u.created_at DESC LIMIT 10;")
+const codeSql = ref('SELECT u.name, u.email FROM users u WHERE u.status = \'active\' ORDER BY u.created_at DESC LIMIT 10;')
 </script>
 
 <template>

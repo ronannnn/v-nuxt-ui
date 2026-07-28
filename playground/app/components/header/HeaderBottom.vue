@@ -15,7 +15,7 @@ const items = computed(() => {
     .map(item => ({ ...item, children: undefined }))
     .map(item => ({
       ...item,
-      active: route.path.startsWith(item.to as string),
+      active: route.path.startsWith(item.to as string)
     }))
 })
 </script>

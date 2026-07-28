@@ -13,11 +13,11 @@ export default defineNuxtConfig({
     dirs: ['composables/**', 'constants/**']
   },
 
+  devtools: { enabled: true },
+
   css: [
     '~/assets/css/main.css'
   ],
-
-  devtools: { enabled: true },
 
   content: {
     build: {
@@ -39,6 +39,8 @@ export default defineNuxtConfig({
     '/docs': { redirect: '/docs/getting-started', prerender: false }
   },
 
+  compatibilityDate: '2025-01-01',
+
   i18n: {
     locales: [
       { code: 'en', name: 'English' },
@@ -49,7 +51,5 @@ export default defineNuxtConfig({
 
   vNuxtUI: {
     prefix: 'Pro'
-  },
-
-  compatibilityDate: '2025-01-01'
+  }
 })

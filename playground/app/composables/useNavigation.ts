@@ -5,27 +5,27 @@ import { mapContentNavigation } from '@nuxt/ui/utils/content'
 const categories = {
   components: [{
     id: 'data',
-    title: 'Data',
+    title: 'Data'
   }, {
     id: 'form',
-    title: 'Form',
+    title: 'Form'
   }, {
     id: 'overlay',
-    title: 'Overlay',
+    title: 'Overlay'
   }, {
     id: 'layout',
-    title: 'Layout',
+    title: 'Layout'
   }, {
     id: 'element',
-    title: 'Element',
+    title: 'Element'
   }],
   composables: [{
     id: 'composable',
-    title: 'Composables',
+    title: 'Composables'
   }, {
     id: 'utility',
-    title: 'Utilities',
-  }],
+    title: 'Utilities'
+  }]
 }
 
 function groupChildrenByCategory(items: ContentNavigationItem[], slug: string): ContentNavigationItem[] {
@@ -42,8 +42,7 @@ function groupChildrenByCategory(items: ContentNavigationItem[], slug: string): 
     if (item.category) {
       categorized[item.category as string] = categorized[item.category as string] || []
       categorized[item.category as string]?.push(item)
-    }
-    else {
+    } else {
       uncategorized.push(item)
     }
   }
@@ -57,7 +56,7 @@ function groupChildrenByCategory(items: ContentNavigationItem[], slug: string): 
       groups.push({
         title: 'Overview',
         path: `/docs/${slug}`,
-        children: withoutChildren?.map(item => ({ ...item, icon: undefined })),
+        children: withoutChildren?.map(item => ({ ...item, icon: undefined }))
       })
     }
 
@@ -69,7 +68,7 @@ function groupChildrenByCategory(items: ContentNavigationItem[], slug: string): 
       groups.push({
         title: category.title,
         path: `/docs/${slug}`,
-        children: categorized[category.id],
+        children: categorized[category.id]
       })
     }
   }
@@ -79,7 +78,7 @@ function groupChildrenByCategory(items: ContentNavigationItem[], slug: string): 
 
 export const useNavigation = (navigation: Ref<ContentNavigationItem[] | undefined>) => {
   const rootNavigation = computed(() =>
-    navigation.value?.[0]?.children as ContentNavigationItem[] || [],
+    navigation.value?.[0]?.children as ContentNavigationItem[] || []
   )
 
   const navigationByCategory = computed(() => {
@@ -113,6 +112,6 @@ export const useNavigation = (navigation: Ref<ContentNavigationItem[] | undefine
     rootNavigation,
     navigationByCategory,
     findSurround,
-    findBreadcrumb,
+    findBreadcrumb
   }
 }

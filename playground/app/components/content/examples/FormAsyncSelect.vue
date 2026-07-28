@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VFormFieldProps, ApiGroup } from '#v/types'
+import type { VFormFieldProps } from '#v/types'
 import { ref } from 'vue'
 
 interface Department {
