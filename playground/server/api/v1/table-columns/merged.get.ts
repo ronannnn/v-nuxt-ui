@@ -67,5 +67,5 @@ export default defineEventHandler(async (event) => {
   // Sort by order
   mergedColumns.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 
-  return { error: null, data: mergedColumns }
+  return { code: 0, showType: 0, success: true, data: mergedColumns }
 })

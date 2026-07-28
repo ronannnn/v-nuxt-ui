@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!table) {
     throw createError({ statusCode: 404, message: 'Table not found' })
   }
-  return { error: null, data: table }
+  return { code: 0, showType: 0, success: true, data: table }
 })

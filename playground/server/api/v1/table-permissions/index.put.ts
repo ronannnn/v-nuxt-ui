@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!permission) {
     throw createError({ statusCode: 404, message: 'TablePermission not found' })
   }
-  return { error: null, data: permission }
+  return { code: 0, showType: 0, success: true, data: permission }
 })

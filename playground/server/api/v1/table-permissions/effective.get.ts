@@ -79,5 +79,5 @@ export default defineEventHandler(async (event) => {
     columns
   }
 
-  return { error: null, data: result }
+  return { code: 0, showType: 0, success: true, data: result }
 })

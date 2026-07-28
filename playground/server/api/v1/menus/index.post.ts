@@ -2,5 +2,5 @@
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const menu = createMenu(body)
-  return { error: null, data: menu }
+  return { code: 0, showType: 0, success: true, data: menu }
 })

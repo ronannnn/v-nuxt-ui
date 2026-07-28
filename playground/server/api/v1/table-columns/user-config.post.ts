@@ -28,5 +28,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return { error: null, data: null }
+  return { code: 0, showType: 0, success: true, data: null }
 })

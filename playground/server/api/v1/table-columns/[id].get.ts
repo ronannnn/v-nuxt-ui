@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!column) {
     throw createError({ statusCode: 404, message: 'TableColumn not found' })
   }
-  return { error: null, data: column }
+  return { code: 0, showType: 0, success: true, data: column }
 })

@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!edge) {
     throw createError({ statusCode: 404, message: 'Flow edge not found' })
   }
-  return { error: null, data: edge }
+  return { code: 0, showType: 0, success: true, data: edge }
 })

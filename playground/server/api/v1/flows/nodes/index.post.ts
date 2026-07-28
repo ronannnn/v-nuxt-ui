@@ -2,5 +2,5 @@
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const node = createFlowNode(body)
-  return { error: null, data: node }
+  return { code: 0, showType: 0, success: true, data: node }
 })

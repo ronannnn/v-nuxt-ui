@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    error: null,
+    code: 0, showType: 0, success: true,
     data: {
       list: filtered,
       total: filtered.length,

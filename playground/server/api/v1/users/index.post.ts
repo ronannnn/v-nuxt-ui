@@ -6,5 +6,5 @@ export default defineEventHandler(async (event) => {
   if (tablePermissions && Array.isArray(tablePermissions)) {
     saveUserTablePermissions(user.id, tablePermissions)
   }
-  return { error: null, data: enrichUserWithTablePermissions(user) }
+  return { code: 0, showType: 0, success: true, data: enrichUserWithTablePermissions(user) }
 })

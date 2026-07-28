@@ -2,5 +2,5 @@
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const flow = createFlow(body)
-  return { error: null, data: flow }
+  return { code: 0, showType: 0, success: true, data: flow }
 })

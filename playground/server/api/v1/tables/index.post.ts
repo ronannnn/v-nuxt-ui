@@ -2,5 +2,5 @@
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const table = createTable(body)
-  return { error: null, data: table }
+  return { code: 0, showType: 0, success: true, data: table }
 })

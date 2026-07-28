@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!node) {
     throw createError({ statusCode: 404, message: 'Flow node not found' })
   }
-  return { error: null, data: node }
+  return { code: 0, showType: 0, success: true, data: node }
 })

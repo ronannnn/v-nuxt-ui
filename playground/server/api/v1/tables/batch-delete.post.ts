@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   deleteTables(ids)
   // Also delete related table columns
   deleteTableColumns(ids.map((id: number) => id))
-  return { error: null, data: null }
+  return { code: 0, showType: 0, success: true, data: null }
 })

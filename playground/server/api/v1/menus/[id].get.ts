@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!menu) {
     throw createError({ statusCode: 404, message: 'Menu not found' })
   }
-  return { error: null, data: menu }
+  return { code: 0, showType: 0, success: true, data: menu }
 })

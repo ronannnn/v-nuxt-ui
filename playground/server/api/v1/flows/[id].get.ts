@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!flow) {
     throw createError({ statusCode: 404, message: 'Flow not found' })
   }
-  return { error: null, data: flow }
+  return { code: 0, showType: 0, success: true, data: flow }
 })
