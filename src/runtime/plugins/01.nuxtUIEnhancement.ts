@@ -1,6 +1,18 @@
 import { useToast } from '@nuxt/ui/composables'
 import { defineNuxtPlugin } from 'nuxt/app'
 
+declare module 'nuxt/app' {
+  interface NuxtApp {
+    $defaultToast(msg: string, desc?: string): void
+    $primaryToast(msg: string, desc?: string): void
+    $infoToast(msg: string, desc?: string): void
+    $successToast(msg: string, desc?: string): void
+    $warningToast(msg: string, desc?: string): void
+    $errorToast(msg: string, desc?: string): void
+    $toastNothingChanged(): void
+  }
+}
+
 export default defineNuxtPlugin(() => {
   const toast = useToast()
   return {

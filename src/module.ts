@@ -6,6 +6,13 @@ export interface ModuleOptions {
    * @default 'V'
    */
   prefix?: string
+
+  /**
+   * Built-in API plugin (token 注入、响应 toast、token 刷新)
+   * 如果项目已有自定义 api 插件，可设为 false 禁用
+   * @default true
+   */
+  api?: boolean
 }
 
 export default defineNuxtModule<ModuleOptions>({
@@ -18,7 +25,8 @@ export default defineNuxtModule<ModuleOptions>({
     dependencies: ['@nuxt/ui']
   },
   defaults: {
-    prefix: 'V'
+    prefix: 'V',
+    api: true
   },
   async setup(options, nuxt) {
     const { resolve } = createResolver(import.meta.url)
@@ -53,6 +61,10 @@ export default defineNuxtModule<ModuleOptions>({
     addPlugin(resolve('./runtime/plugins/02.dayjs'))
     addPlugin(resolve('./runtime/plugins/03.theme'))
     addPlugin(resolve('./runtime/plugins/04.head'))
+
+    if (options.api) {
+      addPlugin(resolve('./runtime/plugins/05.api'))
+    }
 
     // Ensure CJS deps are pre-bundled for Vite ESM compat
     nuxt.options.vite ??= {}

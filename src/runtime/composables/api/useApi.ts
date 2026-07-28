@@ -1,24 +1,20 @@
+import { ref } from 'vue'
 import type { Ref } from 'vue'
 import type { ApiGroup, BatchOprCommand, BatchSaveCommand, CountApi, ListApi, PageResult, RequestResult, QueryTemplate } from '#v/types'
-import { uuid, cloneJson } from '#v/utils'
-import { useFetch, useNuxtApp, type UseFetchOptions } from 'nuxt/app'
+import { cloneJson } from '#v/utils'
+import { useNuxtApp, type UseFetchOptions } from 'nuxt/app'
 
 type FetchResult<T> = Promise<{ data: Ref<RequestResult<T>> }>
 
-// 使用了带有auth的$fetch
+// 使用 raw $fetch（而非 Nuxt useFetch）以避免组件挂载后调用的限制
 export async function useApiFetch<T>(
   url: string | (() => string),
   options?: UseFetchOptions<T>
 ): FetchResult<T> {
-  const result = await useFetch(url, {
-    ...options,
-    $fetch: useNuxtApp().$api as typeof $fetch,
-    key: uuid()
-  })
-  return {
-    ...result,
-    data: result.data as Ref<RequestResult<T>>
-  }
+  const resolvedUrl = typeof url === 'function' ? url() : url
+  const api = useNuxtApp().$api as typeof $fetch
+  const result = await api(resolvedUrl, options as any)
+  return { data: ref(result) as Ref<RequestResult<T>> }
 }
 
 // 根据useApiFetch封装

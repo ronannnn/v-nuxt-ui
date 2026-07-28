@@ -76,25 +76,39 @@ useHead({
 </script>
 
 <template>
-  <UApp>
-    <NuxtLoadingIndicator
-      color="var(--ui-primary)"
-      :height="2"
-    />
+  <UTheme
+    :props="{
+      toaster: {
+        position: 'top-center',
+        progress: true,
+        duration: 2000
+      },
+      tooltip: {
+        delayDuration: 300,
+        disableHoverableContent: true
+      }
+    }"
+  >
+    <UApp>
+      <NuxtLoadingIndicator
+        color="var(--ui-primary)"
+        :height="2"
+      />
 
-    <div class="flex h-full">
-      <div class="flex-1 min-w-0">
-        <template v-if="!route.path.startsWith('/examples')">
-          <Header />
-        </template>
+      <div class="flex h-full">
+        <div class="flex-1 min-w-0">
+          <template v-if="!route.path.startsWith('/examples')">
+            <Header />
+          </template>
 
-        <NuxtLayout>
-          <NuxtPage
-            :page-key="route => route.fullPath"
-            :keepalive="{ max: 8 }"
-          />
-        </NuxtLayout>
+          <NuxtLayout>
+            <NuxtPage
+              :page-key="route => route.fullPath"
+              :keepalive="{ max: 8 }"
+            />
+          </NuxtLayout>
+        </div>
       </div>
-    </div>
-  </UApp>
+    </UApp>
+  </UTheme>
 </template>
