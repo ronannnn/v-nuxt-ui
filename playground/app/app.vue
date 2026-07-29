@@ -30,6 +30,10 @@ setGlobalSidebarMenus({
     icon: 'i-lucide-user-cog',
     to: '/examples/roles'
   }, {
+    label: '用户列表(Page)',
+    icon: 'i-lucide-users',
+    to: '/examples/users-page'
+  }, {
     label: '用户列表',
     icon: 'i-lucide-users',
     to: '/examples/users'
