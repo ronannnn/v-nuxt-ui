@@ -57,6 +57,7 @@ const onlyContentType = ['separator']
         :name="field.name"
         :label="field.label"
         :help="field.help"
+        :error="field.error"
         :required="field.required"
         :class="getColSpanClassFromResponsive(field.colSpan ?? '24')"
         :ui="{
