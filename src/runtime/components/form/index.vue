@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import type { FormTemplateProps } from '#v/types'
 import { isEmptyString, getColSpanClassFromResponsive } from '#v/utils'
-import { useTemplateRef, computed } from 'vue'
+import { useTemplateRef, computed, toValue } from 'vue'
 import FormField from './field/index.vue'
 import * as z from 'zod'
 
@@ -22,21 +22,35 @@ function toRequiredZodType(zodType?: z.ZodType): z.ZodType {
 
 const schema = computed(() => {
   const schemaObj: Record<string, z.ZodType> = {}
+  const requiredNames: string[] = []
   props.fields
     .filter(field => !field.hidden && !field.disabled)
     .forEach((field) => {
       if (!field.name) {
         return
       }
-      if (field.required === true) {
-        schemaObj[field.name] = toRequiredZodType(field.zodType)
-      } else if (field.required === false) { // 这里不能用!field.required，undefined的情况不去设置optional
+      const required = toValue(field.required) // 解包 ref/computed，普通数组中传入的 computed 不会自动解包
+      if (required === false) { // 这里不能用!required，undefined的情况不去设置optional
         schemaObj[field.name] = field.zodType?.optional() ?? z.any().optional()
+      } else if (required) {
+        schemaObj[field.name] = toRequiredZodType(field.zodType)
+        requiredNames.push(field.name)
       } else if (field.zodType) {
         schemaObj[field.name] = field.zodType
       }
     })
-  return z.object(schemaObj)
+  const objSchema = z.object(schemaObj)
+  // zod v4 的 z.object 会静默跳过「缺失且 schema 为 optional」的 key，这里手动兜住 required 字段 key 完全缺失的情况
+  if (requiredNames.length === 0) {
+    return objSchema
+  }
+  return objSchema.superRefine((obj, ctx) => {
+    for (const name of requiredNames) {
+      if (!(name in obj)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [name], message: '该字段为必填项' })
+      }
+    }
+  })
 })
 
 const normFields = computed(() => props.fields
@@ -45,7 +59,7 @@ const normFields = computed(() => props.fields
     ...field,
     required: field.required === undefined
       ? (field.zodType?.safeParse(undefined).success || field.disabled ? false : true)
-      : field.required
+      : toValue(field.required)
   })))
 
 defineExpose({
