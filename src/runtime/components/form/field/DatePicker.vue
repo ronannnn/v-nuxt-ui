@@ -1,11 +1,12 @@
 <script setup lang="ts" generic="T">
-import { ref, computed, useTemplateRef, nextTick } from 'vue'
+import { ref, computed, useTemplateRef, nextTick, inject } from 'vue'
 import type { ButtonProps } from '@nuxt/ui'
 import type { DateValue } from 'reka-ui'
 import dayjs from 'dayjs'
 import { useDate } from '#v/composables/useDate'
 import { dateFormat } from '#v/constants'
 import DatePickerInput from '#v/components/date-picker/Input.vue'
+import { formFieldInjectionKey } from '@nuxt/ui/composables'
 
 defineProps<{
   disabled?: boolean
@@ -42,6 +43,11 @@ const dateStrValue = computed<string | undefined>({
   }
 })
 const dateStrValueInput = useTemplateRef('dateStrValueInput')
+
+// 表单错误状态：UButton 不像 UInput 会自动消费表单错误，这里直接注入表单字段上下文
+const formField = inject(formFieldInjectionKey, undefined)
+const hasFormError = computed(() => !!formField?.value?.error)
+
 const dateStrInputFocus = () => {
   nextTick(() => {
     dateStrValueInput.value?.focus()
@@ -63,7 +69,7 @@ const dateStrInputFocus = () => {
     >
       <UButton
         :label="dateStrValue ?? ''"
-        color="neutral"
+        :color="hasFormError ? 'error' : 'neutral'"
         variant="outline"
         leading-icon="i-lucide-calendar"
         trailing-icon="i-lucide-chevron-down"
