@@ -9,20 +9,24 @@ const props = defineProps<FormTemplateProps<T>>()
 
 const form = useTemplateRef('form')
 
-// 显式 required: true 时强制必填：refine 会拦截 undefined/null/空字符串/空数组（即使 zodType 自带 optional/nullable 也能生效）
+// 显式 required 时强制必填：
+// 用 pipe 包裹，第一段拦截 undefined/null/空字符串/空数组（自定义消息），第二段保留原 zodType 的类型校验（min/enum 等）。
+// pipe 的可选特性由第一段（z.any()）决定，所以 z.object 不会把缺失的 key 静默跳过，各字段独立报错。
 function toRequiredZodType(zodType?: z.ZodType): z.ZodType {
-  const base: z.ZodType = zodType ?? z.any()
-  return base.refine(
-    (value: unknown) => value !== undefined && value !== null
-      && (typeof value !== 'string' || value.trim() !== '')
-      && !(Array.isArray(value) && value.length === 0),
-    { message: '该字段为必填项' }
+  return z.pipe(
+    z.any().superRefine((value: unknown, ctx) => {
+      if (value === undefined || value === null
+        || (typeof value === 'string' && value.trim() === '')
+        || (Array.isArray(value) && value.length === 0)) {
+        ctx.addIssue({ code: 'custom', message: '该字段为必填项' })
+      }
+    }),
+    zodType ?? z.any()
   )
 }
 
 const schema = computed(() => {
   const schemaObj: Record<string, z.ZodType> = {}
-  const requiredNames: string[] = []
   props.fields
     .filter(field => !field.hidden && !field.disabled)
     .forEach((field) => {
@@ -34,23 +38,11 @@ const schema = computed(() => {
         schemaObj[field.name] = field.zodType?.optional() ?? z.any().optional()
       } else if (required) {
         schemaObj[field.name] = toRequiredZodType(field.zodType)
-        requiredNames.push(field.name)
       } else if (field.zodType) {
         schemaObj[field.name] = field.zodType
       }
     })
-  const objSchema = z.object(schemaObj)
-  // zod v4 的 z.object 会静默跳过「缺失且 schema 为 optional」的 key，这里手动兜住 required 字段 key 完全缺失的情况
-  if (requiredNames.length === 0) {
-    return objSchema
-  }
-  return objSchema.superRefine((obj, ctx) => {
-    for (const name of requiredNames) {
-      if (!(name in obj)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [name], message: '该字段为必填项' })
-      }
-    }
-  })
+  return z.object(schemaObj)
 })
 
 const normFields = computed(() => props.fields
