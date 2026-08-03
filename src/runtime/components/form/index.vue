@@ -9,6 +9,17 @@ const props = defineProps<FormTemplateProps<T>>()
 
 const form = useTemplateRef('form')
 
+// 显式 required: true 时强制必填：refine 会拦截 undefined/null/空字符串/空数组（即使 zodType 自带 optional/nullable 也能生效）
+function toRequiredZodType(zodType?: z.ZodType): z.ZodType {
+  const base: z.ZodType = zodType ?? z.any()
+  return base.refine(
+    (value: unknown) => value !== undefined && value !== null
+      && (typeof value !== 'string' || value.trim() !== '')
+      && !(Array.isArray(value) && value.length === 0),
+    { message: '该字段为必填项' }
+  )
+}
+
 const schema = computed(() => {
   const schemaObj: Record<string, z.ZodType> = {}
   props.fields
@@ -17,11 +28,12 @@ const schema = computed(() => {
       if (!field.name) {
         return
       }
-      if (field.zodType) {
+      if (field.required === true) {
+        schemaObj[field.name] = toRequiredZodType(field.zodType)
+      } else if (field.required === false) { // 这里不能用!field.required，undefined的情况不去设置optional
+        schemaObj[field.name] = field.zodType?.optional() ?? z.any().optional()
+      } else if (field.zodType) {
         schemaObj[field.name] = field.zodType
-      }
-      if (field.required === false) { // 这里不能用!field.required，undefined的情况不去设置optional
-        schemaObj[field.name] = schemaObj[field.name]?.optional() ?? z.any().optional()
       }
     })
   return z.object(schemaObj)
