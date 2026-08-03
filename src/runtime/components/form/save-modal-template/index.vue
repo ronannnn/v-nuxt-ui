@@ -53,6 +53,11 @@ function computeDiff(): ConfirmDiffItem[] {
 
 const { submitting, startSubmitting, endSubmitting } = useSubmitting()
 
+// 暴露内层表单的校验方法，供父组件在需要时主动触发（如自定义提交按钮）
+defineExpose({
+  validate: () => form.value?.validate?.()
+})
+
 async function onSubmitWithValidation(e: Event) {
   e.preventDefault()
   e.stopPropagation()
