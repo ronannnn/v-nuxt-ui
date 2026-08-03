@@ -9,6 +9,16 @@ const modelValue = defineModel<T[] | undefined>('modelValue', { required: true }
 
 const modelValueWithValueField = ref(modelValue.value?.map(item => item[props.valueField]) as (string[] | number[] | undefined))
 
+// 外部修改 modelValue 时，同步内部的 id 列表
+watch(modelValue, (val) => {
+  const ids = val?.map(item => item[props.valueField] as string | number) as (string[] | number[] | undefined)
+  const currentIds = modelValueWithValueField.value ?? []
+  const nextIds = ids ?? []
+  if (nextIds.length !== currentIds.length || nextIds.some((id, i) => id !== currentIds[i])) {
+    modelValueWithValueField.value = ids
+  }
+})
+
 watch(
   [() => props.initModel, modelValueWithValueField],
   () => {
