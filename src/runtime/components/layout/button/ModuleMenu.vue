@@ -7,10 +7,10 @@ defineProps<{
 }>()
 
 const teams = ref([{
-  label: '维科技术',
+  label: '维科',
   avatar: {
     src: '/img/logo.png',
-    alt: '维科技术'
+    alt: '维科'
   }
 }])
 const selectedModule = ref(teams.value[0])
