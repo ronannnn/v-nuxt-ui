@@ -68,7 +68,7 @@ watch(
       :ui="{
         header: 'px-2.5',
         body: '!p-0',
-        footer: 'h-(--ui-footer-height)',
+        footer: 'h-(--ui-footer-height) !p-2.5',
         container: 'ease-in-out duration-360',
         gap: 'ease-in-out duration-360',
         inner: ['sidebar', 'floating'].includes(theme.sidebarVariant.value as string) && 'bg-default'
