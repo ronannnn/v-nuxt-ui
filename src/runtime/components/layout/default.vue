@@ -66,7 +66,8 @@ watch(
       :collapsible="theme.sidebarCollapsible.value"
       :side="theme.sidebarSide.value"
       :ui="{
-        body: 'px-0 sm:px-0',
+        header: 'px-2.5',
+        body: '!p-0',
         footer: 'h-(--ui-footer-height)',
         container: 'ease-in-out duration-360',
         gap: 'ease-in-out duration-360',
@@ -80,7 +81,7 @@ watch(
 
       <template #default="{ state }">
         <ScrollArea>
-          <div class="px-4 flex flex-col gap-2">
+          <div class="p-2.5 flex flex-col gap-2">
             <UNavigationMenu
               :items="sidebarMenus"
               :collapsed="state === 'collapsed'"
