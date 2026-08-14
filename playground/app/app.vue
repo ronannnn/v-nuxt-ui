@@ -52,13 +52,73 @@ setGlobalSidebarMenus({
     type: 'trigger',
     triggerTo: '/examples/menu-expand',
     children: [{
-      label: '用户列表',
-      icon: 'i-lucide-users',
-      to: '/examples/users'
+      label: '人员管理',
+      icon: 'i-lucide-users-round',
+      type: 'trigger',
+      triggerTo: '/examples/menu-expand/users',
+      children: [{
+        label: '用户资料',
+        icon: 'i-lucide-contact-round',
+        type: 'trigger',
+        triggerTo: '/examples/menu-expand/users/profiles',
+        children: [{
+          label: '用户列表',
+          icon: 'i-lucide-users',
+          to: '/examples/users'
+        }, {
+          label: '用户列表（页面版）',
+          icon: 'i-lucide-layout-list',
+          to: '/examples/users-page'
+        }]
+      }, {
+        label: '角色与权限',
+        icon: 'i-lucide-shield-check',
+        type: 'trigger',
+        triggerTo: '/examples/menu-expand/users/permissions',
+        children: [{
+          label: '角色列表',
+          icon: 'i-lucide-user-cog',
+          to: '/examples/roles'
+        }, {
+          label: '菜单列表',
+          icon: 'i-lucide-list-tree',
+          to: '/examples/menus'
+        }]
+      }]
     }, {
-      label: '流程列表',
-      icon: 'i-lucide-git-branch-plus',
-      to: '/examples/flows'
+      label: '流程管理',
+      icon: 'i-lucide-workflow',
+      type: 'trigger',
+      triggerTo: '/examples/menu-expand/flows',
+      children: [{
+        label: '流程设计',
+        icon: 'i-lucide-git-fork',
+        type: 'trigger',
+        triggerTo: '/examples/menu-expand/flows/design',
+        children: [{
+          label: '流程列表',
+          icon: 'i-lucide-git-branch-plus',
+          to: '/examples/flows'
+        }, {
+          label: '流程图',
+          icon: 'i-lucide-workflow',
+          to: '/examples/flow'
+        }]
+      }, {
+        label: '数据视图',
+        icon: 'i-lucide-chart-no-axes-combined',
+        type: 'trigger',
+        triggerTo: '/examples/menu-expand/flows/insights',
+        children: [{
+          label: '图表示例',
+          icon: 'i-lucide-chart-column-big',
+          to: '/examples/chart'
+        }, {
+          label: '表格系统配置',
+          icon: 'i-lucide-table',
+          to: '/examples/table-sys'
+        }]
+      }]
     }]
   }, {
     label: 'Table 系统配置',

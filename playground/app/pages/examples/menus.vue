@@ -3,18 +3,24 @@ definePageMeta({
   layout: 'examples'
 })
 
-const testProgrammaticNavigation = () => navigateTo('/examples/users')
+const testProgrammaticNavigation = (path: string) => navigateTo(path)
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3 p-4">
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <UButton
         icon="i-lucide-send"
-        label="测试跳转并展开菜单"
-        @click="testProgrammaticNavigation"
+        label="测试四级目录：用户列表"
+        @click="testProgrammaticNavigation('/examples/users')"
       />
-      <span class="text-sm text-muted">跳转至“菜单展开测试 / 用户列表”，验证父菜单是否自动展开。</span>
+      <UButton
+        color="neutral"
+        icon="i-lucide-send"
+        label="测试四级目录：流程列表"
+        @click="testProgrammaticNavigation('/examples/flows')"
+      />
+      <span class="text-sm text-muted">验证“菜单展开测试 / 二级目录 / 三级目录 / 页面”会完整自动展开。</span>
     </div>
 
     <ProSysMenuTable class="min-h-0 flex-1" />

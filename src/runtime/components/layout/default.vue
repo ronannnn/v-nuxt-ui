@@ -25,7 +25,7 @@ const loginUser = useAuth().loginUser
 const route = useRoute()
 // initialize global sidebar menus (library consumers can set real menus here)
 const { sidebarMenus, expandSidebarMenu, breadcrumbs, getBreadcrumbs } = useSidebarMenus()
-const expandedSidebarMenuValues = ref<string[]>([])
+const navigationMenuKey = ref(0)
 
 // sidebarCollapsed 与 USidebar 的 open 语义相反，取反
 const sidebarOpen = computed({
@@ -35,10 +35,12 @@ const sidebarOpen = computed({
   }
 })
 
-// 同时监听路由和异步写入的权限菜单。使用受控值而非 defaultOpen，确保
-// router.push()、浏览器前进/后退以及登录后的菜单加载都会展开当前分支。
+// 同时监听路由和异步写入的权限菜单。UNavigationMenu 的多级目录各自拥有
+// 一个 Accordion，不能共用顶层 v-model；重建菜单后，所有层级都会重新读取
+// 对应项的 defaultOpen，且用户手动展开子目录时不会影响其他层级。
 watch([() => route.path, sidebarMenus], ([path]) => {
-  expandedSidebarMenuValues.value = expandSidebarMenu(path)
+  expandSidebarMenu(path)
+  navigationMenuKey.value += 1
 }, { immediate: true })
 
 // 面包屑更新
@@ -85,7 +87,7 @@ watch(
         <ScrollArea>
           <div class="p-2.5 flex flex-col gap-2">
             <UNavigationMenu
-              v-model="expandedSidebarMenuValues"
+              :key="navigationMenuKey"
               :items="sidebarMenus"
               :collapsed="state === 'collapsed'"
               trailing-icon="i-lucide-chevron-down"
