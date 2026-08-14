@@ -2,6 +2,19 @@
 import { setGlobalSidebarMenus } from '#v/composables'
 
 const route = useRoute()
+const app = useApp()
+
+const pageTransition = computed(() => {
+  const { pageAnimate, pageAnimateMode } = app.appConfig.value
+  if (!pageAnimate || !pageAnimateMode || pageAnimateMode === 'none') {
+    return false
+  }
+
+  return {
+    name: pageAnimateMode,
+    mode: 'out-in' as const
+  }
+})
 
 // Persist <main> scroll position across keepalive page switches
 const scrollCache = new Map<string, number>()
@@ -34,9 +47,19 @@ setGlobalSidebarMenus({
     icon: 'i-lucide-users',
     to: '/examples/users-page'
   }, {
-    label: '用户列表',
-    icon: 'i-lucide-users',
-    to: '/examples/users'
+    label: '菜单展开测试',
+    icon: 'i-lucide-panels-top-left',
+    type: 'trigger',
+    triggerTo: '/examples/menu-expand',
+    children: [{
+      label: '用户列表',
+      icon: 'i-lucide-users',
+      to: '/examples/users'
+    }, {
+      label: '流程列表',
+      icon: 'i-lucide-git-branch-plus',
+      to: '/examples/flows'
+    }]
   }, {
     label: 'Table 系统配置',
     icon: 'i-lucide-table',
@@ -53,10 +76,6 @@ setGlobalSidebarMenus({
     label: '图表示例',
     icon: 'i-lucide-chart-column-big',
     to: '/examples/chart'
-  }, {
-    label: '流程列表',
-    icon: 'i-lucide-git-branch-plus',
-    to: '/examples/flows'
   }, {
     label: '登录界面',
     icon: 'i-lucide-compass',
@@ -109,6 +128,7 @@ useHead({
             <NuxtPage
               :page-key="route => route.fullPath"
               :keepalive="{ max: 8 }"
+              :transition="pageTransition"
             />
           </NuxtLayout>
         </div>

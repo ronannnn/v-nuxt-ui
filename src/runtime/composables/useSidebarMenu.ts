@@ -15,6 +15,7 @@ type ShallowNavigationMenuItem = {
   disabled?: boolean
   open?: boolean
   defaultOpen?: boolean
+  value?: string
   staticRouteKeys?: string[]
 }
 
@@ -51,7 +52,7 @@ export const _useSidebarMenus = (): {
   menusFromUser: Ref<Menu[]>
   sidebarMenus: Ref<ShallowNavigationMenuItem[]>
   sidebarMenuPathSet: Ref<Set<string>>
-  expandSidebarMenu: (path: string) => void
+  expandSidebarMenu: (path: string) => string[]
   setUserDynamicMenus: (newRolesFromUser: Role[], newMenusFromUser: Menu[]) => void
   disabledMenuPathSet: ComputedRef<Set<string>>
   breadcrumbs: Ref<ShallowBreadcrumbItem[]>
@@ -63,7 +64,7 @@ export const _useSidebarMenus = (): {
   const constantMenuPathSet = computed<Set<string>>(() => {
     const set = new Set<string>()
     flattenTree(constantMenus.value).forEach((menu) => {
-      set.add(menu.to as string)
+      if (typeof menu.to === 'string') set.add(menu.to)
     })
     return set
   })
@@ -73,7 +74,7 @@ export const _useSidebarMenus = (): {
   const bizMenuPathSet = computed<Set<string>>(() => {
     const set = new Set<string>()
     flattenBizMenus.value.forEach((menu) => {
-      set.add(menu.to as string)
+      if (typeof menu.to === 'string') set.add(menu.to)
     })
     return set
   })
@@ -94,6 +95,17 @@ export const _useSidebarMenus = (): {
       })
   }
 
+  // NavigationMenu uses item.value as its accordion model value.  Make that
+  // value stable across permission/menu refreshes instead of relying on the
+  // component's array index fallback.
+  const withStableValues = (menuItems: ShallowNavigationMenuItem[]): ShallowNavigationMenuItem[] => {
+    return menuItems.map((menuItem, index) => ({
+      ...menuItem,
+      value: menuItem.value ?? menuItem.triggerTo ?? menuItem.to ?? `menu-${index}`,
+      children: menuItem.children ? withStableValues(menuItem.children) : undefined
+    }))
+  }
+
   // user menus
   const menusFromUser = ref<Menu[]>([]) // including menus from roles
   const sidebarMenus = ref<ShallowNavigationMenuItem[]>([])
@@ -102,41 +114,44 @@ export const _useSidebarMenus = (): {
     newRolesFromUser: Role[],
     newMenusFromUser: Menu[]
   ) => {
-    sidebarMenuPathSet.value.clear()
     // including menus and menus from roles
     menusFromUser.value = [...newMenusFromUser, ...newRolesFromUser.map(role => role.menus ?? []).flat()]
-    menusFromUser.value.forEach(menu => (menu.staticRouteKeys?.forEach(key => sidebarMenuPathSet.value.add(key))))
+    const routeKeys = new Set<string>()
+    menusFromUser.value.forEach(menu => menu.staticRouteKeys?.forEach(key => routeKeys.add(key)))
+    sidebarMenuPathSet.value = routeKeys
 
-    const menuItems = bizMenus.value as any[]
+    const menuItems = menuMode.value === 'static'
+      ? bizMenus.value
+      : hideNoPermissionMenus(bizMenus.value, routeKeys)
 
-    sidebarMenus.value = (menuMode.value === 'static' ? menuItems : hideNoPermissionMenus(menuItems as ShallowNavigationMenuItem[], sidebarMenuPathSet.value)) as ShallowNavigationMenuItem[]
+    // Never write open/defaultOpen state into the global menu configuration.
+    sidebarMenus.value = withStableValues(menuItems)
   }
   watch([loginUserRoles, loginUserMenus, bizMenus], ([newRoles, newMenus]) => {
     setUserDynamicMenus(newRoles, newMenus)
   }, { immediate: true })
 
-  // 把某个菜单展开，并展开它所有父菜单
-  // 并把其他菜单折叠
+  // 根据当前路由同步所有分支的展开状态，并返回顶层 Accordion 的受控值。
+  // `defaultOpen` 只在 NavigationMenu 挂载时生效；调用方应把返回值绑定到
+  // NavigationMenu 的 v-model，才能在程序化跳转后立即更新。
   const expandSidebarMenu = (path: string) => {
-    const expandRecursively = (menus: ShallowNavigationMenuItem[]): boolean => {
-      let found = false
-      for (const menu of menus) {
-        if (menu.to === path) {
-          found = true
-        } else if (menu.children) {
-          const childFound = expandRecursively(menu.children as ShallowNavigationMenuItem[])
-          if (childFound) {
-            found = true
-            menu.open = true // 展开包含目标路径的父菜单
-            menu.defaultOpen = true
-          }
-        }
-      }
-      return found
+    const syncBranch = (menu: ShallowNavigationMenuItem): boolean => {
+      const matchesCurrentRoute = menu.to === path || menu.triggerTo === path
+      const containsCurrentRoute = menu.children?.some(syncBranch) ?? false
+      const isOpen = Boolean(menu.children?.length && (matchesCurrentRoute || containsCurrentRoute))
+
+      menu.open = isOpen
+      menu.defaultOpen = isOpen
+      return matchesCurrentRoute || containsCurrentRoute
     }
 
-    // 直接在原数组上操作，保持数组引用不变
-    expandRecursively(sidebarMenus.value as ShallowNavigationMenuItem[])
+    const openValues: string[] = []
+    sidebarMenus.value.forEach((menu) => {
+      if (syncBranch(menu) && menu.children?.length && menu.value) {
+        openValues.push(menu.value)
+      }
+    })
+    return openValues
   }
 
   const disabledMenuPathSet = computed<Set<string>>(() => {

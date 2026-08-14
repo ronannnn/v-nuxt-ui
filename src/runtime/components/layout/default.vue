@@ -9,7 +9,7 @@ import LayoutModuleMenu from '#v/components/layout/button/ModuleMenu.vue'
 import LayoutThemePicker from '#v/components/layout/button/ThemePicker.vue'
 import LayoutUserMenu from '#v/components/layout/button/UserMenu.vue'
 import Watermark from '#v/components/Watermark.vue'
-import { watch, computed } from 'vue'
+import { watch, computed, ref } from 'vue'
 
 type UserMenuItems = DropdownMenuItem[] | DropdownMenuItem[][]
 
@@ -25,6 +25,7 @@ const loginUser = useAuth().loginUser
 const route = useRoute()
 // initialize global sidebar menus (library consumers can set real menus here)
 const { sidebarMenus, expandSidebarMenu, breadcrumbs, getBreadcrumbs } = useSidebarMenus()
+const expandedSidebarMenuValues = ref<string[]>([])
 
 // sidebarCollapsed 与 USidebar 的 open 语义相反，取反
 const sidebarOpen = computed({
@@ -34,9 +35,10 @@ const sidebarOpen = computed({
   }
 })
 
-// 直接在路由变化时同步更新菜单状态
-watch(() => route.path, (newPath) => {
-  expandSidebarMenu(newPath)
+// 同时监听路由和异步写入的权限菜单。使用受控值而非 defaultOpen，确保
+// router.push()、浏览器前进/后退以及登录后的菜单加载都会展开当前分支。
+watch([() => route.path, sidebarMenus], ([path]) => {
+  expandedSidebarMenuValues.value = expandSidebarMenu(path)
 }, { immediate: true })
 
 // 面包屑更新
@@ -83,6 +85,7 @@ watch(
         <ScrollArea>
           <div class="p-2.5 flex flex-col gap-2">
             <UNavigationMenu
+              v-model="expandedSidebarMenuValues"
               :items="sidebarMenus"
               :collapsed="state === 'collapsed'"
               trailing-icon="i-lucide-chevron-down"
