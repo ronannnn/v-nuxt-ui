@@ -8,6 +8,7 @@ import ScrollArea from '#v/components/ScrollArea.vue'
 import LayoutModuleMenu from '#v/components/layout/button/ModuleMenu.vue'
 import LayoutThemePicker from '#v/components/layout/button/ThemePicker.vue'
 import LayoutUserMenu from '#v/components/layout/button/UserMenu.vue'
+import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
 import Watermark from '#v/components/Watermark.vue'
 import { watch, computed, ref } from 'vue'
 
@@ -104,7 +105,9 @@ watch(
         <LayoutUserMenu
           :collapsed="state === 'collapsed'"
           :items="userMenuItems"
+          class="flex-1"
         />
+        <LayoutButtonCollapse v-if="state !== 'collapsed' && app.isMobile.value" label="关闭" />
       </template>
     </USidebar>
 
