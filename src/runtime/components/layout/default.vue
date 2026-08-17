@@ -85,7 +85,10 @@ watch(
     >
       <template #header="{ state }">
         <LayoutModuleMenu :collapsed="state === 'collapsed'" class="flex-1" />
-        <LayoutThemePicker v-if="state !== 'collapsed'" class="ml-auto -mr-1.5" />
+        <div class="ml-auto -mr-1.5">
+          <LayoutThemePicker v-if="state !== 'collapsed'" />
+          <LayoutButtonCollapse v-if="state !== 'collapsed' && app.isMobile.value" />
+        </div>
       </template>
 
       <template #default="{ state }">
@@ -111,7 +114,6 @@ watch(
           :items="userMenuItems"
           class="flex-1"
         />
-        <LayoutButtonCollapse v-if="state !== 'collapsed' && app.isMobile.value" label="关闭" />
       </template>
     </USidebar>
 
