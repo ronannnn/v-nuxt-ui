@@ -76,9 +76,8 @@ watch(
       :collapsible="theme.sidebarCollapsible.value"
       :side="theme.sidebarSide.value"
       :ui="{
-        header: 'px-2.5',
         body: '!p-0',
-        footer: 'h-(--ui-footer-height) !p-2.5',
+        footer: 'h-(--ui-footer-height)',
         container: 'ease-in-out duration-360',
         gap: 'ease-in-out duration-360',
         inner: ['sidebar', 'floating'].includes(theme.sidebarVariant.value as string) && 'bg-default'
@@ -86,12 +85,12 @@ watch(
     >
       <template #header="{ state }">
         <LayoutModuleMenu :collapsed="state === 'collapsed'" class="flex-1" />
-        <LayoutThemePicker v-if="state !== 'collapsed'" class="ml-auto" />
+        <LayoutThemePicker v-if="state !== 'collapsed'" class="ml-auto -mr-1.5" />
       </template>
 
       <template #default="{ state }">
         <ScrollArea>
-          <div class="p-2.5 flex flex-col gap-2">
+          <div class="p-4 flex flex-col gap-2">
             <UNavigationMenu
               :key="navigationMenuKey"
               :items="sidebarMenus"
