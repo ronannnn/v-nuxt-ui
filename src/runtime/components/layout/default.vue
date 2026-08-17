@@ -39,9 +39,14 @@ const sidebarOpen = computed({
 // 同时监听路由和异步写入的权限菜单。UNavigationMenu 的多级目录各自拥有
 // 一个 Accordion，不能共用顶层 v-model；重建菜单后，所有层级都会重新读取
 // 对应项的 defaultOpen，且用户手动展开子目录时不会影响其他层级。
-watch([() => route.path, sidebarMenus], ([path]) => {
+// mobile 模式下选择菜单跳转后自动收起侧边栏（仅路由真正变化时收起，
+// 避免首次进入页面或权限菜单异步加载时误收起）。
+watch([() => route.path, sidebarMenus], ([path], [prevPath]) => {
   expandSidebarMenu(path)
   navigationMenuKey.value += 1
+  if (prevPath !== undefined && prevPath !== path && app.isMobile.value) {
+    app.sidebarCollapsed.value = true
+  }
 }, { immediate: true })
 
 // 面包屑更新
