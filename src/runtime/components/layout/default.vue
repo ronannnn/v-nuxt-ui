@@ -109,11 +109,13 @@ watch(
       </template>
 
       <template #footer="{ state }">
-        <LayoutUserMenu
-          :collapsed="state === 'collapsed'"
-          :items="userMenuItems"
-          class="flex-1"
-        />
+        <slot name="footer" :state="state">
+          <LayoutUserMenu
+            :collapsed="state === 'collapsed'"
+            :items="userMenuItems"
+            class="flex-1"
+          />
+        </slot>
       </template>
     </USidebar>
 
