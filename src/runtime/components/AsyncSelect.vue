@@ -5,7 +5,7 @@ import { useDebounceFn } from '@vueuse/core'
 import { defu } from 'defu'
 import { useFetching } from '#v/composables/useBoolean'
 import { focusElement, isEmptyString } from '#v/utils'
-import type { AsyncSelectCombinedValue, AsyncSelectValue, QueryTemplate, VAsyncSelectProps } from '#v/types'
+import type { SelectFocusOptions, AsyncSelectCombinedValue, AsyncSelectValue, QueryTemplate, VAsyncSelectProps } from '#v/types'
 import { useOverlay } from '@nuxt/ui/composables'
 import TruncateTooltip from '#v/components/TruncateTooltip.vue'
 
@@ -135,17 +135,12 @@ watch(searchTerm, (newVal) => {
 
 const inputMenuRef = useTemplateRef('inputMenu')
 
-interface FocusOptions {
-  open?: boolean
-  waitForStablePosition?: boolean
-}
-
 function getInputElement() {
   return inputMenuRef.value?.inputRef
 }
 
 defineExpose({
-  focus: (options?: FocusOptions) => {
+  focus: (options?: SelectFocusOptions) => {
     focusElement(getInputElement, {
       afterFocus: options?.open ? () => dropdownOpen.value = true : undefined,
       waitForStablePosition: options?.waitForStablePosition

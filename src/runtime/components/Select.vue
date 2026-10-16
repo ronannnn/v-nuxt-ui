@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import type { VSelectProps } from '#v/types'
+import type { SelectFocusOptions, VSelectProps } from '#v/types'
 import { focusElement, isEmptyString } from '#v/utils'
 import type { InputMenuItem } from '@nuxt/ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -36,17 +36,12 @@ const ui = computed(() => ({
 
 const inputMenuRef = useTemplateRef('inputMenu')
 
-interface FocusOptions {
-  open?: boolean
-  waitForStablePosition?: boolean
-}
-
 function getInputElement() {
   return inputMenuRef.value?.inputRef
 }
 
 defineExpose({
-  focus: (options?: FocusOptions) => {
+  focus: (options?: SelectFocusOptions) => {
     focusElement(getInputElement, {
       afterFocus: options?.open ? () => dropdownOpen.value = true : undefined,
       waitForStablePosition: options?.waitForStablePosition

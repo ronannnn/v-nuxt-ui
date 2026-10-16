@@ -1,5 +1,10 @@
 import type { InputMenuItem, InputMenuProps } from '@nuxt/ui'
 
+export interface SelectFocusOptions {
+  open?: boolean
+  waitForStablePosition?: boolean
+}
+
 export type VSelectProps<T> = {
   // meta
   label?: string // 用于floating label显示
