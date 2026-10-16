@@ -145,7 +145,7 @@ const headerActions = computed<HeaderAction[]>(() => {
         key: 'refresh',
         label: '刷新',
         icon: 'i-lucide-refresh-ccw',
-        visible: true,
+        visible: !props.disableRefresh,
         onSelect: () => props.fetchList()
       })
     }
@@ -275,7 +275,7 @@ const mobileMoreItems = computed<DropdownMenuItem[]>(() =>
         </UButton>
 
         <UButton
-          v-if="opr === 'refresh'"
+          v-if="opr === 'refresh' && !disableRefresh"
           icon="i-lucide-refresh-ccw"
           :size="size"
           color="neutral"
@@ -297,6 +297,10 @@ const mobileMoreItems = computed<DropdownMenuItem[]>(() =>
             :color="whereQueryProps.whereQueryOpen ? 'primary' : 'neutral'"
             :loading="fetching"
             variant="outline"
+            :data-table-query-trigger="queryTriggerId"
+            :class="{ 'pointer-events-auto': whereQueryProps.whereQueryOpen }"
+            :aria-expanded="whereQueryProps.whereQueryOpen ?? false"
+            :aria-controls="queryTriggerId ? `${queryTriggerId}-where-query` : undefined"
             @click="whereQueryProps.onUpdateWhereQueryOpen?.(!whereQueryProps.whereQueryOpen)"
           >
             查询

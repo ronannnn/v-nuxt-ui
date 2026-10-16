@@ -4,7 +4,7 @@ import type { VTableProps } from '#v/types'
 import { useProTableView } from '#v/composables/table/useTableView'
 import USlideover from '@nuxt/ui/components/Slideover.vue'
 import TableHeader from '#v/components/table/header/index.vue'
-import TableQueryWhere from '#v/components/table/query/where/index.vue'
+import TableQueryWhereDrawer from '#v/components/table/query/where/Drawer.vue'
 import TableQueryOrder from '#v/components/table/query/order/index.vue'
 import TablePagination from '#v/components/table/Pagination.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
@@ -12,7 +12,8 @@ import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
 
 const props = withDefaults(defineProps<VTableProps<T>>(), {
   singleRow: true,
-  singleColumn: false
+  singleColumn: false,
+  toolbarVisible: true
 })
 
 defineSlots<{
@@ -22,6 +23,8 @@ defineSlots<{
   'where-inner-left'?: () => any
   'where-inner-right'?: () => any
 }>()
+
+const querySlotNames = ['where-extra', 'where-inner-top', 'where-inner-bottom', 'where-inner-left', 'where-inner-right'] as const
 
 const tablePortalId = `v-table-portal-${useId().replace(/[^A-Za-z0-9_-]/g, '-')}`
 const {
@@ -56,14 +59,22 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
 
 <template>
   <div class="flex-1 flex flex-col overflow-hidden divide-y divide-default">
-    <!-- header -->
-    <div class="h-(--ui-header-height) flex items-center pl-2.5 pr-4 z-3 bg-default">
-      <div class="flex items-center gap-1">
+    <!-- A normal page header or actions mounted next to an embedding view's tabs. -->
+    <div v-if="!toolbarPortal" data-slot="table-header" class="flex h-(--ui-header-height) shrink-0 items-center gap-3 bg-default px-4">
+      <div class="flex min-w-0 items-center gap-2">
         <LayoutButtonCollapse />
-        <span class="font-bold">{{ cnName }}</span>
+        <span class="truncate font-semibold text-highlighted">{{ cnName }}</span>
       </div>
-      <TableHeader v-bind="tblHeaderProps" class="ml-auto" />
+      <TableHeader
+        v-if="toolbarVisible"
+        v-bind="tblHeaderProps"
+        :query-trigger-id="tablePortalId"
+        class="ml-auto"
+      />
     </div>
+    <Teleport v-else-if="toolbarVisible" :to="toolbarPortal">
+      <TableHeader v-bind="tblHeaderProps" :query-trigger-id="tablePortalId" />
+    </Teleport>
 
     <!-- table -->
     <div :id="tablePortalId" ref="table" class="relative flex-1 flex flex-col h-full overflow-hidden">
@@ -98,92 +109,26 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
     <!-- pagination -->
     <TablePagination v-bind="tblPaginationProps" class="z-2" />
 
-    <!-- query where (slideover from top, portalled into table) -->
-    <USlideover
-      :open="tblHeaderProps.whereQueryProps.whereQueryOpen"
-      side="top"
-      inset
-      :close="false"
-      :portal="`#${tablePortalId}`"
-      :ui="{
-        content: '!absolute z-3 flex h-fit max-h-[calc(100%-2rem)] flex-col overflow-hidden',
-        overlay: 'z-1'
-      }"
-      @update:open="tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen"
+    <TableQueryWhereDrawer
+      ref="proTableQueryWhere"
+      :portal-id="tablePortalId"
+      :query-props="tblWhereQueryProps"
     >
-      <template #content>
-        <div class="shrink-0 flex items-center gap-3 border-b border-default px-4 py-3">
-          <div class="flex min-w-0 flex-1 items-center gap-3">
-            <UIcon name="i-lucide-list-filter" class="size-5 shrink-0 text-primary" />
-            <div class="min-w-0">
-              <div class="truncate text-sm font-semibold text-highlighted">
-                筛选条件
-              </div>
-              <div class="truncate text-xs text-muted">
-                常用条件与高级条件
-              </div>
-            </div>
-          </div>
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            aria-label="关闭筛选条件"
-            @click="tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen?.(false)"
-          />
-        </div>
-        <TableQueryWhere
-          ref="proTableQueryWhere"
-          v-bind="tblWhereQueryProps"
-          :trigger-fetching="async (fromStart: boolean) => {
-            await tblWhereQueryProps.triggerFetching(fromStart)
-            tblHeaderProps.whereQueryProps.onUpdateWhereQueryOpen?.(false)
-          }"
-        >
-          <template
-            v-if="$slots['where-inner-top']"
-            #inner-top
-          >
-            <slot name="where-inner-top" />
-          </template>
-          <template
-            v-if="$slots['where-inner-bottom']"
-            #inner-bottom
-          >
-            <slot name="where-inner-bottom" />
-          </template>
-          <template
-            v-if="$slots['where-extra']"
-            #extra
-          >
-            <slot name="where-extra" />
-          </template>
-          <template
-            v-if="$slots['where-inner-left']"
-            #inner-left
-          >
-            <slot name="where-inner-left" />
-          </template>
-          <template
-            v-if="$slots['where-inner-right']"
-            #inner-right
-          >
-            <slot name="where-inner-right" />
-          </template>
-        </TableQueryWhere>
+      <template v-for="slot in querySlotNames.filter(slot => !!$slots[slot])" :key="slot" #[slot]>
+        <slot :name="slot" />
       </template>
-    </USlideover>
+    </TableQueryWhereDrawer>
 
-    <!-- query order (drawer from right) -->
+    <!-- query order -->
     <USlideover
       :open="tblHeaderProps.orderQueryProps.orderQueryOpen"
       side="top"
+      :overlay="false"
+      :modal="false"
       inset
       :portal="`#${tablePortalId}`"
       :ui="{
-        content: '!absolute z-2 h-fit w-fit ml-auto',
-        overlay: 'z-1'
+        content: '!absolute z-2 h-fit w-fit ml-auto'
       }"
       @update:open="tblHeaderProps.orderQueryProps.onUpdateOrderQueryOpen"
     >

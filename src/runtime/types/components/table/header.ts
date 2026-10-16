@@ -7,6 +7,8 @@ export type TableHeaderOprType = 'create' | 'whereQuery' | 'orderQuery' | 'batch
 export type TableHeaderProps<T> = {
   name: string
   tblName?: string
+  /** Unique owner of the query modal, including when the actions are portalled. */
+  queryTriggerId?: string
   fetching?: boolean
   rawBizColumns: VColumn<T>[]
   onUpdateBizColumns?: (columns: VColumn<T>[], storageColumns?: Column[]) => void

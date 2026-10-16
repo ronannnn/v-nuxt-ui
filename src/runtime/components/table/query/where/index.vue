@@ -32,7 +32,6 @@ const {
   onMoveItemSection,
   onNewField: createWhereQueryField,
   onRemoveFilter,
-  onResetAll,
   onUpdateWhereQueryItem,
   sections,
   unselectedWhereFields
@@ -85,7 +84,7 @@ defineExpose({ focusField })
 
 <template>
   <div
-    class="flex min-h-0 max-h-full flex-col divide-y divide-default overflow-hidden"
+    class="flex min-h-0 max-h-full flex-col overflow-hidden"
   >
     <ScrollArea
       v-if="!empty || $slots['inner-top'] || $slots['inner-bottom'] || $slots['inner-left'] || $slots['inner-right']"
@@ -93,7 +92,7 @@ defineExpose({ focusField })
       :enable-horizontal="false"
       viewport-class="!min-h-0"
     >
-      <div class="p-4 space-y-6">
+      <div class="px-4 py-2 space-y-3">
         <div v-if="$slots['inner-top']">
           <slot name="inner-top" />
         </div>
@@ -101,13 +100,13 @@ defineExpose({ focusField })
           <div v-if="$slots['inner-left']" class="shrink-0">
             <slot name="inner-left" />
           </div>
-          <div class="@container min-w-0 flex-1 space-y-6">
+          <div class="@container min-w-0 flex-1 space-y-3">
             <template
               v-for="section in sections"
               :key="section.key"
             >
               <div v-if="section.dndItems.length > 0">
-                <div class="font-bold text-xs text-dimmed mb-2.5">
+                <div class="font-bold text-xs text-dimmed mb-1.5">
                   {{ section.label }}
                 </div>
                 <Dnd
@@ -150,7 +149,7 @@ defineExpose({ focusField })
       </div>
     </ScrollArea>
     <!-- action bar -->
-    <div class="shrink-0 flex flex-wrap items-center gap-2.5 p-4">
+    <div class="shrink-0 flex flex-wrap items-center gap-2.5 border-t border-default px-4 py-2">
       <div class="flex-1 hidden min-w-0 sm:flex">
         <slot name="extra" />
       </div>
@@ -163,9 +162,7 @@ defineExpose({ focusField })
           size="sm"
           :loading="fetching"
           icon="i-lucide-search"
-          @click="async () => {
-            await triggerFetching(true)
-          }"
+          @click="triggerFetching(true)"
         />
         <ButtonConfirm
           :button="{
@@ -205,19 +202,21 @@ defineExpose({ focusField })
       <div class="flex min-w-0 flex-1 justify-end items-center">
         <UFieldGroup size="sm">
           <UButton
+            v-if="onUpdateWhereQueryOpen"
             color="neutral"
             variant="outline"
-            icon="i-lucide-timer-reset"
-            :disabled="fetching"
-            @click="onResetAll"
+            icon="i-lucide-x"
+            aria-label="关闭筛选条件"
+            @click="onUpdateWhereQueryOpen(false)"
           >
-            恢复默认条件
+            关闭
           </UButton>
           <UDropdownMenu :items="moreActions" size="sm">
             <UButton
               color="neutral"
               variant="outline"
               icon="i-lucide-ellipsis"
+              aria-label="更多筛选操作"
               :disabled="fetching"
             />
           </UDropdownMenu>

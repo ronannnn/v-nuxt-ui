@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { OrderQueryOption, WhereQueryOption, VColumn, OrderQuery, WhereQuery, Column, TableSettings } from '#v/types'
 import { defu } from 'defu'
@@ -89,10 +89,8 @@ export function useTableQuery<T>(props: {
     set: query => localStgSettings.value = { ...localStgSettings.value, whereQuery: query }
   })
 
-  const whereQueryOpen = computed<boolean>({
-    get: () => localStgSettings.value.whereQueryOpen ?? false,
-    set: (open: boolean) => localStgSettings.value = { ...localStgSettings.value, whereQueryOpen: open }
-  })
+  // Panel visibility belongs to this table instance, not shared localStorage.
+  const whereQueryOpen = ref(false)
 
   const whereQueryRules = useTableWhereQueryRules<T>({
     whereOptions: whereQueryOptions,
@@ -105,10 +103,7 @@ export function useTableQuery<T>(props: {
     set: query => localStgSettings.value = { ...localStgSettings.value, orderQuery: query }
   })
 
-  const orderQueryOpen = computed<boolean>({
-    get: () => localStgSettings.value.orderQueryOpen ?? false,
-    set: (open: boolean) => localStgSettings.value = { ...localStgSettings.value, orderQueryOpen: open }
-  })
+  const orderQueryOpen = ref(false)
 
   const isWhereQueryValueEmpty = computed(() => {
     return whereQueryRules.isUserWhereQueryValueEmpty(whereQuery.value)

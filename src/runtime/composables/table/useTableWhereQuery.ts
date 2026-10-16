@@ -313,6 +313,7 @@ export function useTableWhereQuery<T>(props: WhereQueryProps<T>) {
   }
 
   const moreActions = computed<DropdownMenuItem[]>(() => [
+    { label: '恢复默认条件', icon: 'i-lucide-timer-reset', onSelect: onResetAll },
     { label: '补全全部字段', icon: 'i-lucide-list-plus', onSelect: onFillMissingFields },
     { label: '清空全部字段', icon: 'i-lucide-trash-2', onSelect: onRemoveAllFields }
   ])

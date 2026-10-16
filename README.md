@@ -157,3 +157,9 @@ make publish
 ## License
 
 MIT
+
+### Embedded table toolbar and filters
+
+`ProTable` and `ProTablePage` accept `toolbarPortal` (a DOM selector) to mount their native actions beside a surrounding tab list. Set `toolbarVisible` to `false` while a cached table is inactive. The target must exist before the table mounts. This avoids duplicating titles or positioning actions with CSS.
+
+Filters open in a top slideover above the table without a backdrop, while retaining the focus trap. The close button, Escape key, and successful query submission close the slideover. Filter values and column settings remain persisted; panel visibility is local to each table instance and starts closed. Sorting drawers also omit the backdrop.

@@ -153,7 +153,7 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
   )
 
   // Filter focus (triggered from column header dropdown)
-  const whereQueryRef = useTemplateRef<{ focusField: (field: string) => void }>('proTableQueryWhere')
+  const whereQueryRef = useTemplateRef<{ focusField: (field: string) => boolean }>('proTableQueryWhere')
   const onFilterClick = (field: string) => {
     // 1. Open where query panel
     whereQueryOpen.value = true
@@ -174,7 +174,7 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
         }
       }
     }
-    // 3. Focus the field (retry until component is mounted after UCollapsible opens)
+    // 3. Focus the field (retry until component is mounted after the query drawer opens)
     const tryFocus = (retries: number) => {
       nextTick(() => {
         const focused = whereQueryRef.value?.focusField(field)

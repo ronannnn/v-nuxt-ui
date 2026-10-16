@@ -52,6 +52,10 @@ export type VTableExportExcelProps<T> = {
 export type VTableProps<T> = {
   name: string
   cnName: string
+  /** Mount table actions in an existing toolbar, for example beside a tab list. */
+  toolbarPortal?: string
+  /** Hide portalled actions while a cached table is inactive. */
+  toolbarVisible?: boolean
   disableCreation?: boolean
   disableRefresh?: boolean
   disableBatchDeletion?: boolean
