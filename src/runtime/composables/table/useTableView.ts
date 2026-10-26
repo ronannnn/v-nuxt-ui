@@ -235,7 +235,9 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
       let width = getElementWidth(header)
       bodyRows.forEach((row) => {
         const cell = row.children[index]
-        if (cell instanceof HTMLElement) {
+        // Expanded detail rows span the table, so their width must not be
+        // assigned to the first column and shift sticky cells on re-render.
+        if (cell instanceof HTMLTableCellElement && cell.colSpan === 1) {
           width = Math.max(width, getElementWidth(cell))
         }
       })
