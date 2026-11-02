@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { MergedTableColumn, UserTableColumn, Table } from '#v/types'
-import { useTableColumnPermission } from '#v/composables/table/useTableColumnPermission'
-import UserTableColumnModal from './UserTableColumnModal.vue'
+import type { MergedTableColumn, ColumnMetaOverride, Table } from '#v/types'
+import { useColumnMetadata } from '#v/composables/table/useColumnMetadata'
+import ColumnMetaOverrideModal from './ColumnMetaOverrideModal.vue'
 import { ref, h, onMounted } from 'vue'
 
-const { tables, fetchTables, fetchMergedColumns, saveUserColumns } = useTableColumnPermission()
+const { tables, fetchTables, fetchMergedColumns, saveUserColumns } = useColumnMetadata()
 
 const selectedTable = ref<Table | null>(null)
 const mergedColumns = ref<MergedTableColumn[]>([])
@@ -14,7 +14,7 @@ const saving = ref(false)
 
 async function onTableSelect(table: Table) {
   selectedTable.value = table
-  mergedColumns.value = await fetchMergedColumns(table.tblName ?? '')
+  mergedColumns.value = await fetchMergedColumns(table.name ?? '')
 }
 
 function onEditColumn(column: MergedTableColumn) {
@@ -22,13 +22,14 @@ function onEditColumn(column: MergedTableColumn) {
   showColumnModal.value = true
 }
 
-async function onColumnSave(config: UserTableColumn) {
+async function onColumnSave(config: ColumnMetaOverride) {
   if (!selectedTable.value) return
 
   saving.value = true
   try {
-    await saveUserColumns(selectedTable.value.tblName ?? '', [config])
-    mergedColumns.value = await fetchMergedColumns(selectedTable.value.tblName ?? '')
+    const configs = mergedColumns.value.map(column => column.columnId === config.columnId ? config : ({ columnId: column.columnId, orderNo: column.order, width: column.width || undefined, fixed: column.fixed || 'unfixed', visible: column.visible }))
+    await saveUserColumns(selectedTable.value.name ?? '', configs)
+    mergedColumns.value = await fetchMergedColumns(selectedTable.value.name ?? '')
     showColumnModal.value = false
   } finally {
     saving.value = false
@@ -69,7 +70,7 @@ const columns = [
     accessorKey: 'actions',
     header: '操作',
     cell: ({ row }: { row: { original: MergedTableColumn } }) => {
-      if (!row.original.canEdit) return '-'
+      if (!row.original.canView) return '-'
       return h('UButton', {
         size: 'sm',
         variant: 'link',
@@ -96,7 +97,7 @@ onMounted(fetchTables)
         :class="{ 'bg-primary text-white': selectedTable?.id === table.id }"
         @click="onTableSelect(table)"
       >
-        {{ table.label }} ({{ table.tblName }})
+        {{ table.label }} ({{ table.name }})
       </div>
     </div>
 
@@ -112,7 +113,7 @@ onMounted(fetchTables)
       </div>
     </div>
 
-    <UserTableColumnModal
+    <ColumnMetaOverrideModal
       v-if="editingColumn"
       v-model:open="showColumnModal"
       :column="editingColumn"

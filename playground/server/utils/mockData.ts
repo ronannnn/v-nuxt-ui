@@ -1,7 +1,7 @@
 // Mock Table data
 export interface MockTable {
   id: number
-  tblName: string
+  name: string
   label: string
   labelI18nKey?: string
   createdAt: string
@@ -12,42 +12,17 @@ export interface MockTable {
 }
 
 export interface MockTableColumn {
+  dbColumn?: string
+  dataType?: string
   id: number
   tableId: number
   columnKey: string
   label: string
   labelI18nKey?: string
-  order: number
+  orderNo: number
   width: number
-  fixed: 'left' | 'right' | ''
+  fixed: 'left' | 'right' | 'unfixed'
   visible: boolean
-  createdAt: string
-  updatedAt: string
-  createdBy?: string
-  updatedBy?: string
-  version: number
-}
-
-export interface MockTablePermission {
-  id: number
-  name: string
-  tableId: number
-  canView?: boolean
-  canEdit?: boolean
-  columnPermissions?: MockTableColumnPermission[]
-  createdAt: string
-  updatedAt: string
-  createdBy?: string
-  updatedBy?: string
-  version: number
-}
-
-export interface MockTableColumnPermission {
-  id: number
-  tablePermissionId: number
-  columnKey: string
-  canView?: boolean
-  canEdit?: boolean
   createdAt: string
   updatedAt: string
   createdBy?: string
@@ -58,10 +33,10 @@ export interface MockTableColumnPermission {
 export interface MockUserTableColumn {
   id: number
   userId: number
-  tableColumnId: number
-  order?: number
+  columnId: number
+  orderNo?: number
   width?: number
-  fixed?: 'left' | 'right' | ''
+  fixed?: 'left' | 'right' | 'unfixed'
   visible?: boolean
   createdAt: string
   updatedAt: string
@@ -73,12 +48,12 @@ export interface MockUserTableColumn {
 // ─── Table mock data ───────────────────────────────────────────────────────────
 
 const tables: MockTable[] = [
-  { id: 1, tblName: 'sys_user', label: '用户表', labelI18nKey: 'table.sys_user', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 2, tblName: 'sys_role', label: '角色表', labelI18nKey: 'table.sys_role', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 3, tblName: 'sys_menu', label: '菜单表', labelI18nKey: 'table.sys_menu', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 4, tblName: 'sys_department', label: '部门表', labelI18nKey: 'table.sys_department', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 5, tblName: 'ops_notice', label: '公告表', labelI18nKey: 'table.ops_notice', createdAt: '2024-06-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 6, tblName: 'finance_expense', label: '报销表', labelI18nKey: 'table.finance_expense', createdAt: '2024-06-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
+  { id: 1, name: 'users', label: '用户表', labelI18nKey: 'table.sys_user', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 2, name: 'roles', label: '角色表', labelI18nKey: 'table.sys_role', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 3, name: 'menus', label: '菜单表', labelI18nKey: 'table.sys_menu', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 4, name: 'departments', label: '部门表', labelI18nKey: 'table.sys_department', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 5, name: 'ops_notice', label: '公告表', labelI18nKey: 'table.ops_notice', createdAt: '2024-06-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 6, name: 'finance_expense', label: '报销表', labelI18nKey: 'table.finance_expense', createdAt: '2024-06-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
 ]
 
 let nextTableId = 7
@@ -95,7 +70,7 @@ export function createTable(data: Partial<MockTable>): MockTable {
   const now = new Date().toISOString()
   const table: MockTable = {
     id: nextTableId++,
-    tblName: data.tblName || '',
+    name: data.name || '',
     label: data.label || '',
     labelI18nKey: data.labelI18nKey,
     createdAt: now,
@@ -191,25 +166,25 @@ export function queryTables(body: any) {
 
 const tableColumns: MockTableColumn[] = [
   // sys_user columns
-  { id: 1, tableId: 1, columnKey: 'id', label: 'ID', order: 1, width: 80, fixed: 'left', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 2, tableId: 1, columnKey: 'nickname', label: '昵称', order: 2, width: 120, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 3, tableId: 1, columnKey: 'username', label: '用户名', order: 3, width: 120, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 4, tableId: 1, columnKey: 'email', label: '邮箱', order: 4, width: 180, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 5, tableId: 1, columnKey: 'gender', label: '性别', order: 5, width: 80, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 6, tableId: 1, columnKey: 'department', label: '部门', order: 6, width: 120, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 7, tableId: 1, columnKey: 'isAdmin', label: '管理员', order: 7, width: 80, fixed: '', visible: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 8, tableId: 1, columnKey: 'status', label: '状态', order: 8, width: 100, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 9, tableId: 1, columnKey: 'entryDate', label: '入职日期', order: 9, width: 120, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 10, tableId: 1, columnKey: 'telNo', label: '电话', order: 10, width: 130, fixed: '', visible: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 11, tableId: 1, columnKey: 'actions', label: '操作', order: 99, width: 150, fixed: 'right', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 1, tableId: 1, columnKey: 'id', label: 'ID', orderNo: 1, width: 80, fixed: 'left', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 2, tableId: 1, columnKey: 'nickname', label: '昵称', orderNo: 2, width: 120, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 3, tableId: 1, columnKey: 'username', label: '用户名', orderNo: 3, width: 120, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 4, tableId: 1, columnKey: 'email', label: '邮箱', orderNo: 4, width: 180, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 5, tableId: 1, columnKey: 'gender', label: '性别', orderNo: 5, width: 80, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 6, tableId: 1, columnKey: 'department', label: '部门', orderNo: 6, width: 120, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 7, tableId: 1, columnKey: 'isAdmin', label: '管理员', orderNo: 7, width: 80, fixed: 'unfixed', visible: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 8, tableId: 1, columnKey: 'status', label: '状态', orderNo: 8, width: 100, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 9, tableId: 1, columnKey: 'entryDate', label: '入职日期', orderNo: 9, width: 120, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 10, tableId: 1, columnKey: 'telNo', label: '电话', orderNo: 10, width: 130, fixed: 'unfixed', visible: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 11, tableId: 1, columnKey: 'actions', label: '操作', orderNo: 99, width: 150, fixed: 'right', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
 
   // sys_role columns
-  { id: 12, tableId: 2, columnKey: 'id', label: 'ID', order: 1, width: 80, fixed: 'left', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 13, tableId: 2, columnKey: 'name', label: '角色名称', order: 2, width: 150, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 14, tableId: 2, columnKey: 'permission', label: '权限标识', order: 3, width: 150, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 15, tableId: 2, columnKey: 'disabled', label: '状态', order: 4, width: 100, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 16, tableId: 2, columnKey: 'remark', label: '备注', order: 5, width: 200, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 17, tableId: 2, columnKey: 'actions', label: '操作', order: 99, width: 150, fixed: 'right', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
+  { id: 12, tableId: 2, columnKey: 'id', label: 'ID', orderNo: 1, width: 80, fixed: 'left', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 13, tableId: 2, columnKey: 'name', label: '角色名称', orderNo: 2, width: 150, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 14, tableId: 2, columnKey: 'permission', label: '权限标识', orderNo: 3, width: 150, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 15, tableId: 2, columnKey: 'disabled', label: '状态', orderNo: 4, width: 100, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 16, tableId: 2, columnKey: 'remark', label: '备注', orderNo: 5, width: 200, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 17, tableId: 2, columnKey: 'actions', label: '操作', orderNo: 99, width: 150, fixed: 'right', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
 ]
 
 let nextTableColumnId = 18
@@ -223,7 +198,7 @@ export function getTableColumnById(id: number) {
 }
 
 export function getTableColumnsByTableId(tableId: number) {
-  return tableColumns.filter(c => c.tableId === tableId)
+  return tableColumns.filter(c => c.tableId === tableId).map(column => ({ ...column, dbColumn: column.columnKey.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), dataType: 'string' }))
 }
 
 export function createTableColumn(data: Partial<MockTableColumn>): MockTableColumn {
@@ -234,9 +209,9 @@ export function createTableColumn(data: Partial<MockTableColumn>): MockTableColu
     columnKey: data.columnKey || '',
     label: data.label || '',
     labelI18nKey: data.labelI18nKey,
-    order: data.order || 0,
+    orderNo: data.orderNo || 0,
     width: data.width || 100,
-    fixed: data.fixed || '',
+    fixed: data.fixed || 'unfixed',
     visible: data.visible ?? true,
     createdAt: now,
     updatedAt: now,
@@ -324,131 +299,11 @@ export function queryTableColumns(body: any) {
   }
 }
 
-// ─── TablePermission mock data ─────────────────────────────────────────────────
-
-const tablePermissions: MockTablePermission[] = [
-  { id: 1, name: '超级管理员-用户表', tableId: 1, canView: true, canEdit: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 2, name: '管理员-用户表', tableId: 1, canView: true, canEdit: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 3, name: '普通用户-用户表', tableId: 1, canView: true, canEdit: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 4, name: '超级管理员-角色表', tableId: 2, canView: true, canEdit: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
-]
-
-let nextTablePermissionId = 5
-
-export function getTablePermissions() {
-  return tablePermissions
-}
-
-export function getTablePermissionById(id: number) {
-  return tablePermissions.find(p => p.id === id)
-}
-
-export function getTablePermissionsByTableId(tableId: number) {
-  return tablePermissions.filter(p => p.tableId === tableId)
-}
-
-export function createTablePermission(data: Partial<MockTablePermission>): MockTablePermission {
-  const now = new Date().toISOString()
-  const perm: MockTablePermission = {
-    id: nextTablePermissionId++,
-    name: data.name || '',
-    tableId: data.tableId || 0,
-    canView: data.canView ?? false,
-    canEdit: data.canEdit ?? false,
-    columnPermissions: data.columnPermissions || [],
-    createdAt: now,
-    updatedAt: now,
-    createdBy: 'playground',
-    updatedBy: 'playground',
-    version: 1
-  }
-  tablePermissions.push(perm)
-  return perm
-}
-
-export function updateTablePermission(data: Partial<MockTablePermission>): MockTablePermission | null {
-  const idx = tablePermissions.findIndex(p => p.id === data.id)
-  if (idx === -1) return null
-  const updated: MockTablePermission = {
-    ...tablePermissions[idx]!,
-    ...data,
-    updatedAt: new Date().toISOString(),
-    updatedBy: 'playground',
-    version: tablePermissions[idx]!.version + 1
-  }
-  tablePermissions[idx] = updated
-  return updated
-}
-
-export function deleteTablePermissions(ids: number[]): void {
-  for (const id of ids) {
-    const idx = tablePermissions.findIndex(p => p.id === id)
-    if (idx !== -1) tablePermissions.splice(idx, 1)
-  }
-}
-
-// ─── TableColumnPermission mock data ──────────────────────────────────────────
-
-const tableColumnPermissions: MockTableColumnPermission[] = [
-  { id: 1, tablePermissionId: 3, columnKey: 'id', canView: true, canEdit: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 2, tablePermissionId: 3, columnKey: 'nickname', canView: true, canEdit: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 3, tablePermissionId: 3, columnKey: 'email', canView: false, canEdit: false, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
-]
-
-let nextTableColumnPermissionId = 4
-
-export function getTableColumnPermissions() {
-  return tableColumnPermissions
-}
-
-export function getTableColumnPermissionsByTablePermissionId(tablePermissionId: number) {
-  return tableColumnPermissions.filter(p => p.tablePermissionId === tablePermissionId)
-}
-
-export function createTableColumnPermission(data: Partial<MockTableColumnPermission>): MockTableColumnPermission {
-  const now = new Date().toISOString()
-  const colPerm: MockTableColumnPermission = {
-    id: nextTableColumnPermissionId++,
-    tablePermissionId: data.tablePermissionId || 0,
-    columnKey: data.columnKey || '',
-    canView: data.canView ?? false,
-    canEdit: data.canEdit ?? false,
-    createdAt: now,
-    updatedAt: now,
-    createdBy: 'playground',
-    updatedBy: 'playground',
-    version: 1
-  }
-  tableColumnPermissions.push(colPerm)
-  return colPerm
-}
-
-export function updateTableColumnPermission(data: Partial<MockTableColumnPermission>): MockTableColumnPermission | null {
-  const idx = tableColumnPermissions.findIndex(p => p.id === data.id)
-  if (idx === -1) return null
-  const updated: MockTableColumnPermission = {
-    ...tableColumnPermissions[idx]!,
-    ...data,
-    updatedAt: new Date().toISOString(),
-    updatedBy: 'playground',
-    version: tableColumnPermissions[idx]!.version + 1
-  }
-  tableColumnPermissions[idx] = updated
-  return updated
-}
-
-export function deleteTableColumnPermissions(ids: number[]): void {
-  for (const id of ids) {
-    const idx = tableColumnPermissions.findIndex(p => p.id === id)
-    if (idx !== -1) tableColumnPermissions.splice(idx, 1)
-  }
-}
-
 // ─── UserTableColumn mock data ──────────────────────────────────────────────────
 
 const userTableColumns: MockUserTableColumn[] = [
-  { id: 1, userId: 1, tableColumnId: 10, order: 10, width: 130, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
-  { id: 2, userId: 1, tableColumnId: 7, order: 7, width: 80, fixed: '', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
+  { id: 1, userId: 1, columnId: 10, orderNo: 10, width: 130, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 },
+  { id: 2, userId: 1, columnId: 7, orderNo: 7, width: 80, fixed: 'unfixed', visible: true, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'system', version: 1 }
 ]
 
 let nextUserTableColumnId = 3
@@ -465,8 +320,8 @@ export function getUserTableColumnsByUserId(userId: number) {
   return userTableColumns.filter(c => c.userId === userId)
 }
 
-export function getUserTableColumnsByTableColumnIds(tableColumnIds: number[], userId: number) {
-  return userTableColumns.filter(c => c.userId === userId && tableColumnIds.includes(c.tableColumnId))
+export function getUserTableColumnsByColumnIds(columnIds: number[], userId: number) {
+  return userTableColumns.filter(c => c.userId === userId && columnIds.includes(c.columnId))
 }
 
 export function createUserTableColumn(data: Partial<MockUserTableColumn>): MockUserTableColumn {
@@ -474,8 +329,8 @@ export function createUserTableColumn(data: Partial<MockUserTableColumn>): MockU
   const utc: MockUserTableColumn = {
     id: nextUserTableColumnId++,
     userId: data.userId || 0,
-    tableColumnId: data.tableColumnId || 0,
-    order: data.order,
+    columnId: data.columnId || 0,
+    orderNo: data.orderNo,
     width: data.width,
     fixed: data.fixed,
     visible: data.visible,
@@ -535,7 +390,6 @@ export interface MockRole {
   permission: string
   disabled: boolean
   remark?: string
-  tablePermissions?: number[]
   createdAt: string
   updatedAt: string
   createdBy?: string
@@ -556,7 +410,6 @@ export interface MockUser {
   entryDate: string
   resignDate?: string
   telNo?: string
-  tablePermissions?: number[]
   createdAt: string
   updatedAt: string
   createdBy?: string
@@ -653,7 +506,7 @@ let nextFlowNodeId = 1007
 let nextFlowEdgeId = 2005
 
 const users: MockUser[] = [
-  { id: 1, nickname: '张三', username: 'zhangsan', email: 'zhangsan@example.com', gender: 1, departmentId: 1, department: { id: 1, name: '工程部' }, isAdmin: true, status: 'active', entryDate: '2022-03-15', telNo: '13800001111', tablePermissions: [1, 4], createdAt: '2022-03-15T08:00:00Z', updatedAt: '2025-01-10T10:00:00Z', createdBy: 'system', updatedBy: 'admin', version: 5 },
+  { id: 1, nickname: '张三', username: 'zhangsan', email: 'zhangsan@example.com', gender: 1, departmentId: 1, department: { id: 1, name: '工程部' }, isAdmin: true, status: 'active', entryDate: '2022-03-15', telNo: '13800001111', createdAt: '2022-03-15T08:00:00Z', updatedAt: '2025-01-10T10:00:00Z', createdBy: 'system', updatedBy: 'admin', version: 5 },
   { id: 2, nickname: '李四', username: 'lisi', email: 'lisi@example.com', gender: 2, departmentId: 2, department: { id: 2, name: '产品部' }, isAdmin: false, status: 'active', entryDate: '2022-06-20', telNo: '13800002222', createdAt: '2022-06-20T08:00:00Z', updatedAt: '2025-02-15T14:30:00Z', createdBy: 'system', updatedBy: 'zhangsan', version: 3 },
   { id: 3, nickname: '王五', username: 'wangwu', email: 'wangwu@example.com', gender: 1, departmentId: 1, department: { id: 1, name: '工程部' }, isAdmin: false, status: 'active', entryDate: '2022-09-01', telNo: '13800003333', createdAt: '2022-09-01T08:00:00Z', updatedAt: '2025-03-20T09:15:00Z', createdBy: 'system', updatedBy: 'zhangsan', version: 2 },
   { id: 4, nickname: '赵六', username: 'zhaoliu', email: 'zhaoliu@example.com', gender: 2, departmentId: 3, department: { id: 3, name: '设计部' }, isAdmin: false, status: 'active', entryDate: '2023-01-10', telNo: '13800004444', createdAt: '2023-01-10T08:00:00Z', updatedAt: '2025-01-05T11:20:00Z', createdBy: 'zhangsan', updatedBy: 'zhangsan', version: 1 },
@@ -1227,8 +1080,8 @@ export function queryMenus(body: any) {
 // ─── Role mock data ───────────────────────────────────────────────────────────
 
 const roles: MockRole[] = [
-  { id: 1, name: '超级管理员', permission: 'super_admin', disabled: false, remark: '拥有所有权限', tablePermissions: [1, 4], createdAt: '2022-01-01T00:00:00Z', updatedAt: '2025-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'admin', version: 3 },
-  { id: 2, name: '系统管理员', permission: 'sys_admin', disabled: false, remark: '负责系统配置与用户管理', tablePermissions: [2], createdAt: '2022-01-01T00:00:00Z', updatedAt: '2025-02-10T08:30:00Z', createdBy: 'system', updatedBy: 'zhangsan', version: 2 },
+  { id: 1, name: '超级管理员', permission: 'super_admin', disabled: false, remark: '拥有所有权限', createdAt: '2022-01-01T00:00:00Z', updatedAt: '2025-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'admin', version: 3 },
+  { id: 2, name: '系统管理员', permission: 'sys_admin', disabled: false, remark: '负责系统配置与用户管理', createdAt: '2022-01-01T00:00:00Z', updatedAt: '2025-02-10T08:30:00Z', createdBy: 'system', updatedBy: 'zhangsan', version: 2 },
   { id: 3, name: '运营管理员', permission: 'ops_admin', disabled: false, remark: '负责日常运营管理', createdAt: '2022-03-15T00:00:00Z', updatedAt: '2025-03-01T10:00:00Z', createdBy: 'zhangsan', updatedBy: 'fengershi', version: 2 },
   { id: 4, name: '财务管理员', permission: 'finance_admin', disabled: false, remark: '负责财务审批与报表', createdAt: '2022-06-01T00:00:00Z', updatedAt: '2024-12-15T09:00:00Z', createdBy: 'zhangsan', updatedBy: 'zhangsan', version: 1 },
   { id: 5, name: '人事管理员', permission: 'hr_admin', disabled: false, remark: '负责人员招聘与绩效管理', createdAt: '2022-06-01T00:00:00Z', updatedAt: '2025-01-20T11:00:00Z', createdBy: 'zhangsan', updatedBy: 'wujiu', version: 1 },
@@ -1237,7 +1090,7 @@ const roles: MockRole[] = [
   { id: 8, name: '设计师', permission: 'designer', disabled: false, remark: '负责产品 UI/UX 设计', createdAt: '2023-03-01T00:00:00Z', updatedAt: '2025-01-08T10:15:00Z', createdBy: 'zhaoliu', updatedBy: 'zhaoliu', version: 1 },
   { id: 9, name: '市场专员', permission: 'marketing_staff', disabled: false, remark: '负责市场推广与品牌宣传', createdAt: '2023-04-01T00:00:00Z', updatedAt: '2025-02-22T13:00:00Z', createdBy: 'sunqi', updatedBy: 'sunqi', version: 1 },
   { id: 10, name: '销售专员', permission: 'sales_staff', disabled: false, remark: '负责客户开发与销售跟进', createdAt: '2023-05-01T00:00:00Z', updatedAt: '2025-03-05T15:30:00Z', createdBy: 'huangshisi', updatedBy: 'caonianyi', version: 1 },
-  { id: 11, name: '访客', permission: 'guest', disabled: false, remark: '只读访问权限', tablePermissions: [3], createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'zhangsan', updatedBy: 'zhangsan', version: 1 },
+  { id: 11, name: '访客', permission: 'guest', disabled: false, remark: '只读访问权限', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-06-01T00:00:00Z', createdBy: 'zhangsan', updatedBy: 'zhangsan', version: 1 },
   { id: 12, name: '已停用角色', permission: 'deprecated_role', disabled: true, remark: '该角色已停用，请勿分配', createdAt: '2022-09-01T00:00:00Z', updatedAt: '2025-01-01T00:00:00Z', createdBy: 'system', updatedBy: 'admin', version: 4 }
 ]
 
@@ -1352,46 +1205,6 @@ export function queryRoles(body: any) {
     pageNum,
     pageSize: pageSize || total
   }
-}
-
-export function enrichRoleWithTablePermissions(role: MockRole): MockRole & { tablePermissions: MockTablePermission[] } {
-  const permIds = role.tablePermissions || []
-  const perms = (permIds as number[])
-    .map(id => getTablePermissionById(id))
-    .filter(Boolean) as MockTablePermission[]
-
-  const enrichedPerms = perms.map(p => ({
-    ...p,
-    columnPermissions: getTableColumnPermissionsByTablePermissionId(p.id)
-  }))
-
-  return { ...role, tablePermissions: enrichedPerms } as any
-}
-
-export function enrichUserWithTablePermissions(user: MockUser): MockUser & { tablePermissions: MockTablePermission[] } {
-  const permIds = user.tablePermissions || []
-  const perms = (permIds as number[])
-    .map(id => getTablePermissionById(id))
-    .filter(Boolean) as MockTablePermission[]
-
-  const enrichedPerms = perms.map(p => ({
-    ...p,
-    columnPermissions: getTableColumnPermissionsByTablePermissionId(p.id)
-  }))
-
-  return { ...user, tablePermissions: enrichedPerms } as any
-}
-
-export function saveRoleTablePermissions(roleId: number, permissions: any[]): void {
-  const role = getRoleById(roleId)
-  if (!role) return
-  role.tablePermissions = permissions.map(p => typeof p === 'number' ? p : p.id).filter(id => id > 0)
-}
-
-export function saveUserTablePermissions(userId: number, permissions: any[]): void {
-  const user = getUserById(userId)
-  if (!user) return
-  user.tablePermissions = permissions.map(p => typeof p === 'number' ? p : p.id).filter(id => id > 0)
 }
 
 // ---- Row Records ----

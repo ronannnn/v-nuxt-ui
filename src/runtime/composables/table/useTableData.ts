@@ -1,6 +1,7 @@
-import { ref, computed, watch, onMounted, type Ref, type ComputedRef } from 'vue'
+import { ref, computed, watch, onMounted, onScopeDispose, type Ref, type ComputedRef } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import type { StatsItem, Pagination, WhereQuery, OrderQuery } from '#v/types'
+import { fetchAllPages } from '../api/useApi'
 import { useFetching } from '../useBoolean'
 import { treeifyModels } from '#v/utils'
 
@@ -64,31 +65,40 @@ export function useTableData<T>(props: {
   const { fetching, startFetching, endFetching } = useFetching()
   const total = ref<number>(0)
 
+  let generation = 0
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+    generation++
+  })
   async function fetchList(fromStart: boolean = false) {
+    const current = ++generation
     if (!apiListFn && !apiGroup?.countAndList) {
       console.warn('No apiListFn or apiGroup.countAndList provided for table:', name)
       return
     }
     try {
       startFetching()
-      const { data: fetchedData } = await (apiListFn ?? apiGroup?.countAndList)!({
-        pagination: {
-          pageNum: fromStart ? 1 : (pagination.value.pageNum ?? 1),
-          pageSize: fetchAll ? 0 : (pagination.value.pageSize ?? defaultPageSize)
-        },
-        whereQuery: pruneWhereQuery(whereQuery.value),
-        orderQuery: orderQuery.value
-      })
+      const list = (apiListFn ?? apiGroup?.countAndList)!
+      const query = { whereQuery: pruneWhereQuery(whereQuery.value), orderQuery: orderQuery.value }
+      const { data: fetchedData } = fetchAll
+        ? await fetchAllPages<T>(list, query)
+        : await list({ ...query, pagination: { pageNum: fromStart ? 1 : (pagination.value.pageNum ?? 1), pageSize: pagination.value.pageSize ?? defaultPageSize } })
+      if (disposed || current !== generation) return
+      if (fetchedData.value.error) {
+        data.value = []
+        total.value = 0
+        stats.value = []
+        throw fetchedData.value.error
+      }
       if (fetchedData.value?.data) {
         data.value = fetchedData.value.data.list
         total.value = fetchedData.value.data.total
-        pagination.value.pageNum = fetchedData.value.data.pageNum
-        pagination.value.pageSize = fetchedData.value.data.pageSize
         stats.value = fetchedData.value.data.stats || []
         clearRowSelection()
       }
     } finally {
-      endFetching()
+      if (current === generation && !disposed) endFetching()
     }
   }
 

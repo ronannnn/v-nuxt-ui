@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
     code: 0, showType: 0, success: true,
     data: {
       ...result,
-      list: result.list.map(r => enrichRoleWithTablePermissions(r))
+      list: result.list.map(r => r)
     }
   }
 })

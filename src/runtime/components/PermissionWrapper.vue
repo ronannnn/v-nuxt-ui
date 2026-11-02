@@ -15,11 +15,11 @@ const props = withDefaults(defineProps<Props>(), {
 
 // Use the consuming app's hasPermissions function via provide/inject.
 // The consuming app should provide('vui:hasPermissions', (perms) => boolean).
-// Falls back to always granting permission if not provided.
-const hasPermissionsFn = inject<(perms: string | string[]) => boolean>('vui:hasPermissions', () => true)
+// Missing providers deny; menu hints do not replace API authorization.
+const hasPermissionsFn = inject<(perms: string | string[]) => boolean>('vui:hasPermissions', () => false)
 
 const hasPerm = computed(() => {
-  if (!props.permission) return true
+  if (!props.permission || (Array.isArray(props.permission) && !props.permission.length)) return false
   return hasPermissionsFn(props.permission)
 })
 

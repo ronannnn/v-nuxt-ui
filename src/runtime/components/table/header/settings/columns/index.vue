@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { getColumnKey } from '#v/utils/columns'
 import { ref, computed, onMounted } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { Column, TableSettings, VColumn } from '#v/types'
@@ -18,7 +19,7 @@ const localTblSettings = useLocalStorage<TableSettings<T>>(`${props.name}-table-
 function getFullColumns(
   stgCols: Column[] | undefined
 ): Column[] {
-  const bizKeys = props.rawBizColumns.map(col => (col as any)['accessorKey'])
+  const bizKeys = props.rawBizColumns.map(col => getColumnKey(col))
   const stgColsFiltered = (stgCols ?? []).filter(s => bizKeys.includes(s.accessorKey))
   const stgKeys = stgColsFiltered.map(s => s.accessorKey)
   // 先按 stgCols 顺序
@@ -31,7 +32,7 @@ function getFullColumns(
   })
   // 再把 rawBizColumns 新增的列加到 unfixed 最后
   props.rawBizColumns.forEach((col) => {
-    const key = (col as any)['accessorKey']
+    const key = getColumnKey(col)
     if (!stgKeys.includes(key)) {
       result.push({
         accessorKey: key,
@@ -98,7 +99,7 @@ function toggleChecked(stgCol: Column) {
 // 6. 重置
 function resetColumns() {
   allColumns.value = getFullColumns(props.rawBizColumns.map(col => ({
-    accessorKey: (col as any)['accessorKey'],
+    accessorKey: getColumnKey(col),
     fixed: 'unfixed',
     checked: !col.initHide
   })))
@@ -116,7 +117,7 @@ function syncToParentAndStorage() {
   localTblSettings.value = { ...localTblSettings.value, columns: ordered }
   const sortedBizColumns = ordered
     .map((settingCol) => {
-      const bizCol = props.rawBizColumns.find(col => (col as any)['accessorKey'] === settingCol.accessorKey)
+      const bizCol = props.rawBizColumns.find(col => getColumnKey(col) === settingCol.accessorKey)
       return bizCol ? ({ ...bizCol, checked: settingCol.checked } as VColumn<T>) : undefined
     })
     .filter(Boolean) as VColumn<T>[]

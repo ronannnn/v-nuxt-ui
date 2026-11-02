@@ -11,3 +11,5 @@ export * from './useSidebarMenu'
 export * from './usePermission'
 export * from './useRouterPush'
 export * from './useAuth'
+
+export * from './useResourcePermission'

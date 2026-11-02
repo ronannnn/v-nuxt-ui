@@ -2,10 +2,10 @@
 import { useFormValues, useFormSubmission, useUserApi, useRoleApi, useMenuApi, useDepartmentApi } from '#v/composables'
 import { treeifyOptions } from '#v/utils'
 import type { TreeItem } from '@nuxt/ui'
-import type { Menu, Role, TablePermission, User, VFormFieldProps } from '#v/types'
+import type { Menu, Role, User, VFormFieldProps } from '#v/types'
 import { toRef, ref, computed, onMounted } from 'vue'
+import PolicyManager from '#v/components/permission/PolicyManager.vue'
 import FormSaveModalTemplate from '#v/components/form/save-modal-template/index.vue'
-import TablePermissionTab from '#v/components/table/permission/TablePermissionTab.vue'
 import { loginTypeOptions, genderOptions, Gender } from '#v/constants'
 import * as z from 'zod'
 
@@ -19,23 +19,20 @@ const emit = defineEmits<{
 
 const { oldValues, newValues } = useFormValues(toRef(props.model), { id: 0, needFillWh: false, isAdmin: false })
 
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues),
   toRef(newValues),
   model => emit('save', model),
   useUserApi,
   ['roles', 'menus'],
   'id',
-  'version',
-  () => ({ tablePermissions: tablePermissions.value })
+  'version'
 )
 
 // role related
 const roles = ref<Role[]>([])
 const onFetchRoles = async () => {
-  const { data } = await useRoleApi().list({
-    pagination: { pageNum: 0, pageSize: 0 }
-  })
+  const { data } = await useRoleApi().listAll()
   if (data.value.data) {
     roles.value = data.value.data.list
   }
@@ -70,9 +67,7 @@ function updateRoleTargetTreeItems(newVal: TreeItem[]) {
 // menu related
 const menus = ref<Menu[]>([])
 const onFetchMenus = async () => {
-  const { data } = await useMenuApi().list({
-    pagination: { pageNum: 0, pageSize: 0 }
-  })
+  const { data } = await useMenuApi().listAll()
   if (data.value.data) {
     menus.value = data.value.data.list
   }
@@ -115,8 +110,6 @@ const menuTargetTreeItems = computed({
 function updateMenuTargetTreeItems(newVal: TreeItem[]) {
   menuTargetTreeItems.value = newVal
 }
-
-const tablePermissions = ref<TablePermission[]>(props.model.tablePermissions || [])
 
 function updateDepartment(newInitModelValues: any) {
   newValues.value.department = newInitModelValues
@@ -206,6 +199,7 @@ onMounted(async () => {
 
 <template>
   <FormSaveModalTemplate
+    :resource-permission="resourcePermission"
     title="用户信息"
     :on-close="ok => emit('close', ok)"
     :fields="fields"
@@ -215,12 +209,10 @@ onMounted(async () => {
     @submit="onSubmit"
   >
     <template #after-form>
-      <div class="border-t pt-4 mt-4">
-        <div class="font-semibold mb-2">
-          Table 权限
-        </div>
-        <TablePermissionTab v-model="tablePermissions" />
-      </div>
+      <PolicyManager v-if="model.id > 0" subject-type="user" :subject-id="model.id" />
+      <p v-else class="mt-4 text-sm text-muted">
+        保存用户后可配置独立的访问策略。
+      </p>
     </template>
   </FormSaveModalTemplate>
 </template>

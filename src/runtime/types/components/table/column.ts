@@ -44,6 +44,8 @@ export type OrderQueryColumnOption = {
 }
 
 export type VColumn<T> = {
+  /** Read capabilities required by a computed column. */
+  permissionFields?: string[]
   filterOption?: WhereQueryColumnOption<any> // 这里不能是T，因为 filterOption 的配置可能与 T 无关，例如一个T是user，这里是查询部门
   sortOption?: OrderQueryColumnOption | true
   /** 列是否默认隐藏（控制表格列可见性） */

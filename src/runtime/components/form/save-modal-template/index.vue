@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T extends BaseModel">
 import { computed, ref, useTemplateRef } from 'vue'
 import { useOverlay } from '@nuxt/ui/composables'
+import { canAccess, canAccessColumn } from '#v/utils/permissions'
 import { useSubmitting } from '#v/composables'
 import type { BaseModel, SaveModalFormTemplateProps } from '#v/types'
 import Form from '../index.vue'
@@ -12,6 +13,9 @@ const props = withDefaults(defineProps<SaveModalFormTemplateProps<T>>(), {
 })
 
 const form = useTemplateRef('form')
+const operation = computed(() => props.modelValue[props.rowKey] === 0 ? 'create' : 'edit')
+const permittedFields = computed(() => props.resourcePermission === undefined ? props.fields : props.fields.filter(field => field.name && canAccessColumn(props.resourcePermission, field.name, operation.value)))
+const maySubmit = computed(() => props.resourcePermission === undefined || canAccess(props.resourcePermission, operation.value))
 
 const action = computed(() => props.modelValue[props.rowKey] === 0 ? '创建' : '更新')
 const isUpdate = computed(() => props.modelValue[props.rowKey] !== 0)
@@ -27,7 +31,7 @@ const confirmModal = overlay.create(ConfirmUpdateModal)
 
 function computeDiff(): ConfirmDiffItem[] {
   const items: ConfirmDiffItem[] = []
-  for (const field of props.fields) {
+  for (const field of permittedFields.value) {
     if (!field.name || field.hidden) continue
     const name = field.name
     const oldVal = (initialModelValue.value as Record<string, unknown>)[name]
@@ -59,6 +63,7 @@ defineExpose({
 })
 
 async function onSubmitWithValidation(e: Event) {
+  if (!maySubmit.value) return
   e.preventDefault()
   e.stopPropagation()
 
@@ -87,7 +92,7 @@ async function onSubmitWithValidation(e: Event) {
       const items = computeDiff()
       if (items.length > 0) {
         const confirmed = await confirmModal.open({
-          fields: props.fields,
+          fields: permittedFields.value,
           diffItems: items,
           oldModelValue: props.oldModelValue as Record<string, unknown>,
           newModelValue: props.modelValue as Record<string, unknown>
@@ -121,7 +126,7 @@ async function onSubmitWithValidation(e: Event) {
     <template #body>
       <Form
         ref="form"
-        :fields="fields"
+        :fields="permittedFields"
         :loading="submitting"
         :model-value="modelValue"
         @trigger-submit="onSubmitWithValidation"
@@ -143,6 +148,7 @@ async function onSubmitWithValidation(e: Event) {
         variant="solid"
         :icon="submitIcon"
         :loading="submitting"
+        :disabled="!maySubmit"
         @click="onSubmitWithValidation"
       />
     </template>

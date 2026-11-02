@@ -1,3 +1,4 @@
+import { getColumnKey } from '../../utils/columns'
 import { computed, shallowRef, h, type Ref, type ShallowRef, type ComputedRef } from 'vue'
 import type { ColumnPinningState } from '@tanstack/table-core'
 import type { VColumn, OrderQuery, OrderQueryOpr, TableSettings, Column, WhereQueryColumnOption } from '#v/types'
@@ -115,7 +116,7 @@ export function useTableColumns<T>(props: {
       .map(c => c.accessorKey)
     const cols = columnsWithCommonProps.value
     return sortedKeys
-      .map(key => cols.find(col => ('accessorKey' in col) && col.accessorKey === key))
+      .map(key => cols.find(col => getColumnKey(col) === key))
       .filter((col): col is VColumn<T> => col !== undefined)
   })
 
@@ -175,7 +176,7 @@ export function useTableColumns<T>(props: {
             onUpdateOrderQuery(newOrderQuery)
           }
         }
-        const accessorKey = 'accessorKey' in col ? (col.accessorKey as string) : ''
+        const accessorKey = getColumnKey(col)
         const onUpdatePinned = (position: 'left' | 'right' | 'unfixed') => {
           const columns = [...(localStgSettings.value.columns ?? initStorageColumns.value)]
           const idx = columns.findIndex(c => c.accessorKey === accessorKey)

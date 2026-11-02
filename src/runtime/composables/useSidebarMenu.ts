@@ -7,6 +7,7 @@ import type { Menu, Role } from '#v/types'
 
 // Lightweight local types to avoid deep external type instantiation
 type ShallowNavigationMenuItem = {
+  type?: 'label' | 'link' | 'trigger'
   to?: string
   triggerTo?: string
   children?: ShallowNavigationMenuItem[]

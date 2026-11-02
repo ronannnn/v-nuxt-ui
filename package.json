@@ -27,7 +27,8 @@
     "build": "nuxt-module-build build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "typecheck": "nuxi typecheck playground"
+    "typecheck": "nuxi typecheck playground",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@nuxt/kit": "^4.5.0",

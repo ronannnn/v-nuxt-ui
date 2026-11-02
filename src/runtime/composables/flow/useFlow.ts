@@ -1,7 +1,7 @@
 import { shallowRef, ref, watch } from 'vue'
 import type { Node, Edge, Connection } from '@vue-flow/core'
 import type { ComputedRef, ShallowRef, Ref } from 'vue'
-import type { Flow, FlowNode, FlowEdge, FlowApi, UseFlowResizeDimensions } from '#v/types'
+import type { Flow, FlowNode, FlowEdge, FlowApi, UseFlowResizeDimensions, RequestResult } from '#v/types'
 import { GRID_SIZE } from '#v/constants'
 
 export interface UseFlowOptions {
@@ -37,6 +37,18 @@ export interface UseFlowReturn {
  */
 export function useFlow(options: UseFlowOptions): UseFlowReturn {
   const { flow, onUpdateModel, api } = options
+
+  const nodeVersions = new Map<number, number>()
+  const edgeVersions = new Map<number, number>()
+  async function checked<T>(operation: Promise<{ data: Ref<RequestResult<T>> }>, kind: 'node' | 'edge') {
+    const result = await operation
+    if (result.data.value.error) throw result.data.value.error
+    const receipt = result.data.value.data
+    if (receipt && typeof receipt === 'object' && 'id' in receipt && 'version' in receipt && typeof receipt.id === 'number' && typeof receipt.version === 'number') {
+      (kind === 'node' ? nodeVersions : edgeVersions).set(receipt.id, receipt.version)
+    }
+    return result
+  }
 
   // VueFlow 的节点和边数据（使用 shallowRef 避免 @vue-flow/core 深层类型的 TS2589 错误）
   const nodes = shallowRef<Node[]>([])
@@ -79,9 +91,9 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       if (api?.value?.deleteEdge) {
         if (!Number.isNaN(Number(edgeId))) {
           try {
-            await api.value.deleteEdge(Number(edgeId))
+            await checked(api.value.deleteEdge(Number(edgeId)), 'edge')
           } catch (error) {
-            throw new Error(`删除连线 ${edgeId} 失败: ${getErrorMessage(error)}`)
+            throw new Error(`删除连线 ${edgeId} 失败: ${getErrorMessage(error)}`, { cause: error })
           }
         }
       }
@@ -128,6 +140,14 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
     () => flow.value,
     (newFlow) => {
       if (!newFlow) return
+      nodeVersions.clear()
+      edgeVersions.clear()
+      for (const node of newFlow.nodes ?? []) {
+        if (node.version) nodeVersions.set(node.id, node.version)
+      }
+      for (const edge of newFlow.edges ?? []) {
+        if (edge.version) edgeVersions.set(edge.id, edge.version)
+      }
       nodes.value = (newFlow.nodes ?? []).map(toVueFlowNode)
       edges.value = (newFlow.edges ?? []).map(toVueFlowEdge)
     },
@@ -143,6 +163,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       ...flow.value,
       nodes: nodes.value.map(n => ({
         id: n.data.id ?? Number(n.id),
+        version: nodeVersions.get(n.data.id ?? Number(n.id)),
         name: n.data.name ?? '',
         positionX: n.position.x,
         positionY: n.position.y,
@@ -151,6 +172,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       } as FlowNode)),
       edges: edges.value.map(e => ({
         id: Number(e.id) || undefined,
+        version: edgeVersions.get(Number(e.id)),
         sourceNodeId: Number(e.source),
         targetNodeId: Number(e.target),
         sourceNodeHandlePos: e.sourceHandle ?? undefined,
@@ -172,15 +194,15 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
         await Promise.all(relatedEdgeIds.map(edgeId => deleteEdgeById(edgeId)))
       } catch (error) {
         emitUpdate()
-        throw new Error(`删除节点 ${nodeId} 的关联连线失败: ${getErrorMessage(error)}`)
+        throw new Error(`删除节点 ${nodeId} 的关联连线失败: ${getErrorMessage(error)}`, { cause: error })
       }
 
       if (api?.value?.deleteNode) {
         try {
-          await api.value.deleteNode(Number(nodeId))
+          await checked(api.value.deleteNode(Number(nodeId)), 'node')
         } catch (error) {
           emitUpdate()
-          throw new Error(`删除节点 ${nodeId} 失败: ${getErrorMessage(error)}`)
+          throw new Error(`删除节点 ${nodeId} 失败: ${getErrorMessage(error)}`, { cause: error })
         }
       }
 
@@ -205,20 +227,20 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
   const createEdge = async (params: Connection) => {
     const doCreate = async () => {
       let edgeId = `e-${params.source}-${params.sourceHandle}-${params.target}-${params.targetHandle}-${Date.now()}`
-      let label: string | undefined
+      const label: string | undefined = undefined
 
       if (api?.value?.createEdge) {
-        const { data } = await api.value.createEdge({
+        const { data } = await checked(api.value.createEdge({
           id: 0,
           flowId: flow.value?.id,
           sourceNodeId: Number(params.source),
           targetNodeId: Number(params.target),
           sourceNodeHandlePos: params.sourceHandle ?? undefined,
           targetNodeHandlePos: params.targetHandle ?? undefined
-        })
+        }), 'edge')
+        if (data.value.error) throw data.value.error
         if (data.value.data) {
           edgeId = String(data.value.data.id)
-          label = data.value.data.label
         }
       }
 
@@ -281,26 +303,26 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
         // 1. 删除旧边
         if (api.value?.deleteEdge) {
           if (!Number.isNaN(Number(oldEdgeId))) {
-            await api.value.deleteEdge(Number(oldEdgeId))
+            await checked(api.value.deleteEdge(Number(oldEdgeId)), 'edge')
           }
         }
 
         // 2. 创建新边
         let finalId = tempId
-        let label: string | undefined = typeof pendingEdge.label === 'string' ? pendingEdge.label : undefined
+        const label: string | undefined = typeof pendingEdge.label === 'string' ? pendingEdge.label : undefined
 
         if (api.value?.createEdge) {
-          const { data } = await api.value.createEdge({
+          const { data } = await checked(api.value.createEdge({
             id: 0,
             flowId: flow.value?.id,
             sourceNodeId: Number(connection.source),
             targetNodeId: Number(connection.target),
             sourceNodeHandlePos: connection.sourceHandle ?? undefined,
             targetNodeHandlePos: connection.targetHandle ?? undefined
-          })
+          }), 'edge')
+          if (data.value.error) throw data.value.error
           if (data.value.data) {
             finalId = String(data.value.data.id)
-            label = data.value.data.label
           }
         }
 
@@ -334,12 +356,12 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const node = nodes.value.find(n => n.id === nodeId)
       if (node) {
         if (api?.value?.updateNode) {
-          await api.value.updateNode({
-            ...node.data,
+          await checked(api.value.updateNode({
             id: node.data.id ?? Number(nodeId),
+            version: nodeVersions.get(Number(nodeId)),
             positionX: x,
             positionY: y
-          } as FlowNode)
+          } as FlowNode), 'node')
         }
         node.position = { x, y }
         emitUpdate()
@@ -355,12 +377,12 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const node = nodes.value.find(n => n.id === nodeId)
       if (node) {
         if (api?.value?.updateNode) {
-          await api.value.updateNode({
-            ...node.data,
+          await checked(api.value.updateNode({
             id: node.data.id ?? Number(nodeId),
+            version: nodeVersions.get(Number(nodeId)),
             width: dimensions.width,
             height: dimensions.height
-          } as FlowNode)
+          } as FlowNode), 'node')
         }
         node.data = {
           ...node.data,
@@ -381,14 +403,15 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       if (edge) {
         if (api?.value?.updateEdge) {
           if (!Number.isNaN(Number(edgeId))) {
-            await api.value.updateEdge({
+            await checked(api.value.updateEdge({
               id: Number(edgeId),
+              version: edgeVersions.get(Number(edgeId)),
               sourceNodeId: Number(edge.source),
               targetNodeId: Number(edge.target),
               sourceNodeHandlePos: edge.sourceHandle ?? undefined,
               targetNodeHandlePos: edge.targetHandle ?? undefined,
               label: label || undefined
-            } as FlowEdge)
+            } as FlowEdge), 'edge')
           }
         }
         edge.label = label || undefined
@@ -405,7 +428,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const index = nodes.value.findIndex(n => n.id === String(updatedNode.id))
       if (index !== -1) {
         if (api?.value?.updateNode) {
-          await api.value.updateNode(updatedNode)
+          await checked(api.value.updateNode({ ...updatedNode, version: nodeVersions.get(updatedNode.id) ?? updatedNode.version }), 'node')
         }
         nodes.value[index]!.data = {
           ...nodes.value[index]!.data,
@@ -428,12 +451,12 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const defaultName = `节点 ${nodes.value.length + 1}`
 
       let nodeId = Date.now()
-      let nodeName = defaultName
-      let nodeWidth = 120
-      let nodeHeight = 40
+      const nodeName = defaultName
+      const nodeWidth = 120
+      const nodeHeight = 40
 
       if (api?.value?.createNode) {
-        const { data } = await api.value.createNode({
+        const { data } = await checked(api.value.createNode({
           id: 0,
           flowId: flow.value?.id,
           name: defaultName,
@@ -441,12 +464,10 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
           positionY,
           width: 120,
           height: 40
-        })
+        }), 'node')
+        if (data.value.error) throw data.value.error
         if (data.value.data) {
           nodeId = data.value.data.id
-          nodeName = data.value.data.name ?? defaultName
-          nodeWidth = data.value.data.width ?? 120
-          nodeHeight = data.value.data.height ?? 40
         }
       }
 

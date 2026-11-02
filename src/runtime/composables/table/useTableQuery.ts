@@ -1,3 +1,4 @@
+import { getColumnKey, normalizeColumnPreferences } from '../../utils/columns'
 import { computed, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { OrderQueryOption, WhereQueryOption, VColumn, OrderQuery, WhereQuery, Column, TableSettings } from '#v/types'
@@ -7,6 +8,7 @@ import { useTableWhereQueryRules } from './useTableWhereQueryRules'
 
 export function useTableQuery<T>(props: {
   name: string
+  storageKey?: string
   bizColumns: VColumn<T>[]
   extraWhereQueryOptions?: WhereQueryOption<T>[]
   extraWhereQueryInitValues?: Partial<WhereQuery<T>>
@@ -69,19 +71,21 @@ export function useTableQuery<T>(props: {
   // local storage
   const initStorageColumns = computed<Column[]>(() =>
     bizColumns.map(col => ({
-      accessorKey: (col as any)['accessorKey'],
+      accessorKey: getColumnKey(col),
       fixed: 'unfixed' as const,
       checked: !col.initHide,
       preferred: (col.filterOption as any)?.preferred
     }))
   )
 
-  const localStgSettings = useLocalStorage<TableSettings<T>>(`${name}-table-settings`, {
+  const localStgSettings = useLocalStorage<TableSettings<T>>(`${props.storageKey ?? name}-table-settings`, {
     columns: initStorageColumns.value,
     pageSize: 10,
     whereQuery: whereQueryInitValues.value,
     orderQuery: orderQueryInitValues.value
   })
+
+  localStgSettings.value = { ...localStgSettings.value, columns: normalizeColumnPreferences(initStorageColumns.value, localStgSettings.value.columns) }
 
   // where query state
   const whereQuery = computed<WhereQuery<T> | undefined>({

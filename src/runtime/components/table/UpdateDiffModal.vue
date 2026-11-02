@@ -4,6 +4,7 @@ import type { RowRecord, VColumn } from '#v/types'
 import type { TimelineItem } from '@nuxt/ui'
 import { isEmptyString } from '#v/utils'
 import { diffWords } from 'diff'
+import { fetchAllPages } from '#v/composables/api/useApi'
 import { useRowRecordApi } from '#v/composables/api'
 import { useDate } from '#v/composables'
 
@@ -21,15 +22,19 @@ const emit = defineEmits<{
 const date = useDate()
 const rowRecordApi = useRowRecordApi()
 const loading = ref(false)
+const error = ref('')
 const rowRecords = ref<RowRecord[]>([])
 
 async function fetchRowRecords() {
   loading.value = true
   try {
-    const { data } = await rowRecordApi.getByTableNameAndRowId({
-      tableName: props.tableName,
-      rowId: props.rowId
-    })
+    const { data } = await fetchAllPages<RowRecord>(query => rowRecordApi.getHistory({
+      tableName: props.tableName, rowId: props.rowId, pagination: query.pagination
+    }))
+    if (data.value.error) {
+      error.value = data.value.error.message
+      return
+    }
     rowRecords.value = data.value.data?.list ?? []
   } finally {
     loading.value = false
@@ -101,7 +106,8 @@ const timelineItems = computed<TimelineItem[]>(() =>
   >
     <template #body>
       <!-- Loading -->
-      <div v-if="loading" class="flex items-center justify-center py-8">
+      <UAlert v-if="error" :description="error" color="error" />
+      <div v-else-if="loading" class="flex items-center justify-center py-8">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-dimmed" />
       </div>
 

@@ -30,13 +30,13 @@ export function useFlowMockApi(): FlowApi {
       height: node.height ?? 40
     }
     console.log('[FlowApi] createNode:', created)
-    return success(created)
+    return success({ id: created.id, version: 1 })
   }
 
   const updateNode: FlowApi['updateNode'] = async (node) => {
     await delay()
     console.log('[FlowApi] updateNode:', node)
-    return success(node)
+    return success({ id: node.id, version: (node.version ?? 0) + 1 })
   }
 
   const deleteNode: FlowApi['deleteNode'] = async (nodeId) => {
@@ -58,13 +58,13 @@ export function useFlowMockApi(): FlowApi {
       label: edge.label
     }
     console.log('[FlowApi] createEdge:', created)
-    return success(created)
+    return success({ id: created.id, version: 1 })
   }
 
   const updateEdge: FlowApi['updateEdge'] = async (edge) => {
     await delay()
     console.log('[FlowApi] updateEdge:', edge)
-    return success(edge)
+    return success({ id: edge.id, version: (edge.version ?? 0) + 1 })
   }
 
   const deleteEdge: FlowApi['deleteEdge'] = async (edgeId) => {

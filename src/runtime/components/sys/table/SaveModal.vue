@@ -4,7 +4,7 @@ import * as z from 'zod'
 import FormSaveModalTemplate from '#v/components/form/save-modal-template/index.vue'
 import TableColumnList from './TableColumnList.vue'
 import { useFormSubmission, useFormValues, useTableApi } from '#v/composables'
-import { computed, ref, toRef } from 'vue'
+import { computed, toRef } from 'vue'
 
 const props = defineProps<{
   model: Table
@@ -17,30 +17,17 @@ const emit = defineEmits<{
 
 const { oldValues, newValues } = useFormValues(toRef(props.model), { id: 0 })
 
-const columnListRef = ref<InstanceType<typeof TableColumnList>>()
-
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues),
   toRef(newValues),
   async (model) => {
-    const tableApi = useTableApi()
-    if (model.id === 0) {
-      const { data } = await tableApi.create(model)
-      const newTable = data.value?.data
-      if (newTable && columnListRef.value?.columns.length) {
-        await columnListRef.value.createAllColumns(newTable.id)
-      }
-      emit('save', newTable as Table)
-    } else {
-      await columnListRef.value?.saveDirtyColumns(props.model.id)
-      emit('save', model)
-    }
+    emit('save', model)
   },
   useTableApi
 )
 
 const fields = computed<VFormFieldProps[]>(() => [
-  { name: 'tblName', type: 'input', label: '表名', colSpan: '12', zodType: z.string().min(1, '表名不能为空') },
+  { name: 'name', type: 'input', label: '表名', disabled: true, colSpan: '12', zodType: z.string().min(1, '表名不能为空') },
   { name: 'label', type: 'input', label: '显示名', colSpan: '12', zodType: z.string().min(1, '显示名不能为空') }
 ])
 
@@ -51,6 +38,7 @@ function updateModelValue(newVal: Partial<Table>) {
 
 <template>
   <FormSaveModalTemplate
+    :resource-permission="resourcePermission"
     title="Table"
     :on-close="ok => emit('close', ok)"
     :fields="fields"
@@ -60,7 +48,7 @@ function updateModelValue(newVal: Partial<Table>) {
     @submit="onSubmit"
   >
     <template #after-form>
-      <TableColumnList ref="columnListRef" :initial-columns="model.columns" />
+      <TableColumnList :table-id="model.id" />
     </template>
   </FormSaveModalTemplate>
 </template>

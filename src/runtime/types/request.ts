@@ -60,5 +60,7 @@ export interface BatchOprCommand {
 }
 
 export interface BatchSaveCommand<T> {
-  items?: T[]
+  items: T[]
 }
+
+export interface MutationReceipt { id: number, version: number }

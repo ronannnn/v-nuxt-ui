@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { getColumnKey } from '#v/utils/columns'
 import type { FixType } from './index.vue'
 import type { Column, VColumn } from '#v/types'
 
@@ -23,7 +24,7 @@ function handleToggleChecked() {
   >
     <UIcon name="i-lucide-grip-vertical" class="col-settings-handle cursor-move flex items-center justify-center" />
     <span class="text-sm font-semibold ml-2 mr-12">
-      {{ columns.find(col => (col as any)['accessorKey'] === stgCol.accessorKey)?.header ?? '未知列名' }}
+      {{ columns.find(col => getColumnKey(col) === stgCol.accessorKey)?.header ?? '未知列名' }}
     </span>
     <UTheme
       :props="{

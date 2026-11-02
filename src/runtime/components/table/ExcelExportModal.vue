@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import { ref } from 'vue'
 import { now } from '@internationalized/date'
 import { defu } from 'defu'
+import { fetchAllPages } from '#v/composables/api/useApi'
 import { useExporting } from '#v/composables/useBoolean'
 import { useDate } from '#v/composables/useDate'
 import { dateFormat, TIME_ZONE } from '#v/constants'
@@ -33,13 +34,10 @@ const exportExcel = async () => {
   }
   try {
     startExporting()
-    const { data } = await props.listFn({
-      pagination: {
-        pageNum: 0,
-        pageSize: 0
-      },
+    const { data } = await fetchAllPages(props.listFn, {
       whereQuery: defu(whereQuery.value, props.extraWhereQueryInitValues)
     })
+    if (data.value.error) throw data.value.error
     if (data.value.data) {
       const filename = props.filenameWithDateTime
         ? `${props.filename || '导出数据'}-${useDate().dateValueToDayjs(now(TIME_ZONE))?.format(dateFormat)}`

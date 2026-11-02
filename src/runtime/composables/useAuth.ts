@@ -14,6 +14,8 @@ const _useAuth = () => {
 
   const acT = useLocalStorage(StorageKey.ACCESS_TOKEN, '')
   const rfT = useLocalStorage(StorageKey.REFRESH_TOKEN, '')
+  let sessionGeneration = 0
+  let refreshing: Promise<boolean> | undefined
   const loginUser = ref<User>()
   const loginUserRoles = ref<Role[]>([])
   const loginUserMenus = ref<Menu[]>([])
@@ -29,10 +31,11 @@ const _useAuth = () => {
    * 2. 跳转至登录页
    */
   const logout = async (route: RouteLocationNormalizedLoadedGeneric) => {
+    sessionGeneration++
     // 删除所有auth相关的localStorage
     acT.value = undefined
     rfT.value = undefined
-    loginUser.value = { id: 0 }
+    setUserInfo(undefined)
     // 跳转至登录页
     await toLogin(route)
   }
@@ -44,9 +47,12 @@ const _useAuth = () => {
   }
 
   const loginByUsernameAndPassword = async (route: RouteLocationNormalizedLoadedGeneric, payload: UsernamePasswordLoginPayload, redirect = true) => {
+    const current = ++sessionGeneration
+    setUserInfo(undefined)
     startLoginLoading()
     try {
       const { data } = await useLoginApi().loginByUsernameAndPassword(payload)
+      if (current !== sessionGeneration) return
       if (data.value?.data) {
         acT.value = data.value.data.accessToken
         rfT.value = data.value.data.refreshToken
@@ -65,9 +71,11 @@ const _useAuth = () => {
   }
 
   const initUserInfo = async (): Promise<boolean> => {
+    const current = sessionGeneration
     startLoginLoading()
     try {
       const { data } = await useAuthApi().getUserByAccessToken()
+      if (current !== sessionGeneration) return false
       if (data.value?.data) {
         setUserInfo(data.value.data)
         return true
@@ -79,24 +87,29 @@ const _useAuth = () => {
   }
 
   const refreshToken = async <T>(route: RouteLocationNormalizedLoadedGeneric, options: UseFetchOptions<T>): Promise<UseFetchOptions<T> | null> => {
-    const { data } = await useAuthApi().refreshToken({ refreshToken: rfT.value })
-    if (!data.value?.data) {
-      useToast().add({
-        title: '登录状态已过期，请重新登录',
-        color: 'warning'
+    if (!refreshing) {
+      const current = sessionGeneration
+      refreshing = (async () => {
+        const { data } = await useAuthApi().refreshToken({ refreshToken: rfT.value })
+        if (current !== sessionGeneration) return false
+        if (!data.value.data) {
+          useToast().add({ title: '登录状态已过期，请重新登录', color: 'warning' })
+          await logout(route)
+          return false
+        }
+        acT.value = data.value.data.accessToken
+        rfT.value = data.value.data.refreshToken
+        if (data.value.data.user) setUserInfo(data.value.data.user)
+        return true
+      })().finally(() => {
+        refreshing = undefined
       })
-      await logout(route)
-      return null
     }
-    acT.value = data.value.data.accessToken
-    rfT.value = data.value.data.refreshToken
+    if (!await refreshing) return null
     const config = { ...options }
-    if (config.headers) {
-      config.headers = {
-        ...config.headers,
-        Authorization: `Bearer ${acT.value}`
-      }
-    }
+    const headers = new Headers(config.headers as HeadersInit | undefined)
+    headers.set('Authorization', `Bearer ${acT.value}`)
+    config.headers = headers
     return config
   }
 
@@ -105,6 +118,7 @@ const _useAuth = () => {
     isLoggedIn,
     isUserInfoFetched,
     loginUser,
+    setUserInfo,
     loginUserRoles,
     loginUserMenus,
     logout,

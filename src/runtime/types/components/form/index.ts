@@ -1,4 +1,5 @@
 import type { ModalProps } from '@nuxt/ui'
+import type { ResourcePermission } from '../../models/table'
 import type { ApiGroup } from '../table'
 import type { VFormFieldProps } from './field'
 
@@ -13,6 +14,7 @@ export type FormTemplateProps<T> = {
 
 export type SaveModalFormTemplateProps<T> = {
   title: string
+  resourcePermission?: ResourcePermission | null
   description?: string
   onClose: (ok: boolean) => void
   onSubmit: () => Promise<boolean | undefined>

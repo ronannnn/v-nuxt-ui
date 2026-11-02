@@ -8,7 +8,7 @@ const props = defineProps<SaveModalFormTemplatePropsWithApi<T>>()
 
 const { oldValues, newValues } = useFormValues(toRef(props.modelValue), props.defaultModelValue)
 
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues) as any,
   toRef(newValues) as any,
   props.onSave,
@@ -19,6 +19,7 @@ const { onSubmit } = useFormSubmission(
 <template>
   <FormSaveModalTemplate
     v-model:model-value="newValues"
+    :resource-permission="resourcePermission"
     :old-model-value="oldValues"
     :title="title"
     :description="description"

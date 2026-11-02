@@ -39,7 +39,6 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
   const {
     // table-level props
     name,
-    cnName,
     disableCreation,
     disableRefresh,
     disableBatchDeletion,
@@ -89,6 +88,7 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
   // Query (where & order)
   const queryComposable = useTableQuery({
     name,
+    storageKey: props.settingsKey,
     bizColumns,
     extraWhereQueryOptions,
     extraWhereQueryInitValues,
@@ -387,8 +387,8 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
   }))
 
   const tblHeaderProps = computed<TableHeaderProps<T>>(() => ({
-    name,
-    tblName: cnName,
+    name: props.settingsKey ?? name,
+    tblName: props.resource || useApiGroup?.().resource || name,
     fetching: fetching.value,
     rawBizColumns: bizColumns,
     onUpdateBizColumns: (columns: VColumn<T>[], storageColumns?: Column[]) => {

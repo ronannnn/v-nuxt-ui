@@ -17,7 +17,7 @@ const emit = defineEmits<{
 
 const { oldValues, newValues } = useFormValues(toRef(props.model), { id: 0, disabled: false, isAdmin: false })
 
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues),
   toRef(newValues),
   model => emit('save', model),
@@ -28,6 +28,7 @@ const { onSubmit } = useFormSubmission(
 
 <template>
   <FormSaveModalTemplate
+    :resource-permission="resourcePermission"
     title="菜单信息"
     :on-close="ok => emit('close', ok)"
     :fields="[

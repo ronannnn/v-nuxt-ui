@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   if (!user) {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
-  return { code: 0, showType: 0, success: true, data: enrichUserWithTablePermissions(user) }
+  return { code: 0, showType: 0, success: true, data: user }
 })

@@ -4,7 +4,7 @@ export default defineEventHandler(async (event) => {
   const { tblName, configs } = body
 
   // Find table by tblName
-  const table = getTables().find(t => t.tblName === tblName)
+  const table = getTables().find(t => t.name === tblName)
   if (!table) {
     throw createError({ statusCode: 404, message: 'Table not found' })
   }
@@ -15,16 +15,16 @@ export default defineEventHandler(async (event) => {
   // Get existing user table columns for this user
   const existingUserCols = getUserTableColumnsByUserId(userId)
   const tableColumns = getTableColumnsByTableId(table.id)
-  const tableColumnIds = tableColumns.map(c => c.id)
-  const existingForTable = existingUserCols.filter(uc => tableColumnIds.includes(uc.tableColumnId))
+  const columnIds = tableColumns.map(c => c.id)
+  const existingForTable = existingUserCols.filter(uc => columnIds.includes(uc.columnId))
 
   // Upsert each config
   for (const config of configs) {
-    const existing = existingForTable.find(uc => uc.tableColumnId === config.tableColumnId)
+    const existing = existingForTable.find(uc => uc.columnId === config.columnId)
     if (existing) {
       updateUserTableColumn({ id: existing.id, ...config })
     } else {
-      createUserTableColumn({ userId, tableColumnId: config.tableColumnId, ...config })
+      createUserTableColumn({ userId, columnId: config.columnId, ...config })
     }
   }
 

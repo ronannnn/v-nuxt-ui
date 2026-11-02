@@ -15,7 +15,6 @@ export interface QueryTemplate<T> {
   selectQuery?: SelectQuery<T>
   whereQuery?: WhereQuery<T>
   orderQuery?: OrderQuery<T>
-  skipCount?: boolean
 }
 
 // select query

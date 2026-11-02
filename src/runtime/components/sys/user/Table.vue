@@ -15,9 +15,9 @@ const saveModal = overlay.create(SysUsersSaveModal)
 
 const columns: VColumn<User>[] = [
   {
-    accessorKey: 'isResigned',
+    id: 'isResigned',
+    permissionFields: ['resignDate'],
     header: '是否离职',
-    sortOption: true,
     cell: ({ row }) => h(
       UBadge,
       {
@@ -40,7 +40,7 @@ const columns: VColumn<User>[] = [
     accessorKey: 'departmentId',
     header: '部门',
     sortOption: true,
-    cell: ({ row }) => row.original.department?.name,
+    cell: ({ row }) => row.original.department?.name ?? (row.original.departmentId ? `#${row.original.departmentId}` : ''),
     filterOption: {
       type: 'async-select',
       listApi: useDepartmentApi().list,
@@ -56,7 +56,7 @@ const columns: VColumn<User>[] = [
     accessorKey: 'supervisorId',
     header: '直属上级',
     sortOption: true,
-    cell: ({ row }) => row.original.supervisor?.nickname,
+    cell: ({ row }) => row.original.supervisor?.nickname ?? (row.original.supervisorId ? `#${row.original.supervisorId}` : ''),
     filterOption: {
       type: 'async-select',
       preferred: false,
@@ -71,7 +71,7 @@ const columns: VColumn<User>[] = [
   {
     accessorKey: 'roles',
     header: '权限角色',
-    cell: ({ row }) => row.original.roles?.map(role => role.name).join(', '),
+    cell: ({ row }) => row.original.roles?.map(role => role.name ?? `#${role.id}`).join(', '),
     filterOption: {
       type: 'async-select',
       preferred: false,
@@ -145,7 +145,7 @@ const columns: VColumn<User>[] = [
       preferred: false,
       initHide: true
     },
-    cell: ({ row }) => dayjs(row.getValue('entryDate')).format(dateFormat)
+    cell: ({ row }) => row.getValue('entryDate') ? dayjs(row.getValue('entryDate')).format(dateFormat) : ''
   },
   {
     accessorKey: 'resignDate',
@@ -156,7 +156,7 @@ const columns: VColumn<User>[] = [
       initHide: true
     },
     sortOption: true,
-    cell: ({ row }) => dayjs(row.getValue('resignDate')).format(dateFormat)
+    cell: ({ row }) => row.getValue('resignDate') ? dayjs(row.getValue('resignDate')).format(dateFormat) : ''
   },
   {
     accessorKey: 'telNo',
@@ -197,8 +197,7 @@ const columns: VColumn<User>[] = [
     :display-fn-in-delete-modal="model => model.nickname"
     :export-excel="{
       filename: '用户列表',
-      filenameWithDateTime: true,
-      permissionKey: 'user-export'
+      filenameWithDateTime: true
     }"
     @edit-row-from-modal="async (row: User) => await saveModal.open({ model: row }).result"
   />

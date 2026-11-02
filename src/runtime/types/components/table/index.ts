@@ -1,5 +1,5 @@
 import type { Ref, VNode } from 'vue'
-import type { BatchOprCommand, BatchSaveCommand, PageResult, RequestResult } from '../../request'
+import type { BatchOprCommand, BatchSaveCommand, PageResult, RequestResult, MutationReceipt } from '../../request'
 import type { QueryTemplate, WhereQuery } from '../../query'
 import type { VColumn } from './column'
 import type { TableHeaderProps } from './header'
@@ -15,10 +15,13 @@ export * from './column'
 export type CountApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: UseFetchOptions<number>) => Promise<{ data: Ref<RequestResult<number>> }>
 export type ListApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: UseFetchOptions<PageResult<T>>) => Promise<{ data: Ref<RequestResult<PageResult<T>>> }>
 export type ApiGroup<T> = {
-  create: (model: T, customOptions?: UseFetchOptions<T>) => Promise<{ data: Ref<RequestResult<T>> }>
-  batchCreate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<T[]>) => Promise<{ data: Ref<RequestResult<T[]>> }>
-  update: (model: T, customOptions?: UseFetchOptions<T>) => Promise<{ data: Ref<RequestResult<T>> }>
-  batchUpdate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<T[]>) => Promise<{ data: Ref<RequestResult<T[]>> }>
+  resource: string
+  listAll: (payload?: Omit<QueryTemplate<T>, 'pagination'>, maxRows?: number) => Promise<{ data: Ref<RequestResult<PageResult<T>>> }>
+  export: ListApi<T>
+  create: (model: T, customOptions?: UseFetchOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
+  batchCreate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
+  update: (model: T, customOptions?: UseFetchOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
+  batchUpdate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
   getById: (id: number, customOptions?: UseFetchOptions<T>) => Promise<{ data: Ref<RequestResult<T>> }>
   deleteById: (id: number, customOptions?: UseFetchOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
   batchDelete: (delReq: BatchOprCommand, customOptions?: UseFetchOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
@@ -51,6 +54,10 @@ export type VTableExportExcelProps<T> = {
 
 export type VTableProps<T> = {
   name: string
+  /** Backend resource name; defaults to the API group's resource. */
+  resource?: string
+  /** Namespace for local display/query preferences. */
+  settingsKey?: string
   cnName: string
   /** Mount table actions in an existing toolbar, for example beside a tab list. */
   toolbarPortal?: string

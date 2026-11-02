@@ -27,7 +27,7 @@ const input = useTemplateRef('input')
       }
     }"
   >
-    <template v-if="modelValue?.length" #trailing>
+    <template v-if="!disabled && modelValue?.length" #trailing>
       <UButton
         color="neutral"
         variant="link"

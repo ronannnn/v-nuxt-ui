@@ -1,6 +1,7 @@
+import { pruneQueryTemplate, pruneWritePayload } from '../../utils/transport'
 import { ref } from 'vue'
 import type { Ref } from 'vue'
-import type { ApiGroup, BatchOprCommand, BatchSaveCommand, CountApi, ListApi, PageResult, RequestResult, QueryTemplate } from '#v/types'
+import type { ApiGroup, BatchOprCommand, BatchSaveCommand, CountApi, ListApi, PageResult, RequestResult, QueryTemplate, MutationReceipt } from '#v/types'
 import { cloneJson } from '#v/utils'
 import { useNuxtApp, type UseFetchOptions } from 'nuxt/app'
 
@@ -13,8 +14,13 @@ export async function useApiFetch<T>(
 ): FetchResult<T> {
   const resolvedUrl = typeof url === 'function' ? url() : url
   const api = useNuxtApp().$api as typeof $fetch
-  const result = await api(resolvedUrl, options as any)
-  return { data: ref(result) as Ref<RequestResult<T>> }
+  try {
+    const result = await api(resolvedUrl, options as any)
+    return { data: ref(result) as Ref<RequestResult<T>> }
+  } catch (cause) {
+    const error = cause instanceof Error ? cause : new Error(String(cause))
+    return { data: ref({ error, data: null }) as Ref<RequestResult<T>> }
+  }
 }
 
 // 根据useApiFetch封装
@@ -34,24 +40,24 @@ export async function useDeleteFetch<T>(url: string, customOptions: UseFetchOpti
 }
 
 // 根据上述方法封装API调用函数
-export function useApiCreate<M>(basePath: string): (model: M, customOptions?: UseFetchOptions<M>) => FetchResult<M> {
-  return function (model: M, customOptions: UseFetchOptions<M> = {}) {
-    return usePostFetch<M>(basePath, model, customOptions)
+export function useApiCreate<M>(basePath: string): (model: M, customOptions?: UseFetchOptions<MutationReceipt>) => FetchResult<MutationReceipt> {
+  return function (model: M, customOptions: UseFetchOptions<MutationReceipt> = {}) {
+    return usePostFetch<MutationReceipt>(basePath, pruneWritePayload(model), customOptions)
   }
 }
-export function useApiBatchCreate<M>(basePath: string): (cmd: BatchSaveCommand<M>, customOptions?: UseFetchOptions<M[]>) => FetchResult<M[]> {
-  return function (cmd: BatchSaveCommand<M>, customOptions: UseFetchOptions<M[]> = {}) {
-    return usePostFetch<M[]>(`${basePath}/batch`, cmd, customOptions)
+export function useApiBatchCreate<M>(basePath: string): (cmd: BatchSaveCommand<M>, customOptions?: UseFetchOptions<MutationReceipt[]>) => FetchResult<MutationReceipt[]> {
+  return function (cmd: BatchSaveCommand<M>, customOptions: UseFetchOptions<MutationReceipt[]> = {}) {
+    return usePostFetch<MutationReceipt[]>(`${basePath}/batch`, { items: cmd.items.map(pruneWritePayload) }, customOptions)
   }
 }
-export function useApiUpdate<M>(basePath: string): (model: M, customOptions?: UseFetchOptions<M>) => FetchResult<M> {
-  return function (model: M, customOptions: UseFetchOptions<M> = {}) {
-    return usePutFetch<M>(basePath, model, customOptions)
+export function useApiUpdate<M>(basePath: string): (model: M, customOptions?: UseFetchOptions<MutationReceipt>) => FetchResult<MutationReceipt> {
+  return function (model: M, customOptions: UseFetchOptions<MutationReceipt> = {}) {
+    return usePutFetch<MutationReceipt>(basePath, pruneWritePayload(model), customOptions)
   }
 }
-export function useApiBatchUpdate<M>(basePath: string): (cmd: BatchSaveCommand<M>, customOptions?: UseFetchOptions<M[]>) => FetchResult<M[]> {
-  return function (cmd: BatchSaveCommand<M>, customOptions: UseFetchOptions<M[]> = {}) {
-    return usePutFetch<M[]>(`${basePath}/batch`, cmd, customOptions)
+export function useApiBatchUpdate<M>(basePath: string): (cmd: BatchSaveCommand<M>, customOptions?: UseFetchOptions<MutationReceipt[]>) => FetchResult<MutationReceipt[]> {
+  return function (cmd: BatchSaveCommand<M>, customOptions: UseFetchOptions<MutationReceipt[]> = {}) {
+    return usePutFetch<MutationReceipt[]>(`${basePath}/batch`, { items: cmd.items.map(pruneWritePayload) }, customOptions)
   }
 }
 export function useApiGetById<M>(basePath: string): (id: number, customOptions?: UseFetchOptions<M>) => FetchResult<M> {
@@ -90,18 +96,34 @@ export function useApiCountAndList<M>(basePath: string): ListApi<M> {
   }
 }
 
-export function pruneQueryTemplate<M>(payload: QueryTemplate<M>): QueryTemplate<M> {
-  const newPayload = cloneJson(payload)
-  newPayload.whereQuery?.items?.forEach((item) => {
-    delete item.extraData
-    delete item.whereQuerySection
-  })
-  return newPayload
+export function useApiExport<M>(basePath: string): ListApi<M> {
+  return (query, options = {}) => usePostFetch<PageResult<M>>(`${basePath}/export`, pruneQueryTemplate(query), options)
+}
+
+export async function fetchAllPages<M>(list: ListApi<M>, query: Omit<QueryTemplate<M>, 'pagination'> = {}, maxRows = 10000): FetchResult<PageResult<M>> {
+  const items: M[] = []
+  let result: PageResult<M> | undefined
+  for (let page = 1; page <= Math.ceil(maxRows / 500) + 1; page++) {
+    const response = await list({ ...query, pagination: { pageNum: page, pageSize: 500 } })
+    if (response.data.value.error) return response
+    result = response.data.value.data
+    if (result.total > maxRows || items.length + result.list.length > maxRows) {
+      return { data: ref({ error: new Error(`结果超过 ${maxRows} 条，请缩小查询范围`), data: null }) }
+    }
+    items.push(...result.list)
+    if (result.list.length < 500 || (result.total > 0 && items.length >= result.total)) {
+      return { data: ref({ error: null, data: { ...result, list: items, total: items.length, pageNum: 1, pageSize: items.length } }) as Ref<RequestResult<PageResult<M>>> }
+    }
+  }
+  return { data: ref({ error: new Error('分页查询未在限制内结束'), data: null }) }
 }
 
 // 根据上述方法封装API调用函数
 export const useApi = <M>(basePath: string): ApiGroup<M> => {
   return {
+    resource: basePath.split('/').filter(Boolean).at(-1)!.replaceAll('-', '_'),
+    listAll: (query, maxRows) => fetchAllPages(useApiList<M>(basePath), query, maxRows),
+    export: useApiExport<M>(basePath),
     create: useApiCreate<M>(basePath),
     batchCreate: useApiBatchCreate<M>(basePath),
     update: useApiUpdate<M>(basePath),

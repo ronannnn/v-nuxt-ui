@@ -59,7 +59,7 @@ async function handleExportExcel() {
     columns: props.rawBizColumns as any,
     filename: props.exportExcel!.filename,
     filenameWithDateTime: props.exportExcel!.filenameWithDateTime,
-    listFn: props.apiGroup?.().countAndList,
+    listFn: props.apiGroup?.().export,
     whereQueryOptions: props.whereQueryProps.whereOptions as any,
     extraWhereQueryInitValues: defu(props.extraWhereQueryInitValues, props.exportExcel!.extraWhereQueryInitValues),
     initWhereQuery: props.whereQueryProps.whereQuery

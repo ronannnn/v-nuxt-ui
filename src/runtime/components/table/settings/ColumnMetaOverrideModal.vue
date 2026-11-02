@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import type { MergedTableColumn, UserTableColumn } from '#v/types'
+import type { MergedTableColumn, ColumnMetaOverride } from '#v/types'
 import { ref, watch } from 'vue'
-import { useAuth } from '#v/composables'
-
-const { loginUser } = useAuth()
 
 const props = defineProps<{
   column: MergedTableColumn
@@ -14,7 +11,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [boolean]
   'close': []
-  'save': [UserTableColumn]
+  'save': [ColumnMetaOverride]
 }>()
 
 const openModel = ref(props.open)
@@ -29,31 +26,29 @@ watch(openModel, (val) => {
 
 const width = ref(props.column.width)
 const order = ref(props.column.order)
-const fixed = ref<'left' | 'right' | ''>(props.column.fixed ?? '')
+const fixed = ref<'left' | 'right' | 'unfixed'>(props.column.fixed ?? 'unfixed')
 const visible = ref(props.column.visible)
 
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
     width.value = props.column.width
     order.value = props.column.order
-    fixed.value = props.column.fixed ?? ''
+    fixed.value = props.column.fixed ?? 'unfixed'
     visible.value = props.column.visible
   }
 })
 
 const fixedOptions = [
-  { label: '不固定', value: '' },
+  { label: '不固定', value: 'unfixed' },
   { label: '左侧固定', value: 'left' },
   { label: '右侧固定', value: 'right' }
 ]
 
 function handleSave() {
   emit('save', {
-    id: props.column.tableColumnId!,
-    userId: loginUser.value?.id ?? 0,
-    tableColumnId: props.column.tableColumnId ?? 0,
+    columnId: props.column.columnId ?? 0,
     width: width.value,
-    order: order.value,
+    orderNo: order.value,
     fixed: fixed.value,
     visible: visible.value
   })

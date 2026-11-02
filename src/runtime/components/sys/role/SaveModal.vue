@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { TreeItem } from '@nuxt/ui'
-import type { VFormFieldProps, Menu, Role, TablePermission } from '#v/types'
+import type { VFormFieldProps, Menu, Role } from '#v/types'
 import * as z from 'zod'
+import PolicyManager from '#v/components/permission/PolicyManager.vue'
 import FormSaveModalTemplate from '#v/components/form/save-modal-template/index.vue'
-import TablePermissionTab from '#v/components/table/permission/TablePermissionTab.vue'
 import { useFormSubmission, useFormValues, useMenuApi, useRoleApi } from '#v/composables'
 import { computed, onMounted, ref, toRef } from 'vue'
 import { treeifyOptions } from '#v/utils'
@@ -19,22 +19,20 @@ const emit = defineEmits<{
 
 const { oldValues, newValues } = useFormValues(toRef(props.model), { id: 0, disabled: false, isAdmin: false, menus: [] })
 
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues),
   toRef(newValues),
   model => emit('save', model),
   useRoleApi,
   ['menus'],
   'id',
-  'version',
-  () => ({ tablePermissions: tablePermissions.value })
+  'version'
 )
 
 // menu related
 const menus = ref<Menu[]>([])
 const onFetchMenus = async () => {
-  const { data } = await useMenuApi().list({
-    pagination: { pageNum: 0, pageSize: 0 },
+  const { data } = await useMenuApi().listAll({
     orderQuery: [
       { field: 'order', order: 'asc' }
     ]
@@ -70,8 +68,6 @@ function updateTargetTreeItems(newVal: TreeItem[]) {
   targetTreeItems.value = newVal
 }
 
-const tablePermissions = ref<TablePermission[]>(props.model.tablePermissions || [])
-
 const fields = computed<VFormFieldProps[]>(() => [
   { name: 'name', type: 'input', label: '角色名称', colSpan: '12', zodType: z.string().min(2, '名称字数不足') },
   { name: 'isAdmin', type: 'button-switch', label: '是否是系统角色', colSpan: '12', zodType: z.boolean() },
@@ -100,6 +96,7 @@ onMounted(async () => {
 
 <template>
   <FormSaveModalTemplate
+    :resource-permission="resourcePermission"
     title="角色信息"
     :on-close="ok => emit('close', ok)"
     :fields="fields"
@@ -109,12 +106,10 @@ onMounted(async () => {
     @submit="onSubmit"
   >
     <template #after-form>
-      <div class="border-t pt-4 mt-4">
-        <div class="font-semibold mb-2">
-          Table 权限
-        </div>
-        <TablePermissionTab v-model="tablePermissions" />
-      </div>
+      <PolicyManager v-if="model.id > 0" subject-type="role" :subject-id="model.id" />
+      <p v-else class="mt-4 text-sm text-muted">
+        保存角色后可配置独立的访问策略。
+      </p>
     </template>
   </FormSaveModalTemplate>
 </template>

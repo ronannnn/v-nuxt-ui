@@ -6,8 +6,8 @@ import { useLocalStorage } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 
 export default defineNuxtPlugin((nuxtApp) => {
-  // 如果消费项目已自行提供 $api，则跳过，避免 "Cannot redefine property" 冲突
-  if ('$api' in nuxtApp) return
+  // Applications can provide their own transport (or disable this plugin).
+  if (Reflect.has(nuxtApp, '$api')) return
 
   const route = useRoute()
   const auth = useAuth()
@@ -15,6 +15,8 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   const api = $fetch.create({
     baseURL: '/api/v1',
+    timeout: 30000,
+    retry: 0,
 
     onRequest({ options }) {
       if (token.value) {
@@ -26,16 +28,24 @@ export default defineNuxtPlugin((nuxtApp) => {
       nuxtApp.$errorToast(error.message)
     },
 
-    async onResponse({ response, options }) {
+    async onResponse({ response, options, request }): Promise<void> {
       const { status } = response
 
-      if (status === 200 || status < 300 || status === 304) {
+      if (status >= 200 && status < 300) {
         // 处理 blob 响应
         if (options.responseType === 'blob') {
-          response._data = response.blob()
+          response._data = handleRequestResult(response._data, null)
           return
         }
 
+        if (status === 204) {
+          response._data = handleRequestResult(undefined, null)
+          return
+        }
+        if (!response._data || typeof response._data.success !== 'boolean') {
+          response._data = handleRequestResult(null, new Error('无效的 API 响应'))
+          return
+        }
         // 处理业务状态码（toast 提示）
         if (response._data.code === ErrorCode.FIELD_VALIDATION_ERROR_CODE) {
           const errors: FormErrorField[] = response._data.data
@@ -82,10 +92,10 @@ export default defineNuxtPlugin((nuxtApp) => {
         }
 
         // access token 过期 → 刷新 token → 重试请求
-        if (response._data.code === ErrorCode.ACCESS_TOKEN_ERROR_CODE) {
+        if (response._data.code === ErrorCode.ACCESS_TOKEN_ERROR_CODE && !(options as typeof options & { _authRetried?: boolean })._authRetried && !String(request).includes('/auth/refresh') && !String(request).includes('/login/')) {
           const newOptions = await auth.refreshToken(route, options as any)
           if (newOptions) {
-            const refetchedData = await $fetch(response.url, newOptions as any)
+            const refetchedData = await api(response.url, { ...newOptions, _authRetried: true } as any)
             response._data = refetchedData
             return
           }

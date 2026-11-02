@@ -25,7 +25,7 @@ watch(
   }
 )
 
-const { onSubmit } = useFormSubmission(
+const { onSubmit, resourcePermission } = useFormSubmission(
   toRef(oldValues),
   toRef(newValues),
   model => emit('save', model),
@@ -35,6 +35,7 @@ const { onSubmit } = useFormSubmission(
 
 <template>
   <FormSaveModalTemplate
+    :resource-permission="resourcePermission"
     title="部门信息"
     :on-close="ok => emit('close', ok)"
     :fields="[
