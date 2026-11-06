@@ -3,6 +3,7 @@ import { setGlobalSidebarMenus } from '#v/composables'
 
 const route = useRoute()
 const app = useApp()
+const isDocsPage = computed(() => route.path.startsWith('/docs/'))
 
 const pageTransition = computed(() => {
   const { pageAnimate, pageAnimateMode } = app.appConfig.value
@@ -178,8 +179,11 @@ useHead({
         :height="2"
       />
 
-      <div class="flex h-full">
-        <div class="flex-1 min-w-0">
+      <div
+        class="flex"
+        :class="{ 'h-full': !isDocsPage }"
+      >
+        <div class="flex-1 min-w-0" :class="{ 'docs-shell': isDocsPage }">
           <template v-if="!route.path.startsWith('/examples')">
             <Header />
           </template>
@@ -196,3 +200,11 @@ useHead({
     </UApp>
   </UTheme>
 </template>
+
+<style scoped>
+@media (min-width: 64rem) {
+  .docs-shell {
+    --ui-header-height: 112px;
+  }
+}
+</style>

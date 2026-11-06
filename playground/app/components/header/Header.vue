@@ -1,17 +1,14 @@
 <script setup lang="ts">
 const route = useRoute()
 const { desktopLinks } = useHeader()
-
-const isDocsPage = computed(() => route.path.startsWith('/docs/'))
 </script>
 
 <template>
   <UHeader
     :ui="{
-      root: isDocsPage ? 'h-auto' : '',
-      left: 'min-w-0',
-      container: isDocsPage ? 'h-[3.5rem]' : ''
+      left: 'min-w-0'
     }"
+    class="flex flex-col"
   >
     <template #left>
       <HeaderLogo />
