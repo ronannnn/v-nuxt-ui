@@ -3,7 +3,7 @@ import type { WhereQueryOption, VColumn, Size } from '#v/types'
 import type { ListboxItem } from '@nuxt/ui'
 import { ref, computed } from 'vue'
 import ButtonDropdown from '#v/components/button/Dropdown.vue'
-import { tableWhereQueryItemIconMap } from '#v/constants'
+import { tableWhereQueryItemIconMap } from '#v/constants/table'
 
 const props = defineProps<{
   options: WhereQueryOption<T>[]

@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
-import { noValueOprList, type WhereQueryItem } from '#v/types'
+import { noValueOprList } from '#v/types/query'
+import type { WhereQueryItem } from '#v/types/index'
 import { computed, useTemplateRef } from 'vue'
 
 defineProps<{

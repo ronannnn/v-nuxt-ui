@@ -1,5 +1,5 @@
-import { LoginType } from '#v/constants'
-import { StorageKey } from '#v/types'
+import { LoginType } from '#v/constants/user'
+import { StorageKey } from '#v/types/storage'
 import { createSharedComposable, useLocalStorage } from '@vueuse/core'
 import { navigateTo } from 'nuxt/app'
 import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
@@ -12,7 +12,7 @@ export function _useRouterPush() {
   const toLogin = async (route: RouteLocationNormalizedLoadedGeneric, redirectUrl?: string) => {
     useLocalStorage(StorageKey.ACCESS_TOKEN, '').value = undefined
     useLocalStorage(StorageKey.REFRESH_TOKEN, '').value = undefined
-    let toLoginPage = ''
+    let toLoginPage: string
     const localLoginType = useLocalStorage(StorageKey.LOGIN_TYPE, LoginType.USERNAME_PASSWORD)
     switch (localLoginType.value) {
       case LoginType.USERNAME_PASSWORD:

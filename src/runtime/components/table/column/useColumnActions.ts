@@ -136,8 +136,8 @@ export function useColumnActions(props: ColumnActionProps) {
 
   // Direct sorting and grouped field actions keep frequent operations one click away.
   const dropdownItems = computed<DropdownMenuItem[][]>(() => [
-    sortItems.value,
     filterItems.value,
+    sortItems.value,
     pinItems.value,
     visibilityItems.value
   ].filter(group => group.length > 0))

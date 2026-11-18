@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useOverlay } from '@nuxt/ui/composables'
 import type { Policy, RowPolicy, PolicySubjectType } from '#v/types'
-import { usePolicyApi, useRowPolicyApi } from '#v/composables/api'
+import { usePolicyApi, useRowPolicyApi } from '#v/composables/api/usePolicyApi'
 import { useResourcePermission } from '#v/composables/useResourcePermission'
 import PolicySaveModal from './PolicySaveModal.vue'
 

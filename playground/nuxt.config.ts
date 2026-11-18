@@ -13,7 +13,7 @@ export default defineNuxtConfig({
     dirs: ['composables/**', 'constants/**']
   },
 
-  devtools: { enabled: true },
+  devtools: { enabled: false },
 
   css: [
     '~/assets/css/main.css'
@@ -42,6 +42,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
 
   i18n: {
+    strategy: 'no_prefix',
     locales: [
       { code: 'en', name: 'English' },
       { code: 'zh-CN', name: '中文' }

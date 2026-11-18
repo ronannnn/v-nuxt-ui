@@ -1,118 +1,92 @@
 <script setup lang="ts">
-import { useTheme } from '#v/composables'
-import ButtonTheme from '#v/components/button/Theme.vue'
+import { computed, ref } from 'vue'
+import type { DropdownMenuItem } from '@nuxt/ui'
+import { useTheme } from '#v/composables/useTheme'
+import ThemeEditor from './ThemeEditor.vue'
 
 const theme = useTheme()
-const neutralColorOptions = theme.neutralColors.map(c => ({ color: c, chip: c === 'neutral' ? 'old-neutral' : c }))
+const open = ref(false)
+const editorOpen = ref(false)
+const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
+const keep = (apply: () => void) => (event: Event) => {
+  event.preventDefault()
+  apply()
+}
+const choice = (label: string, checked: boolean, apply: () => void, extra: Partial<DropdownMenuItem> = {}): DropdownMenuItem => ({ label, type: 'checkbox', checked, onSelect: keep(apply), ...extra })
+function setting(label: string, icon: string, value: string, children: DropdownMenuItem[], dot?: string): DropdownMenuItem {
+  return { label, icon, value, dot, slot: 'setting', children, content: { class: 'w-48 max-h-80 overflow-y-auto' }, ui: { itemWrapper: 'flex-none', itemTrailing: 'min-w-0' } }
+}
+const items = computed<DropdownMenuItem[][]>(() => [[{
+  label: theme.preset.value.label,
+  icon: 'i-lucide-palette',
+  color: theme.modified.value ? 'primary' : 'neutral',
+  ui: { itemLabel: 'font-semibold' },
+  children: theme.presets.map(preset => choice(preset.label, theme.preset.value.id === preset.id, () => theme.applyPreset(preset.id), { icon: 'i-lucide-palette' }))
+}], [
+  setting('主色调', 'i-lucide-paintbrush', theme.blackAsPrimary.value ? 'Black' : titleCase(theme.primary.value), [
+    choice('Black', theme.blackAsPrimary.value, () => theme.blackAsPrimary.value = true),
+    ...theme.primaryColors.map(color => choice(titleCase(color), !theme.blackAsPrimary.value && theme.primary.value === color, () => theme.primary.value = color, { slot: 'color', dot: `var(--color-${color}-500)` }))
+  ], 'var(--ui-primary)'),
+  setting('中性色', 'i-lucide-contrast', titleCase(theme.neutral.value), theme.neutralColors.map(color => choice(titleCase(color), theme.neutral.value === color, () => theme.neutral.value = color, { slot: 'color', dot: `var(--color-${color}-500)` })), `var(--color-${theme.neutral.value}-500)`),
+  setting('字体', 'i-lucide-type', theme.font.value, theme.fonts.map(font => choice(font, theme.font.value === font, () => theme.font.value = font))),
+  setting('图标', 'i-lucide-shapes', theme.icons.find(pack => pack.value === theme.icon.value)?.label ?? 'Lucide', theme.icons.map(pack => choice(pack.label, theme.icon.value === pack.value, () => theme.icon.value = pack.value, { icon: pack.icon }))),
+  setting('圆角', 'i-lucide-square', `${theme.radius.value}rem`, theme.radiuses.map(radius => choice(`${radius}rem`, theme.radius.value === radius, () => theme.radius.value = radius)))
+], [{ type: 'label', slot: 'color-mode', label: theme.modes.value.find(mode => mode.value === theme.mode.value)?.label ?? '系统', icon: theme.modes.value.find(mode => mode.value === theme.mode.value)?.icon }], [
+  setting('侧边栏', 'i-lucide-panel-left', theme.sidebarVariantOptions.value.find(item => item.value === theme.sidebarVariant.value)?.label ?? '', theme.sidebarVariantOptions.value.map(item => choice(item.label, theme.sidebarVariant.value === item.value, () => theme.sidebarVariant.value = item.value))),
+  { label: '编辑主题', icon: 'i-lucide-settings-2', slot: 'edit', onSelect: () => {
+    open.value = false
+    editorOpen.value = true
+  } }
+]])
+function asRow(item: unknown) {
+  return item as { value?: string, dot?: string, label?: string, icon?: string }
+}
 </script>
 
 <template>
-  <UPopover :open-delay="0" :ui="{ content: 'px-6 py-4 flex flex-col gap-4' }">
-    <template #default="{ open }">
-      <UButton
-        icon="i-lucide-swatch-book"
+  <UDropdownMenu
+    v-model:open="open"
+    :items="items"
+    :content="{ align: 'end' }"
+    :ui="{ content: 'w-64 max-w-[calc(100vw-1rem)]', label: 'flex items-center gap-2 font-normal text-sm text-default' }"
+  >
+    <UButton
+      icon="i-lucide-palette"
+      size="sm"
+      color="neutral"
+      variant="ghost"
+      square
+      class="size-8 justify-center"
+      aria-label="主题设置"
+      :ui="{ leadingIcon: 'size-4.5 text-primary' }"
+    />
+    <template #setting-trailing="{ item }">
+      <span class="flex min-w-0 items-center gap-1.5 text-muted">
+        <span v-if="asRow(item).dot" class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: asRow(item).dot }" />
+        <span class="truncate">{{ asRow(item).value }}</span>
+      </span>
+      <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
+    </template>
+    <template #color-leading="{ item }">
+      <span class="flex size-5 shrink-0 items-center justify-center"><span class="size-2 rounded-full" :style="{ backgroundColor: asRow(item).dot }" /></span>
+    </template>
+    <template #color-mode="{ item }">
+      <UIcon :name="asRow(item).icon" class="size-5 shrink-0 text-dimmed" />
+      <span>{{ asRow(item).label }}</span>
+      <UTabs
+        v-model="theme.mode.value"
+        :items="theme.modes.value"
+        :content="false"
         color="neutral"
-        :variant="open ? 'soft' : 'ghost'"
-        square
-        aria-label="Color picker"
-        :ui="{ leadingIcon: 'text-primary' }"
+        size="xs"
+        class="ms-auto"
+        aria-label="明暗模式"
+        :ui="{ label: 'sr-only', list: 'p-0.5 bg-elevated/50', trigger: 'p-1.5' }"
       />
     </template>
-
-    <template #content>
-      <fieldset>
-        <legend class="text-[11px] leading-none font-semibold mb-2">
-          主色调
-        </legend>
-
-        <div class="grid grid-cols-3 gap-2 -mx-2">
-          <ButtonTheme
-            label="Black"
-            chip="black"
-            :selected="theme.blackAsPrimary.value"
-            @click="theme.blackAsPrimary.value = true"
-          >
-            <template #leading>
-              <span class="inline-block w-2 h-2 rounded-full bg-black dark:bg-white" />
-            </template>
-          </ButtonTheme>
-
-          <ButtonTheme
-            v-for="color in theme.primaryColors"
-            :key="color"
-            :label="color"
-            :chip="color"
-            :selected="!theme.blackAsPrimary.value && theme.primary.value === color"
-            @click="theme.primary.value = color"
-          />
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend class="text-[11px] leading-none font-semibold mb-2">
-          中性色调
-        </legend>
-
-        <div class="grid grid-cols-3 gap-2 -mx-2">
-          <ButtonTheme
-            v-for="item in neutralColorOptions"
-            :key="item.color"
-            :label="item.color"
-            :chip="item.chip"
-            :selected="theme.neutral.value === item.color"
-            @click="theme.neutral.value = item.color"
-          />
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend class="text-[11px] leading-none font-semibold mb-2">
-          圆角
-        </legend>
-
-        <div class="grid grid-cols-5 gap-2 -mx-2">
-          <ButtonTheme
-            v-for="r in theme.radiuses"
-            :key="r"
-            :label="String(r)"
-            class="justify-center"
-            :selected="theme.radius.value === r"
-            @click="theme.radius.value = r"
-          />
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend class="text-[11px] leading-none font-semibold mb-2">
-          明暗模式
-        </legend>
-
-        <div class="grid grid-cols-3 gap-2 -mx-2">
-          <ButtonTheme
-            v-for="m in theme.modes.value"
-            :key="m.label"
-            v-bind="m"
-            :selected="theme.mode.value === m.value"
-            @click="theme.mode.value = m.value"
-          />
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend class="text-[11px] leading-none font-semibold mb-2">
-          侧边栏样式
-        </legend>
-
-        <div class="grid grid-cols-3 gap-2 -mx-2">
-          <ButtonTheme
-            v-for="m in theme.sidebarVariantOptions.value"
-            :key="m.label"
-            v-bind="m"
-            :selected="theme.sidebarVariant.value === m.value"
-            @click="theme.sidebarVariant.value = m.value"
-          />
-        </div>
-      </fieldset>
+    <template #edit-trailing>
+      <UIcon name="i-lucide-arrow-right" class="size-4 text-dimmed" />
     </template>
-  </UPopover>
+  </UDropdownMenu>
+  <ThemeEditor v-model:open="editorOpen" />
 </template>

@@ -1,9 +1,12 @@
+import type { ApiRequestOptions } from '#v/types/request'
 import type { Menu, Role, User, UsernamePasswordLoginPayload } from '#v/types'
-import { StorageKey } from '#v/types'
-import { isEmptyString } from '#v/utils'
+import { StorageKey } from '#v/types/storage'
+import { isEmptyString } from '#v/utils/string'
 import { useLocalStorage, createSharedComposable } from '@vueuse/core'
-import type { UseFetchOptions } from 'nuxt/app'
-import { useAuthApi, useLoading, useLoginApi, useRouterPush } from '.'
+import { useAuthApi } from '#v/admin/composables/api/useAuthApi'
+import { useLoading } from '#v/composables/useBoolean'
+import { useLoginApi } from '#v/admin/composables/api/useLoginApi'
+import { useRouterPush } from '#v/composables/useRouterPush'
 import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref } from 'vue'
@@ -86,7 +89,7 @@ const _useAuth = () => {
     }
   }
 
-  const refreshToken = async <T>(route: RouteLocationNormalizedLoadedGeneric, options: UseFetchOptions<T>): Promise<UseFetchOptions<T> | null> => {
+  const refreshToken = async <T>(route: RouteLocationNormalizedLoadedGeneric, options: ApiRequestOptions<T>): Promise<ApiRequestOptions<T> | null> => {
     if (!refreshing) {
       const current = sessionGeneration
       refreshing = (async () => {

@@ -1,15 +1,19 @@
 <script setup lang="ts">
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+import { parseDateStrict } from '#v/utils/date'
 import { computed, useTemplateRef, nextTick, ref } from 'vue'
 import type { ButtonProps } from '@nuxt/ui'
 import type { DateRange, DateValue } from 'reka-ui'
 import { now } from '@internationalized/date'
-import dayjs from 'dayjs'
 import { useApp } from '#v/composables/useApp'
 import { useDate } from '#v/composables/useDate'
-import { dateFormat, TIME_ZONE } from '#v/constants'
-import { stringsJoin } from '#v/utils'
+import { dateFormat, TIME_ZONE } from '#v/constants/time'
+import { stringsJoin } from '#v/utils/string'
 import type { DateShortcut, TimeUnit } from '#v/types'
 import DatePickerInput from './Input.vue'
+
+const { text: translate } = useLibraryLocale()
 
 const props = defineProps<{
   size?: ButtonProps['size']
@@ -40,7 +44,7 @@ const startDateStrValue = computed<string | undefined>({
       }
       return
     }
-    const formattedDayjs = dayjs(newValue, dateFormat, true)
+    const formattedDayjs = parseDateStrict(newValue, dateFormat)
     if (formattedDayjs.isValid()) {
       modelValue.value = {
         ...(modelValue.value as DateRange),
@@ -61,7 +65,7 @@ const endDateStrValue = computed<string | undefined>({
       }
       return
     }
-    const formattedDayjs = dayjs(newValue, dateFormat, true)
+    const formattedDayjs = parseDateStrict(newValue, dateFormat)
     if (formattedDayjs.isValid()) {
       modelValue.value = {
         ...(modelValue.value as DateRange),
@@ -82,7 +86,7 @@ const singleDateStrValue = computed<string | undefined>({
       modelValue.value = undefined
       return
     }
-    const formattedDayjs = dayjs(newValue, dateFormat, true)
+    const formattedDayjs = parseDateStrict(newValue, dateFormat)
     if (formattedDayjs.isValid()) {
       modelValue.value = useDate().dayjsToDateValue(formattedDayjs)
     }
@@ -100,7 +104,7 @@ const isValueEmpty = computed(() => {
 
 const displayValue = computed(() => {
   if (isValueEmpty.value) {
-    return props.placeholder ?? '请选择日期'
+    return props.placeholder ?? translate('请选择日期', 'Select a date')
   }
   if (props.range) {
     const dateStrList: (string | null)[] = []
@@ -182,19 +186,19 @@ defineExpose({
           <DatePickerInput
             ref="startDateStrValueInput"
             v-model:value="startDateStrValue"
-            placeholder="YYYY-MM-DD 开始日期"
+            :placeholder="translate('YYYY-MM-DD 开始日期', 'YYYY-MM-DD Start date')"
           />
           <DatePickerInput
             ref="endDateStrValueInput"
             v-model:value="endDateStrValue"
-            placeholder="YYYY-MM-DD 结束日期"
+            :placeholder="translate('YYYY-MM-DD 结束日期', 'YYYY-MM-DD End date')"
           />
         </div>
         <DatePickerInput
           v-else
           ref="singleDateStrValueInput"
           v-model:value="singleDateStrValue"
-          placeholder="YYYY-MM-DD 日期"
+          :placeholder="translate('YYYY-MM-DD 日期', 'YYYY-MM-DD Date')"
         />
         <UCalendar
           :model-value="modelValue"
@@ -210,7 +214,7 @@ defineExpose({
         />
         <div class="flex flex-wrap items-center gap-1">
           <UButton
-            label="清空"
+            :label="translate('清空', 'Clear')"
             size="xs"
             color="neutral"
             variant="outline"
@@ -233,7 +237,7 @@ defineExpose({
           />
           <UButton
             v-if="!range"
-            label="今天"
+            :label="translate('今天', 'Today')"
             size="xs"
             color="neutral"
             variant="outline"

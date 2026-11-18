@@ -17,6 +17,7 @@ export interface TabConfig {
 
 /** Sider config */
 interface SiderConfig {
+  sidebarBreakpoint?: SidebarProps['breakpoint']
   side?: SidebarProps['side']
   variant?: SidebarProps['variant']
   collapsible?: SidebarProps['collapsible']
@@ -42,6 +43,9 @@ export interface PageConfig {
 
 /** Custom app props */
 export interface CustomAppConfig extends SiderConfig, HeaderConfig, TabConfig, ContentConfig, PageConfig {
+  font?: string
+  icons?: string
+  preset?: string
   primary?: string
   blackAsPrimary?: boolean
   neutral?: string

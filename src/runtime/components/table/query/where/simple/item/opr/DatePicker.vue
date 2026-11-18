@@ -6,7 +6,7 @@ import { now } from '@internationalized/date'
 import dayjs from 'dayjs'
 import { useDate } from '#v/composables/useDate'
 import { useApp } from '#v/composables/useApp'
-import { TIME_ZONE } from '#v/constants'
+import { TIME_ZONE } from '#v/constants/time'
 import DatePickerInput from '#v/components/date-picker/Input.vue'
 
 defineProps<{

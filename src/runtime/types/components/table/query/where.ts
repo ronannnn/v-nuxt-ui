@@ -17,6 +17,7 @@ export type WhereQueryProps<T> = {
   fetching?: boolean
   triggerFetching: (fromStart: boolean) => Promise<void>
   bizColumns?: VColumn<T>[]
+  columnsPerRow?: 1 | 2 | 3 | 4
   hideQueryButton?: boolean
 }
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useColorMode } from '@vueuse/core'
+import { useColorMode } from '#imports'
 import type { FlowColorRole } from '#v/constants'
-import { resolveFlowColor } from '#v/constants'
+import { resolveFlowColor } from '#v/flow/constants/flow'
 
 const props = defineProps<{
   /** Tailwind 颜色名 (e.g. 'red', 'blue')，空字符串表示默认 */

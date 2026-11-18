@@ -14,8 +14,7 @@
 @source "./constants";
 @source "./utils";
 
-html,
-body,
-#__nuxt {
-  height: 100%;
-}
+@source "./admin";
+@source "./flow";
+@source "./charts";
+@source "./code";

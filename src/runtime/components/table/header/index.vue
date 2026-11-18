@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import { markRaw, computed } from 'vue'
 import { defu } from 'defu'
-import { compareObjArrays } from '#v/utils'
+import { compareObjArrays } from '#v/utils/diff'
 import { useOverlay } from '@nuxt/ui/composables'
 import type { Column, TableHeaderProps, VColumn } from '#v/types'
 import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
@@ -14,10 +14,10 @@ import PermissionWrapper from '#v/components/PermissionWrapper.vue'
 import DeleteModal from '#v/components/DeleteModal.vue'
 import TableHeaderSettings from '#v/components/table/header/settings/index.vue'
 import TableExcelExportModal from '#v/components/table/ExcelExportModal.vue'
-import { useApp } from '#v/composables'
+import { useApp } from '#v/composables/useApp'
 
 const props = withDefaults(defineProps<TableHeaderProps<T>>(), {
-  size: 'md',
+  size: 'sm',
   oprOrder: () => ['create', 'refresh', 'whereQuery', 'orderQuery', 'settings', 'exportExcel', 'batchDelete']
 })
 

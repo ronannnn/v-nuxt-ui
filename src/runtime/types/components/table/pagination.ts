@@ -12,4 +12,5 @@ export type TablePaginationProps<T> = {
   hidePagination?: boolean
   fetching?: boolean
   size?: Size
+  iconSize?: number
 }

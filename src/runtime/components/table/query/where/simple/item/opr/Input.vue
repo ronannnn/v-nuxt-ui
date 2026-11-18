@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T">
 import { computed, useTemplateRef } from 'vue'
-import { isEmptyString } from '#v/utils'
+import { isEmptyString } from '#v/utils/string'
 import type { WhereQueryItem } from '#v/types'
-import { noValueOprList } from '#v/types'
+import { noValueOprList } from '#v/types/query'
 
 defineProps<{
   label: string | keyof T

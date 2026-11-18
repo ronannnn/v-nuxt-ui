@@ -1,5 +1,5 @@
 export * from './columns'
-export * from './flow'
+export * from '../flow/constants/flow'
 export * from './options'
 export * from './time'
 export * from './menu'

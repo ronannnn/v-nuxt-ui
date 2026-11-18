@@ -3,7 +3,7 @@ import { useDebounceFn } from '@vueuse/core'
 import type { StatsItem, Pagination, WhereQuery, OrderQuery } from '#v/types'
 import { fetchAllPages } from '../api/useApi'
 import { useFetching } from '../useBoolean'
-import { treeifyModels } from '#v/utils'
+import { treeifyModels } from '#v/utils/tree'
 
 const defaultPageSize: number = 10
 

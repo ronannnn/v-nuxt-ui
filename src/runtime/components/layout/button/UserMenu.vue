@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useAuth } from '#v/composables'
+import { useAuth } from '#v/composables/useAuth'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useRoute } from 'nuxt/app'
-import { getEmojiFlag } from '#v/utils'
+import { getEmojiFlag } from '#v/utils/emoji'
 import { computed } from 'vue'
 
 type UserMenuItems = DropdownMenuItem[] | DropdownMenuItem[][]
@@ -56,6 +56,7 @@ const items = computed<DropdownMenuItem[][]>(() => (
     <UButton
       :label="auth.loginUser.value?.nickname ?? 'Hello'"
       leading-icon="i-lucide-user-circle"
+      size="sm"
       :trailing-icon="(collapsed || headerMode) ? undefined : 'i-lucide-chevrons-up-down'"
       color="neutral"
       variant="ghost"

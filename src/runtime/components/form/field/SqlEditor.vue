@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
-import SqlEditor from '#v/components/SqlEditor.vue'
+import { useTemplateRef, defineAsyncComponent } from 'vue'
+
+const SqlEditor = defineAsyncComponent(() => import('#v-code-editor'))
 
 const modelValue = defineModel<string | null | undefined>('modelValue', { required: true })
 

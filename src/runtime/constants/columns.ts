@@ -1,4 +1,4 @@
-import { useUserApi } from '#v/composables'
+import { useUserApi } from '#v/admin/composables/api/useUserApi'
 import type { BaseModel, OrderQueryOpr, VColumn } from '#v/types'
 import dayjs from 'dayjs'
 import { dateTimeFormat } from './time'

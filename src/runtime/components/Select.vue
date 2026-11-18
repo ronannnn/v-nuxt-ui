@@ -1,7 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { SelectFocusOptions, VSelectProps } from '#v/types'
-import { focusElement, isEmptyString } from '#v/utils'
-import type { InputMenuItem } from '@nuxt/ui'
+import { focusElement } from '#v/utils/focus'
 import { computed, ref, useTemplateRef } from 'vue'
 import TruncateTooltip from '#v/components/TruncateTooltip.vue'
 
@@ -10,21 +9,14 @@ const props = defineProps<VSelectProps<T>>()
 const modelValue = defineModel<string | number | string[] | number[] | undefined>('modelValue', { required: true })
 
 const searchTerm = ref('')
-const getItemLabel = (item: InputMenuItem) => {
-  if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean' || typeof item === 'bigint') {
-    return String(item)
-  }
-  return String(item?.label ?? '')
-}
-
 const dropdownOpen = ref(false)
-
-const filteredItems = computed(() => {
-  if (isEmptyString(searchTerm.value) || !dropdownOpen.value) {
-    return props.items
-  }
-  return props.items.filter(item => getItemLabel(item).toLowerCase().includes(searchTerm.value.toLowerCase()))
-})
+const items = computed(() => props.enableEmptyOption && !props.items.some(item => typeof item === 'object' ? item?.value === 0 : item === 0)
+  ? [{ label: '无', value: 0 }, ...props.items]
+  : props.items)
+function onSelect(value: unknown) {
+  const selected = (raw: unknown) => items.value.find(item => typeof item === 'object' ? item?.value === raw : item === raw) as T | undefined
+  props.afterSelect?.(Array.isArray(value) ? value.map(selected).filter((item): item is T => item !== undefined) : selected(value))
+}
 
 const ui = computed(() => ({
   root: ['w-full min-w-0', props.roundedNone && 'rounded-none'].filter(Boolean).join(' '),
@@ -53,7 +45,7 @@ function findLabel(tagItem: unknown): string {
   if (tagItem && typeof tagItem === 'object' && 'label' in tagItem) {
     return String((tagItem as Record<string, unknown>).label ?? '')
   }
-  const match = props.items.find(i => i != null && String((i as any).value) === String(tagItem))
+  const match = items.value.find(i => i != null && String((i as any).value) === String(tagItem))
   return (match as any)?.label ?? String(tagItem ?? '')
 }
 
@@ -61,7 +53,7 @@ const showPlaceholder = computed(() => {
   if (props.multiple) {
     return (!modelValue.value || (Array.isArray(modelValue.value) && modelValue.value.length === 0)) ? props.placeholder : ''
   }
-  return !modelValue.value ? props.placeholder : ''
+  return modelValue.value == null || modelValue.value === '' ? props.placeholder : ''
 })
 </script>
 
@@ -71,7 +63,7 @@ const showPlaceholder = computed(() => {
     v-model:open="dropdownOpen"
     v-model:search-term="searchTerm"
     v-model="modelValue"
-    :items="filteredItems"
+    :items="items"
     :placeholder="showPlaceholder && placeholder"
     :multiple="multiple"
     :size="size"
@@ -89,11 +81,11 @@ const showPlaceholder = computed(() => {
     open-on-focus
     trailing
     trailing-icon=""
-    ignore-filter
     :ui="ui"
     :content="{
       align: 'start'
     }"
+    @update:model-value="onSelect"
   >
     <template v-if="multiple" #tags-item-text="{ item }">
       <TruncateTooltip :text="findLabel(item)" />

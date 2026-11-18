@@ -2,7 +2,7 @@
 import type { ComponentPublicInstance } from 'vue'
 import type { WhereQueryProps } from '#v/types'
 import { ref, nextTick } from 'vue'
-import { useTableWhereQuery } from '#v/composables'
+import { useTableWhereQuery } from '#v/composables/table/useTableWhereQuery'
 import { useToast } from '@nuxt/ui/composables'
 import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue'
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
@@ -119,8 +119,9 @@ defineExpose({ focusField })
                   <div
                     v-for="item in section.dndItems"
                     :key="item.field"
-                    class="col-span-24 @2xl:col-span-12 @4xl:col-span-8 @6xl:col-span-6 @7xl:col-span-4"
-                    :class="isDateRangeQueryItem(item) ? 'col-span-24 @2xl:col-span-12 @4xl:col-span-12 @6xl:col-span-8 @7xl:col-span-8' : undefined"
+                    :class="columnsPerRow ? 'query-fixed-columns col-span-24' : isDateRangeQueryItem(item) ? 'col-span-24 @2xl:col-span-12 @4xl:col-span-12 @6xl:col-span-8 @7xl:col-span-8' : 'col-span-24 @2xl:col-span-12 @4xl:col-span-8 @6xl:col-span-6 @7xl:col-span-4'"
+                    :style="columnsPerRow ? { '--query-span': String(24 / columnsPerRow) } : undefined"
+                    :data-range="isDateRangeQueryItem(item)"
                   >
                     <TableQueryWhereSimpleItem
                       :ref="(el) => setItemRef(item.field as string, el)"
@@ -225,3 +226,10 @@ defineExpose({ focusField })
     </div>
   </div>
 </template>
+
+<style scoped>
+@container (min-width: 28rem) {
+  .query-fixed-columns { grid-column: span var(--query-span) / span var(--query-span); }
+  .query-fixed-columns[data-range="true"] { grid-column: span 24 / span 24; }
+}
+</style>

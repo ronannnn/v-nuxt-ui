@@ -1,8 +1,9 @@
-import { flattenTree } from '#v/utils'
+import { flattenTree } from '#v/utils/tree'
 import { createSharedComposable } from '@vueuse/core'
 import { useAuth } from './useAuth'
 import type { ComputedRef, Ref } from 'vue'
 import { ref, computed, watch } from 'vue'
+import { useState } from 'nuxt/app'
 import type { Menu, Role } from '#v/types'
 
 // Lightweight local types to avoid deep external type instantiation
@@ -30,15 +31,20 @@ type ShallowBreadcrumbItem = {
 // Global defaults for sidebar menus. Library consumers can call
 // `setGlobalSidebarMenus` once (e.g. in layout or plugin) to initialize
 // these values, then call `useSidebarMenus()` without args everywhere.
-const constantMenus = ref<ShallowNavigationMenuItem[]>([])
-const bizMenus = ref<ShallowNavigationMenuItem[]>([])
-const menuMode = ref<'static' | 'dynamic'>('static')
+function useMenuState() {
+  return {
+    constantMenus: useState<ShallowNavigationMenuItem[]>('v-nuxt-ui:constant-menus', () => []),
+    bizMenus: useState<ShallowNavigationMenuItem[]>('v-nuxt-ui:biz-menus', () => []),
+    menuMode: useState<'static' | 'dynamic'>('v-nuxt-ui:menu-mode', () => 'static')
+  }
+}
 
 export function setGlobalSidebarMenus(opts: {
   constantMenus?: ShallowNavigationMenuItem[]
   bizMenus?: ShallowNavigationMenuItem[]
   menuMode?: 'static' | 'dynamic'
 }) {
+  const { constantMenus, bizMenus, menuMode } = useMenuState()
   if (opts.constantMenus) constantMenus.value = opts.constantMenus
   if (opts.bizMenus) bizMenus.value = opts.bizMenus
   if (opts.menuMode) menuMode.value = opts.menuMode
@@ -59,6 +65,7 @@ export const _useSidebarMenus = (): {
   breadcrumbs: Ref<ShallowBreadcrumbItem[]>
   getBreadcrumbs: (current: string, menus?: ShallowNavigationMenuItem[]) => ShallowBreadcrumbItem[]
 } => {
+  const { constantMenus, bizMenus, menuMode } = useMenuState()
   const { loginUserRoles, loginUserMenus } = useAuth()
   // constant menu
   // 这些菜单无需添加到数据库以及用户权限中

@@ -1,3 +1,8 @@
+import type { FetchOptions } from 'ofetch'
+
+/** Options for a single JSON request; this is not Nuxt useFetch. */
+export type ApiRequestOptions<T = unknown> = FetchOptions<'json', T>
+
 export enum ShowType {
   Silent = 0,
   SuccessMessage = 1,

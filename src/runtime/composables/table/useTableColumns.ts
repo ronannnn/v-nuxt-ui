@@ -7,7 +7,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { defu } from 'defu'
-import { cloneJson } from '#v/utils'
+import { cloneJson } from '#v/utils/string'
 
 interface UseTableColumnsReturn<T> {
   selectionColumn: VColumn<T>
@@ -35,6 +35,8 @@ export function useTableColumns<T>(props: {
   treeifyColName?: keyof T
   disableRowSelection?: boolean
   expandable?: boolean
+  iconSize?: number
+  expandIconSize?: number
 }): UseTableColumnsReturn<T> {
   const {
     bizColumns,
@@ -85,6 +87,7 @@ export function useTableColumns<T>(props: {
           'name': 'i-lucide-chevron-left',
           'aria-label': 'Expand',
           'role': 'expand-col',
+          'style': { width: `${props.expandIconSize ?? props.iconSize ?? 16}px`, height: `${props.expandIconSize ?? props.iconSize ?? 16}px` },
           'class': `${row.getIsExpanded() ? '-rotate-90' : ''} duration-200 cursor-pointer size-4 text-dimmed`,
           'onClick': () => row.toggleExpanded()
         })
@@ -240,6 +243,7 @@ export function useTableColumns<T>(props: {
             h(UIcon, {
               name: cellProps.row.getIsExpanded() && cellProps.row.getCanExpand() ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right',
               onClick: cellProps.row.getToggleExpandedHandler(),
+              style: { width: `${props.expandIconSize ?? props.iconSize ?? 16}px`, height: `${props.expandIconSize ?? props.iconSize ?? 16}px` },
               class: `cursor-pointer ${!cellProps.row.getCanExpand() && 'opacity-0'}`
             }),
             originalCellContent

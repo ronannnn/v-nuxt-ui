@@ -1,7 +1,8 @@
 import { ref, computed } from 'vue'
 import { breakpointsTailwind, createSharedComposable, useBreakpoints, useLocalStorage } from '@vueuse/core'
-import { StorageKey, type CustomAppConfig, type I18nLocale } from '#v/types'
-import { cloneJson } from '#v/utils'
+import { StorageKey } from '#v/types/storage'
+import type { CustomAppConfig, I18nLocale } from '#v/types/index'
+import { cloneJson } from '#v/utils/string'
 import type { SidebarProps } from '@nuxt/ui'
 
 export const defaultAppSettings: CustomAppConfig = {
@@ -75,6 +76,7 @@ const _useApp = () => {
 
   const breakpoints = useBreakpoints(breakpointsTailwind)
   const isMobile = breakpoints.smaller('sm')
+  const isSidebarMobile = breakpoints.smaller(computed(() => appConfig.value.sidebarBreakpoint ?? 'lg'))
   const isSmallerThanMd = breakpoints.smaller('md')
 
   const redirectConfirm = ref(false)
@@ -110,6 +112,7 @@ const _useApp = () => {
     setKeepalive,
     isMobile,
     isSmallerThanMd,
+    isSidebarMobile,
     redirectConfirm,
     redirectConfirmTitle,
     redirectConfirmMsg,

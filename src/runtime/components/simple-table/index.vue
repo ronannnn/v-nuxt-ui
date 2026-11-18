@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { PINNED_SHADOW_CLASSES, findTableScrollContainer } from '#v/utils/tableStyle'
 import { computed, ref, useTemplateRef, h, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import type { VColumn, VTableProps, RowActionProps } from '#v/types'
 import type { DropdownMenuItem } from '@nuxt/ui'
@@ -55,18 +56,6 @@ const showLeftPinnedShadow = ref(false)
 const showRightPinnedShadow = ref(false)
 
 // 固定列阴影样式常量
-const PINNED_SHADOW_CLASSES = {
-  left: {
-    base: '[&_th[data-pinned=left]]:after:absolute [&_th[data-pinned=left]]:after:top-0 [&_th[data-pinned=left]]:after:right-0 [&_th[data-pinned=left]]:after:bottom-0 [&_th[data-pinned=left]]:after:w-[30px] [&_th[data-pinned=left]]:after:translate-x-full [&_th[data-pinned=left]]:after:transition-opacity [&_th[data-pinned=left]]:after:duration-300 [&_th[data-pinned=left]]:after:pointer-events-none [&_th[data-pinned=left]]:after:shadow-[inset_10px_0_8px_-8px_rgba(0,0,0,0.15)] [&_td[data-pinned=left]]:after:absolute [&_td[data-pinned=left]]:after:top-0 [&_td[data-pinned=left]]:after:right-0 [&_td[data-pinned=left]]:after:bottom-0 [&_td[data-pinned=left]]:after:w-[30px] [&_td[data-pinned=left]]:after:translate-x-full [&_td[data-pinned=left]]:after:transition-opacity [&_td[data-pinned=left]]:after:duration-200 [&_td[data-pinned=left]]:after:pointer-events-none [&_td[data-pinned=left]]:after:shadow-[inset_10px_0_8px_-8px_rgba(0,0,0,0.15)]',
-    show: '[&_th[data-pinned=left]]:after:opacity-100 [&_td[data-pinned=left]]:after:opacity-100',
-    hide: '[&_th[data-pinned=left]]:after:opacity-0 [&_td[data-pinned=left]]:after:opacity-0'
-  },
-  right: {
-    base: '[&_th[data-pinned=right]]:before:absolute [&_th[data-pinned=right]]:before:top-0 [&_th[data-pinned=right]]:before:left-0 [&_th[data-pinned=right]]:before:bottom-0 [&_th[data-pinned=right]]:before:w-[30px] [&_th[data-pinned=right]]:before:-translate-x-full [&_th[data-pinned=right]]:before:transition-opacity [&_th[data-pinned=right]]:before:duration-300 [&_th[data-pinned=right]]:before:pointer-events-none [&_th[data-pinned=right]]:before:shadow-[inset_-10px_0_8px_-8px_rgba(0,0,0,0.15)] [&_td[data-pinned=right]]:before:absolute [&_td[data-pinned=right]]:before:top-0 [&_td[data-pinned=right]]:before:left-0 [&_td[data-pinned=right]]:before:bottom-0 [&_td[data-pinned=right]]:before:w-[30px] [&_td[data-pinned=right]]:before:-translate-x-full [&_td[data-pinned=right]]:before:transition-opacity [&_td[data-pinned=right]]:before:duration-200 [&_td[data-pinned=right]]:before:pointer-events-none [&_td[data-pinned=right]]:before:shadow-[inset_-10px_0_8px_-8px_rgba(0,0,0,0.15)]',
-    show: '[&_th[data-pinned=right]]:before:opacity-100 [&_td[data-pinned=right]]:before:opacity-100',
-    hide: '[&_th[data-pinned=right]]:before:opacity-0 [&_td[data-pinned=right]]:before:opacity-0'
-  }
-} as const
 
 const pinnedShadowClasses = computed(() => [
   PINNED_SHADOW_CLASSES.left.base,
@@ -102,11 +91,7 @@ onMounted(() => {
     if (!tableDiv.value) return
 
     // 查找滚动容器
-    const selectors = ['.overflow-x-auto', '[data-scroll-container]', '.overflow-auto', 'div[style*="overflow"]']
-    for (const selector of selectors) {
-      scrollContainer = tableDiv.value.querySelector(selector)
-      if (scrollContainer) break
-    }
+    scrollContainer = findTableScrollContainer(tableDiv.value)
 
     if (scrollContainer) {
       scrollContainer.addEventListener('scroll', handleScroll, { passive: true })
@@ -128,9 +113,9 @@ onMounted(() => {
 })
 
 // 监听数据变化，重新检查阴影状态
-watch(props.data, () => {
+watch(() => props.data, () => {
   nextTick(() => checkShadowVisibility())
-}, { flush: 'post' })
+}, { flush: 'post', deep: true })
 
 onUnmounted(() => {
   if (resizeObserver && tableDiv.value) {

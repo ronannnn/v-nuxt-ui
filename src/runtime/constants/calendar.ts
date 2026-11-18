@@ -1,4 +1,4 @@
-import { CalendarEventType } from '#v/types'
+import { CalendarEventType } from '#v/types/time'
 import type { ChipProps } from '@nuxt/ui'
 
 export const calendarEventTypeOptions: {

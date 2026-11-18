@@ -1,4 +1,6 @@
-# 当前协议
+# 历史组件协议
+
+当前 infra 对接使用 [新版客户端与 Query 协议](infra.md)。下文是旧 `Table/useApi` 的存量契约，不应用于新的 infra 部署。
 
 - Table 使用 name；TableColumn 使用 columnKey/dbColumn/orderNo，fixed 为 unfixed/left/right。
 - Policy/RowPolicy 独立 CRUD；移除 TablePermission、TableColumnPermission、UserTableColumn 和对应 composable/UI。

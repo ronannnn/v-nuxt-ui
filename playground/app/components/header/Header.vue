@@ -42,7 +42,7 @@ const { desktopLinks } = useHeader()
         />
       </UTooltip>
 
-      <UColorModeButton />
+      <ProLayoutButtonThemePicker />
     </template>
 
     <template #body>

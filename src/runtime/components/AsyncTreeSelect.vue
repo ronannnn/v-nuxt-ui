@@ -1,10 +1,13 @@
 <script setup lang="ts" generic="T">
-import { ref, computed } from 'vue'
-import { useFetching } from '#v/composables/useBoolean'
-import type { AsyncSelectCombinedValue, AsyncSelectValue, QueryTemplate, VAsyncSelectProps } from '#v/types'
-import { flattenTree, treeifyOptions, isEmptyString } from '#v/utils'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+import { ref, computed, watch } from 'vue'
+import { useAsyncOptions } from '#v/composables/useAsyncOptions'
+import type { AsyncSelectCombinedValue, AsyncSelectValue, VAsyncSelectProps } from '#v/types'
+import { flattenTree, treeifyOptions } from '#v/utils/tree'
 import type { TreeItem } from '@nuxt/ui'
-import { defu } from 'defu'
+
+const { text: translate } = useLibraryLocale()
 
 const props = withDefaults(defineProps<VAsyncSelectProps<T>>(), {
   extraQuery: () => ({
@@ -25,19 +28,13 @@ const treeSelectedItems = computed(() => {
 })
 
 const open = ref(false)
-const searchedModel = ref<T[]>([])
+const { models: searchedModel, loading: fetching, error, load: onFetchItems, invalidate } = useAsyncOptions(props)
 
 // models
 const currentSelectedModels = computed<T[]>(() => [modelValue.value.extraModels ?? []].flat() as T[])
 // searched Data + current Selected Data
 const allModels = computed<T[]>(() => {
   const newSearchedModel: T[] = []
-  if (props.enableEmptyOption) {
-    newSearchedModel.push({
-      [props.valueField]: 0,
-      [props.labelField]: '无'
-    } as T)
-  }
   // 遍历 currentSelectedModels，如果其中的项在 searchedModel 中没有，则添加到 newSearchedModel 最前面
   currentSelectedModels.value.forEach((currentModel) => {
     const existInSearched = searchedModel.value.some(searched => (searched as T)[props.valueField] === currentModel[props.valueField])
@@ -66,46 +63,37 @@ const onSelect = (values: AsyncSelectValue) => {
     }
     open.value = false
   }
+  props.afterSelect?.(props.multiple ? modelValue.value.extraModels as T[] : modelValue.value.extraModels?.[0])
 }
 const items = computed<TreeItem[]>(() => {
   const options = treeifyOptions(
     allModels.value,
-    onSelect,
+    () => {},
     props.labelField,
     props.valueField,
     'parentId' as any
   )
-  options.unshift({
-    label: '无',
+  if (props.enableEmptyOption) options.unshift({
+    label: translate('无', 'None'),
     value: 0 as any,
     onSelect: () => onSelect(0)
   })
-  return options
+  function selectable(nodes: TreeItem[]): TreeItem[] {
+    return nodes.map(({ onSelect: _onSelect, children, ...item }) => ({ ...item, ...children && { children: selectable(children) } }))
+  }
+  return selectable(options)
 })
 const expandedItemValues = computed<string[]>(() => flattenTree(items.value).filter(item => item !== undefined).map(item => item.value ?? ''))
 
-const { fetching, startFetching, endFetching } = useFetching()
-const searchTerm = ref<string>('')
-const onFetchItems = async () => {
-  try {
-    startFetching()
-    const query: QueryTemplate<T> = {
-      pagination: { pageNum: 1, pageSize: props.fetchAll ? 0 : 10 },
-      whereQuery: { items: [] }
-    }
-    if (!isEmptyString(searchTerm.value)) {
-      props.likeSearchFields?.forEach((field) => {
-        query.whereQuery?.items?.push({ field, opr: 'like', value: searchTerm.value })
-      })
-    }
-    const result = await props.listApi(defu(query, props.extraQuery))
-    if (result.data) {
-      searchedModel.value = result.data.value.data?.list ?? []
-    }
-  } finally {
-    endFetching()
-  }
-}
+watch(() => props.extraQuery, () => {
+  invalidate()
+  if (open.value) void onFetchItems()
+}, { deep: true })
+const displayLabel = computed(() => {
+  if (props.multiple) return allModels.value.filter(item => (modelValue.value.values as unknown[] | undefined)?.includes(item[props.valueField])).map(item => String(item[props.labelField] ?? '')).join(', ') || props.placeholder || translate('请选择', 'Select an option')
+  if (modelValue.value.values === 0 && props.enableEmptyOption) return translate('无', 'None')
+  return String(allModels.value.find(item => item[props.valueField] === modelValue.value.values)?.[props.labelField] ?? props.placeholder ?? translate('请选择', 'Select an option'))
+})
 </script>
 
 <template>
@@ -119,10 +107,13 @@ const onFetchItems = async () => {
       if (newOpen) {
         onFetchItems()
       }
+      else {
+        invalidate()
+      }
     }"
   >
     <UButton
-      :label="modelValue.values === 0 ? '无' : allModels.find(item => item[valueField] === modelValue.values)?.[labelField] as string ?? ' '"
+      :label="displayLabel"
       color="neutral"
       variant="outline"
       block
@@ -137,13 +128,19 @@ const onFetchItems = async () => {
     />
 
     <template #content>
+      <p v-if="error" role="alert" class="p-3 text-sm text-error">
+        {{ translate('加载失败，请重新打开重试', 'Loading failed. Reopen to retry.') }}
+      </p>
       <UTree
+        v-else
         :model-value="treeSelectedItems"
         :items="items"
         :disabled="fetching"
         :expanded="expandedItemValues"
         :multiple="multiple"
+        :get-key="item => item.value"
         class="p-1 max-h-80 overflow-auto"
+        @update:model-value="selected => onSelect(Array.isArray(selected) ? selected.map(item => item.value) as AsyncSelectValue : selected?.value as AsyncSelectValue)"
       />
     </template>
   </UPopover>

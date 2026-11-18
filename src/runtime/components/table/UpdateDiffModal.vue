@@ -2,11 +2,11 @@
 import { ref, computed } from 'vue'
 import type { RowRecord, VColumn } from '#v/types'
 import type { TimelineItem } from '@nuxt/ui'
-import { isEmptyString } from '#v/utils'
+import { isEmptyString } from '#v/utils/string'
 import { diffWords } from 'diff'
 import { fetchAllPages } from '#v/composables/api/useApi'
-import { useRowRecordApi } from '#v/composables/api'
-import { useDate } from '#v/composables'
+import { useRowRecordApi } from '#v/admin/composables/api/useRowRecord'
+import { useDate } from '#v/composables/useDate'
 
 const props = defineProps<{
   tableName: string

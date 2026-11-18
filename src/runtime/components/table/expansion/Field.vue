@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isEmptyString } from '#v/utils'
+import { isEmptyString } from '#v/utils/string'
 
 defineProps<{
   label: string

@@ -1,4 +1,4 @@
-import type { ModalProps } from '@nuxt/ui'
+import type { ModalProps, FormProps } from '@nuxt/ui'
 import type { ResourcePermission } from '../../models/table'
 import type { ApiGroup } from '../table'
 import type { VFormFieldProps } from './field'
@@ -7,6 +7,7 @@ export * from './field'
 
 export type FormTemplateProps<T> = {
   fields: VFormFieldProps[]
+  formProps?: Omit<FormProps<any>, 'schema' | 'state'>
   modelValue: Partial<T>
   onUpdateModelValue?: (newVal: Partial<T>) => void
   onTriggerSubmit?: (e: Event) => void

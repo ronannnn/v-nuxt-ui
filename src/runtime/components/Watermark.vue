@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useColorMode } from '@vueuse/core'
+import { useColorMode } from '#imports'
 import { ref, onMounted, watch, nextTick } from 'vue'
 
 interface Props {

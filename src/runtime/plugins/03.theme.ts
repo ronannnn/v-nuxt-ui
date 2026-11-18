@@ -1,37 +1,27 @@
-import { defaultAppSettings } from '#v/composables'
-import { StorageKey } from '#v/types'
-import { useLocalStorage } from '@vueuse/core'
+import { watch } from 'vue'
 import { defineNuxtPlugin, useAppConfig } from 'nuxt/app'
+import { useApp } from '../composables/useApp'
+import { themeIconPacks } from '../constants/theme'
 
 export default defineNuxtPlugin({
   enforce: 'post',
-  setup() {
-    const appConfig = useAppConfig()
-    const customAppConfig = useLocalStorage(StorageKey.APP, defaultAppSettings)
-    function updateColor(type: 'primary' | 'neutral') {
-      const color = customAppConfig.value[type]
-      if (color && (appConfig as any).ui?.colors) {
-        (appConfig as any).ui.colors[type] = color
-      }
-    }
-
-    function updateBlackAsPrimary() {
-      const blackAsPrimary = customAppConfig.value.blackAsPrimary
-      if (blackAsPrimary && (appConfig as any).theme) {
-        (appConfig as any).theme.blackAsPrimary = blackAsPrimary === true
-      }
-    }
-
-    function updateRadius() {
-      const radius = customAppConfig.value.radius
-      if (radius !== undefined && (appConfig as any).theme) {
-        (appConfig as any).theme.radius = radius
-      }
-    }
-
-    updateColor('primary')
-    updateColor('neutral')
-    updateBlackAsPrimary()
-    updateRadius()
+  setup(nuxtApp) {
+    const config = useAppConfig()
+    const app = useApp()
+    const originalIcons = { ...config.ui.icons }
+    watch(app.appConfig, (saved) => {
+      if (saved.primary) config.ui.colors.primary = saved.primary
+      if (saved.neutral) config.ui.colors.neutral = saved.neutral
+      config.theme.radius = saved.radius ?? 0.25
+      config.theme.blackAsPrimary = saved.blackAsPrimary ?? false
+      config.theme.font = saved.font ?? 'System'
+      const pack = themeIconPacks.find(entry => entry.value === saved.icons)
+      Object.assign(config.ui.icons, originalIcons, pack?.icons)
+    }, { immediate: true, deep: true })
+    // Restore a saved language after i18n has finished initializing.
+    nuxtApp.hook('app:mounted', () => {
+      const saved = app.appConfig.value.locale
+      if (saved && nuxtApp.$i18n && saved !== nuxtApp.$i18n.locale.value) void nuxtApp.$i18n.setLocale(saved)
+    })
   }
 })

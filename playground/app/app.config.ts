@@ -36,10 +36,10 @@ export default defineAppConfig({
       slots: {
         base: 'border-separate border-spacing-0',
         thead: '[&>tr]:bg-transparent',
-        tr: 'group transition-all',
+        tr: 'group transition-none',
         th: 'py-0 px-0 border-default [&:has([role=expand])]:pe-0',
         // tr group中只要有不为empty的td，就应用border-b
-        td: 'py-2.5 border-default empty:p-0 [&:has([role=expand-col])]:pe-0 transition-all group-hover:bg-muted'
+        td: 'py-2.5 border-default empty:p-0 [&:has([role=expand-col])]:pe-0 transition-colors group-hover:bg-muted'
       },
       variants: {
         pinned: {

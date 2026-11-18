@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import { useTableApi, useColumnMetaApi } from '#v/composables/api'
+import { useTableApi } from '#v/composables/api/useTableApi'
+import { useColumnMetaApi } from '#v/composables/api/useColumnMetaApi'
 import type { Table, MergedTableColumn, ColumnMetaOverride } from '#v/types'
 
 export function useColumnMetadata() {

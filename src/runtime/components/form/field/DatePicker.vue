@@ -1,12 +1,16 @@
 <script setup lang="ts" generic="T">
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+import { parseDateStrict } from '#v/utils/date'
 import { ref, computed, useTemplateRef, nextTick, inject } from 'vue'
 import type { ButtonProps } from '@nuxt/ui'
 import type { DateValue } from 'reka-ui'
-import dayjs from 'dayjs'
 import { useDate } from '#v/composables/useDate'
-import { dateFormat } from '#v/constants'
+import { dateFormat } from '#v/constants/time'
 import DatePickerInput from '#v/components/date-picker/Input.vue'
 import { formFieldInjectionKey } from '@nuxt/ui/composables'
+
+const { text: translate } = useLibraryLocale()
 
 defineProps<{
   disabled?: boolean
@@ -36,7 +40,7 @@ const dateStrValue = computed<string | undefined>({
       dateValue.value = undefined
       return
     }
-    const formattedDayjs = dayjs(newValue, dateFormat, true)
+    const formattedDayjs = parseDateStrict(newValue, dateFormat)
     if (formattedDayjs.isValid()) {
       dateValue.value = useDate().dayjsToDateValue(formattedDayjs)
     }
@@ -68,7 +72,7 @@ const dateStrInputFocus = () => {
       }"
     >
       <UButton
-        :label="dateStrValue ?? ''"
+        :label="dateStrValue || translate('选择日期', 'Select a date')"
         :color="hasFormError ? 'error' : 'neutral'"
         variant="outline"
         leading-icon="i-lucide-calendar"
@@ -85,7 +89,7 @@ const dateStrInputFocus = () => {
           <DatePickerInput
             ref="dateStrValueInput"
             v-model:value="dateStrValue"
-            placeholder="YYYY-MM-DD 日期"
+            :placeholder="translate('YYYY-MM-DD 日期', 'YYYY-MM-DD Date')"
           />
           <UCalendar
             :model-value="dateValue"

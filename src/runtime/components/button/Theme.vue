@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getEmojiFlag } from '#v/utils'
+import { getEmojiFlag } from '#v/utils/emoji'
 
 defineProps<{
   label: string

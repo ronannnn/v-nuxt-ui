@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { setGlobalSidebarMenus } from '#v/composables'
+import { en, zh_cn } from '@nuxt/ui/locale'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
+// Keep the key function stable: Nuxt watches its identity to start page loading.
+const pageKey = (pageRoute: RouteLocationNormalizedLoaded) => pageRoute.path.startsWith('/examples/settings') ? '/examples/settings' : pageRoute.fullPath
 const route = useRoute()
 const app = useApp()
+const { locale } = useI18n()
+watch(locale, value => app.updateLocale(value as 'zh-CN' | 'en'))
+const uiLocale = computed(() => locale.value === 'en' ? en : zh_cn)
 const isDocsPage = computed(() => route.path.startsWith('/docs/'))
 
 const pageTransition = computed(() => {
@@ -30,119 +36,6 @@ watch(() => route.fullPath, (to, from) => {
 const { data: navigation } = await useAsyncData('navigation', () =>
   queryCollectionNavigation('docs', ['category', 'description'])
 )
-setGlobalSidebarMenus({
-  bizMenus: [{
-    label: '文档首页',
-    icon: 'i-lucide-home',
-    to: '/docs/getting-started'
-  }, {
-    label: '菜单列表',
-    icon: 'i-lucide-list',
-    to: '/examples/menus'
-  }, {
-    label: '角色列表',
-    icon: 'i-lucide-user-cog',
-    to: '/examples/roles'
-  }, {
-    label: '用户列表(Page)',
-    icon: 'i-lucide-users',
-    to: '/examples/users-page'
-  }, {
-    label: '菜单展开测试',
-    icon: 'i-lucide-panels-top-left',
-    type: 'trigger',
-    triggerTo: '/examples/menu-expand',
-    children: [{
-      label: '人员管理',
-      icon: 'i-lucide-users-round',
-      type: 'trigger',
-      triggerTo: '/examples/menu-expand/users',
-      children: [{
-        label: '用户资料',
-        icon: 'i-lucide-contact-round',
-        type: 'trigger',
-        triggerTo: '/examples/menu-expand/users/profiles',
-        children: [{
-          label: '用户列表',
-          icon: 'i-lucide-users',
-          to: '/examples/users'
-        }, {
-          label: '用户列表（页面版）',
-          icon: 'i-lucide-layout-list',
-          to: '/examples/users-page'
-        }]
-      }, {
-        label: '角色与权限',
-        icon: 'i-lucide-shield-check',
-        type: 'trigger',
-        triggerTo: '/examples/menu-expand/users/permissions',
-        children: [{
-          label: '角色列表',
-          icon: 'i-lucide-user-cog',
-          to: '/examples/roles'
-        }, {
-          label: '菜单列表',
-          icon: 'i-lucide-list-tree',
-          to: '/examples/menus'
-        }]
-      }]
-    }, {
-      label: '流程管理',
-      icon: 'i-lucide-workflow',
-      type: 'trigger',
-      triggerTo: '/examples/menu-expand/flows',
-      children: [{
-        label: '流程设计',
-        icon: 'i-lucide-git-fork',
-        type: 'trigger',
-        triggerTo: '/examples/menu-expand/flows/design',
-        children: [{
-          label: '流程列表',
-          icon: 'i-lucide-git-branch-plus',
-          to: '/examples/flows'
-        }, {
-          label: '流程图',
-          icon: 'i-lucide-workflow',
-          to: '/examples/flow'
-        }]
-      }, {
-        label: '数据视图',
-        icon: 'i-lucide-chart-no-axes-combined',
-        type: 'trigger',
-        triggerTo: '/examples/menu-expand/flows/insights',
-        children: [{
-          label: '图表示例',
-          icon: 'i-lucide-chart-column-big',
-          to: '/examples/chart'
-        }, {
-          label: '表格系统配置',
-          icon: 'i-lucide-table',
-          to: '/examples/table-sys'
-        }]
-      }]
-    }]
-  }, {
-    label: 'Table 系统配置',
-    icon: 'i-lucide-table',
-    to: '/examples/table-sys'
-  }, {
-    label: '用户 Table 设置',
-    icon: 'i-lucide-settings-2',
-    to: '/examples/table-user-settings'
-  }, {
-    label: '流程图',
-    icon: 'i-lucide-workflow',
-    to: '/examples/flow'
-  }, {
-    label: '图表示例',
-    icon: 'i-lucide-chart-column-big',
-    to: '/examples/chart'
-  }, {
-    label: '登录界面',
-    icon: 'i-lucide-compass',
-    to: '/login/pwd'
-  }]
-})
 const { rootNavigation } = useNavigation(navigation)
 
 provide('navigation', rootNavigation)
@@ -151,7 +44,7 @@ useHead({
   title: 'V-Nuxt-UI',
   meta: [
     { charset: 'utf-8' },
-    { name: 'viewport', content: 'width=device-width, initial-scale=1 maximum-scale=1.0, user-scalable=no' }
+    { name: 'viewport', content: 'width=device-width, initial-scale=1' }
   ],
   link: [
     { rel: 'icon', href: '/favicon.ico' }
@@ -173,7 +66,7 @@ useHead({
       }
     }"
   >
-    <UApp>
+    <UApp :locale="uiLocale">
       <NuxtLoadingIndicator
         color="var(--ui-primary)"
         :height="2"
@@ -184,13 +77,13 @@ useHead({
         :class="{ 'h-full': !isDocsPage }"
       >
         <div class="flex-1 min-w-0" :class="{ 'docs-shell': isDocsPage }">
-          <template v-if="!route.path.startsWith('/examples')">
+          <template v-if="route.path.startsWith('/docs') || route.path.startsWith('/login')">
             <Header />
           </template>
 
           <NuxtLayout>
             <NuxtPage
-              :page-key="route => route.fullPath"
+              :page-key="pageKey"
               :keepalive="{ max: 8 }"
               :transition="pageTransition"
             />

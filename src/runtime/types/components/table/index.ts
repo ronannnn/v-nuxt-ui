@@ -1,3 +1,4 @@
+import type { ApiRequestOptions } from '#v/types/request'
 import type { Ref, VNode } from 'vue'
 import type { BatchOprCommand, BatchSaveCommand, PageResult, RequestResult, MutationReceipt } from '../../request'
 import type { QueryTemplate, WhereQuery } from '../../query'
@@ -5,26 +6,25 @@ import type { VColumn } from './column'
 import type { TableHeaderProps } from './header'
 import type { OrderQueryOption, WhereQueryOption } from './query'
 import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
-import type { UseFetchOptions } from 'nuxt/app'
 
 export * from './header'
 export * from './pagination'
 export * from './query/index'
 export * from './column'
 
-export type CountApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: UseFetchOptions<number>) => Promise<{ data: Ref<RequestResult<number>> }>
-export type ListApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: UseFetchOptions<PageResult<T>>) => Promise<{ data: Ref<RequestResult<PageResult<T>>> }>
+export type CountApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: ApiRequestOptions<number>) => Promise<{ data: Ref<RequestResult<number>> }>
+export type ListApi<T> = (payload: Omit<QueryTemplate<T>, 'selectQuery'>, customOptions?: ApiRequestOptions<PageResult<T>>) => Promise<{ data: Ref<RequestResult<PageResult<T>>> }>
 export type ApiGroup<T> = {
   resource: string
   listAll: (payload?: Omit<QueryTemplate<T>, 'pagination'>, maxRows?: number) => Promise<{ data: Ref<RequestResult<PageResult<T>>> }>
   export: ListApi<T>
-  create: (model: T, customOptions?: UseFetchOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
-  batchCreate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
-  update: (model: T, customOptions?: UseFetchOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
-  batchUpdate: (cmd: BatchSaveCommand<T>, customOptions?: UseFetchOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
-  getById: (id: number, customOptions?: UseFetchOptions<T>) => Promise<{ data: Ref<RequestResult<T>> }>
-  deleteById: (id: number, customOptions?: UseFetchOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
-  batchDelete: (delReq: BatchOprCommand, customOptions?: UseFetchOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
+  create: (model: T, customOptions?: ApiRequestOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
+  batchCreate: (cmd: BatchSaveCommand<T>, customOptions?: ApiRequestOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
+  update: (model: T, customOptions?: ApiRequestOptions<MutationReceipt>) => Promise<{ data: Ref<RequestResult<MutationReceipt>> }>
+  batchUpdate: (cmd: BatchSaveCommand<T>, customOptions?: ApiRequestOptions<MutationReceipt[]>) => Promise<{ data: Ref<RequestResult<MutationReceipt[]>> }>
+  getById: (id: number, customOptions?: ApiRequestOptions<T>) => Promise<{ data: Ref<RequestResult<T>> }>
+  deleteById: (id: number, customOptions?: ApiRequestOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
+  batchDelete: (delReq: BatchOprCommand, customOptions?: ApiRequestOptions<void>) => Promise<{ data: Ref<RequestResult<void>> }>
   count: CountApi<T>
   list: ListApi<T>
   countAndList: ListApi<T>
@@ -59,6 +59,9 @@ export type VTableProps<T> = {
   /** Namespace for local display/query preferences. */
   settingsKey?: string
   cnName: string
+  paginationSize?: import('../../index').Size
+  iconSize?: number
+  expandIconSize?: number
   /** Mount table actions in an existing toolbar, for example beside a tab list. */
   toolbarPortal?: string
   /** Hide portalled actions while a cached table is inactive. */

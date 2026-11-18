@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import type { InputProps } from '@nuxt/ui'
 
 defineProps<{
@@ -10,10 +10,12 @@ defineProps<{
 
 const modelValue = defineModel<string | undefined>('modelValue', { required: true })
 const showTxt = ref(false)
+const inputId = useId()
 </script>
 
 <template>
   <UInput
+    :id="inputId"
     v-model="modelValue"
     class="w-full"
     :type="showTxt ? 'text' : 'password'"
@@ -34,7 +36,7 @@ const showTxt = ref(false)
         :icon="showTxt ? 'i-lucide-eye-off' : 'i-lucide-eye'"
         :aria-label="showTxt ? 'Hide password' : 'Show password'"
         :aria-pressed="showTxt"
-        aria-controls="password"
+        :aria-controls="inputId"
         @click="showTxt = !showTxt"
       />
     </template>

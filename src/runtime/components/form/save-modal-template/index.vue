@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import { useOverlay } from '@nuxt/ui/composables'
 import { canAccess, canAccessColumn } from '#v/utils/permissions'
-import { useSubmitting } from '#v/composables'
+import { useSubmitting } from '#v/composables/useBoolean'
 import type { BaseModel, SaveModalFormTemplateProps } from '#v/types'
 import Form from '../index.vue'
 import ConfirmUpdateModal from './ConfirmUpdateModal.vue'

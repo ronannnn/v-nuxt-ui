@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const { text: translate } = useLibraryLocale()
+
 const props = defineProps<{
   disabled?: boolean
   fieldName?: string
@@ -52,7 +56,8 @@ function addRow() {
           v-for="field in objectFields"
           :key="field.key"
           :model-value="row[field.key]"
-          :placeholder="field.placeholder"
+          :placeholder="field.placeholder ?? field.label"
+          :aria-label="field.label"
           :disabled="disabled"
           class="w-full"
           @update:model-value="(val) => updateCell(idx, field.key, val)"
@@ -63,6 +68,7 @@ function addRow() {
           color="neutral"
           variant="outline"
           icon="i-lucide-minus"
+          :aria-label="translate('删除此行', 'Remove row')"
           :disabled="disabled"
           @click="removeRow(idx)"
         />
@@ -70,6 +76,7 @@ function addRow() {
           color="neutral"
           variant="outline"
           icon="i-lucide-plus"
+          :aria-label="translate('添加一行', 'Add row')"
           :disabled="disabled"
           @click="addRow"
         />
@@ -80,11 +87,12 @@ function addRow() {
         color="neutral"
         variant="soft"
         icon="i-lucide-plus"
+        :aria-label="translate('添加一行', 'Add row')"
         size="xs"
         :disabled="disabled"
         @click="addRow"
       >
-        新增一行
+        {{ translate('新增一行', 'Add a row') }}
       </UButton>
     </div>
   </div>

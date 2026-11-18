@@ -1,7 +1,7 @@
+import type { ApiRequestOptions } from '#v/types/request'
 import type { FailedResult, RequestResult, ShowType, SuccessResult } from '#v/types'
-import type { UseFetchOptions } from 'nuxt/app'
 
-export function showTypeHeader<T>(showType: ShowType): UseFetchOptions<T> {
+export function showTypeHeader<T>(showType: ShowType): ApiRequestOptions<T> {
   return { headers: { 'Show-Type': showType.toString() } }
 }
 

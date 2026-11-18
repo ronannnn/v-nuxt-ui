@@ -5,7 +5,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import TableQueryWhereSimpleItemOprPicker from '#v/components/table/query/where/simple/item/OprPicker.vue'
 import TableQueryWhereSimpleItemOpr from '#v/components/table/query/where/simple/item/opr/index.vue'
 import ButtonConfirm from '#v/components/button/Confirm.vue'
-import { tableWhereQueryItemIconMap } from '#v/constants'
+import { tableWhereQueryItemIconMap } from '#v/constants/table'
 
 type WhereQuerySection = 'preferred' | 'other'
 type HandlePointerStart = {

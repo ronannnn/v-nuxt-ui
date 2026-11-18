@@ -1,0 +1,114 @@
+<script setup lang="ts" generic="T extends Record<string, any>">
+import { computed, h, ref } from 'vue'
+import type { TableColumn } from '@nuxt/ui'
+import UButton from '@nuxt/ui/components/Button.vue'
+import { getGroupedRowModel } from '@tanstack/table-core'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const props = defineProps<{
+  data: T[]
+  columns: TableColumn<T>[]
+  treeField?: string
+  labelField?: string
+  groupBy?: string
+  virtualize?: boolean
+  height?: number
+}>()
+const { text } = useLibraryLocale()
+const expanded = ref<true | Record<string, boolean>>({})
+const grouping = computed(() => (props.groupBy ? [props.groupBy] : []))
+const columns = computed(() =>
+  props.columns.map((col, index) =>
+    index > 0
+      ? col
+      : ({
+          ...col,
+          cell: ({ row, getValue }: any) =>
+            h(
+              'div',
+              {
+                class: 'flex items-center gap-2',
+                style: { paddingLeft: `${row.depth * 20}px` }
+              },
+              [
+                row.getCanExpand()
+                  ? h(UButton, {
+                      'icon': row.getIsExpanded()
+                        ? 'i-lucide-chevron-down'
+                        : 'i-lucide-chevron-right',
+                      'color': 'neutral',
+                      'variant': 'ghost',
+                      'size': 'xs',
+                      'aria-label': text('展开分组', 'Expand group'),
+                      'onClick': () => row.toggleExpanded()
+                    })
+                  : h('span', { class: 'w-6' }),
+                h(
+                  'span',
+                  { class: row.getCanExpand() ? 'font-medium' : '' },
+                  row.getIsGrouped()
+                    ? `${row.groupingValue} (${row.subRows.length})`
+                    : String(
+                        props.labelField
+                          ? row.original[props.labelField]
+                          : (getValue() ?? '')
+                      )
+                )
+              ]
+            )
+        } as TableColumn<T>)
+  )
+)
+const children = (row: T) =>
+  props.treeField ? (row[props.treeField] as T[] | undefined) : undefined
+</script>
+
+<template>
+  <div class="overflow-hidden">
+    <div
+      v-if="treeField || groupBy"
+      class="flex items-center justify-between border-b border-default px-4 py-3"
+    >
+      <span class="text-sm text-muted">{{
+        text("展开查看层级与分组数据", "Expand to explore hierarchy and groups")
+      }}</span><UButton
+        size="xs"
+        color="neutral"
+        variant="outline"
+        :label="
+          expanded === true
+            ? text('全部折叠', 'Collapse all')
+            : text('全部展开', 'Expand all')
+        "
+        @click="expanded = expanded === true ? {} : true"
+      />
+    </div>
+    <UTable
+      v-model:expanded="expanded"
+      :data="data"
+      :watch-options="{ deep: false }"
+      :columns="columns"
+      :grouping="grouping"
+      :grouping-options="{
+        getGroupedRowModel: getGroupedRowModel(),
+        groupedColumnMode: false
+      }"
+      :get-sub-rows="children"
+      :get-row-id="(row) => String(row.id)"
+      :virtualize="virtualize ? { estimateSize: 49, overscan: 8 } : false"
+      sticky
+      :style="{ maxHeight: `${height ?? 520}px` }"
+      :ui="{ thead: '!bg-default !backdrop-blur-none', th: 'bg-default border-b px-4 font-bold h-(--ui-table-header-height)', td: 'group-has-[td:not(:empty)]:border-b' }"
+    >
+      <template v-for="(_, name) in $slots" :key="name" #[name]="slotProps">
+        <slot :name="name" v-bind="slotProps || {}" />
+      </template>
+    </UTable>
+  </div>
+</template>
+
+<style scoped>
+:deep(tr:has(> td[colspan])) {
+  display: none;
+}
+</style>

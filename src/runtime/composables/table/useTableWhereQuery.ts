@@ -1,6 +1,6 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { WhereQuery, WhereQueryItem, WhereQueryItemGroup, WhereQueryOption, WhereQueryProps } from '#v/types'
-import { cloneJson } from '#v/utils'
+import { cloneJson } from '#v/utils/string'
 import { computed, reactive, ref, watch } from 'vue'
 import { useTableOpr } from './useTableOpr'
 import { useTableWhereQueryRules } from './useTableWhereQueryRules'

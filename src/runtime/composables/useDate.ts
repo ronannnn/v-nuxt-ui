@@ -1,7 +1,8 @@
 import { createSharedComposable } from '@vueuse/core'
 import { toZoned, parseAbsolute, type DateValue } from '@internationalized/date'
 import dayjs from 'dayjs'
-import { TIME_ZONE } from '#v/constants'
+import { calendarQuarter } from '../utils/date'
+import { TIME_ZONE } from '#v/constants/time'
 import type { DateRange } from 'reka-ui'
 import type { DateShortcut, TimeUnit } from '#v/types'
 
@@ -32,7 +33,7 @@ const _useDate = () => {
       case 'year':
         return date.year().toString()
       case 'quarter': {
-        const quarter = Math.ceil(date.month() + 1 / 3)
+        const quarter = calendarQuarter(date.month())
         const quarterNames = ['Q1', 'Q2', 'Q3', 'Q4']
         return `${date.year()}-${quarterNames[quarter - 1]}`
       }

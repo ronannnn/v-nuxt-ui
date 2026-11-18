@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import { computed } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
-import { isEmptyString } from '#v/utils'
+import { isEmptyString } from '#v/utils/string'
 import { useApp } from '#v/composables/useApp'
 import type { DndProps } from '#v/types'
 
@@ -22,6 +22,8 @@ const coalesceChosenClass = computed(() => {
     :handle="handle"
     :group="group"
     :chosen-class="coalesceChosenClass"
+    :drag-class="dragClass"
+    :ghost-class="ghostClass"
     :force-fallback="forceFallback"
     :delay="useApp().isMobile.value ? 100 : 0"
     :sort="sort"

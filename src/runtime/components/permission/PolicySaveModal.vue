@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import * as z from 'zod'
-import { cloneJson } from '#v/utils'
+import { cloneJson } from '#v/utils/string'
 import { useResourcePermission } from '#v/composables/useResourcePermission'
 import type { Policy, RowPolicy, RowPolicyCondition, Table, TableColumn, PolicySubjectType, VFormFieldProps } from '#v/types'
-import { usePolicyApi, useRowPolicyApi, useTableApi, useTableColumnApi } from '#v/composables/api'
+import { usePolicyApi, useRowPolicyApi } from '#v/composables/api/usePolicyApi'
+import { useTableApi } from '#v/composables/api/useTableApi'
+import { useTableColumnApi } from '#v/composables/api/useTableColumnApi'
 import FormSaveModalTemplate from '#v/components/form/save-modal-template/index.vue'
 
 const props = defineProps<{ kind: 'policy' | 'row', subjectType: PolicySubjectType, subjectId: number, model?: Policy | RowPolicy }>()

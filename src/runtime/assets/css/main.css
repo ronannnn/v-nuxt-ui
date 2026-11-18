@@ -1,9 +1,9 @@
 /* Custom styles - Tailwind directives are handled by the host app's @nuxt/ui */
 
 :root {
-  --ui-header-height: 3.5rem;
-  --ui-table-header-height: 3rem;
-  --ui-footer-height: 3rem;
+  --ui-header-height: 3rem;
+  --ui-table-header-height: 2.5rem;
+  --ui-footer-height: 2.5rem;
 }
 
 ::-webkit-scrollbar {

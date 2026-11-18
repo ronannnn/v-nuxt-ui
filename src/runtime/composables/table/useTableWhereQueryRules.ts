@@ -1,8 +1,8 @@
 import type { ComputedRef, MaybeRefOrGetter } from 'vue'
 import { computed, toValue } from 'vue'
 import type { WhereQuery, WhereQueryItem, WhereQueryItemGroup, WhereQueryOption } from '#v/types'
-import { noValueOprList } from '#v/types'
-import { cloneJson } from '#v/utils'
+import { noValueOprList } from '#v/types/query'
+import { cloneJson } from '#v/utils/string'
 
 export function useTableWhereQueryRules<T>(props: {
   whereOptions: MaybeRefOrGetter<WhereQueryOption<T>[]>

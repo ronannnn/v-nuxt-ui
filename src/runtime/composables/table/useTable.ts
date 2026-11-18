@@ -200,7 +200,9 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
     fetching,
     treeifyColName,
     disableRowSelection,
-    expandable
+    expandable,
+    iconSize: props.iconSize,
+    expandIconSize: props.expandIconSize
   })
 
   const {
@@ -428,6 +430,8 @@ export function useTable<T>(props: VTableProps<T>): UseTableReturn<T> {
     total: total.value ?? 0,
     onUpdatePage: (pageNum: number) => pagination.value.pageNum = pageNum,
     hidePagination: fetchAll,
+    size: props.paginationSize,
+    iconSize: props.iconSize,
     fetching: fetching.value,
     pageSizeDropdownMenuItems: pageSizeDropdownMenuItems.value
   }))

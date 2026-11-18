@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { VFormFieldProps } from '#v/types'
-import { isEmptyString } from '#v/utils'
-import { diffEligibleTypes, useConfirmDiff } from '#v/composables'
+import { isEmptyString } from '#v/utils/string'
+import { diffEligibleTypes } from '#v/utils/form/display'
+import { useConfirmDiff } from '#v/composables/form/useForm'
 
 export interface ConfirmDiffItem {
   fieldName: string

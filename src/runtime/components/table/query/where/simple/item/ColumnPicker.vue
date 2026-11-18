@@ -4,7 +4,7 @@ import type { WhereQueryItem, WhereQueryOption } from '#v/types'
 import { computed, nextTick } from 'vue'
 import { useTableOpr } from '#v/composables/table/useTableOpr'
 import ButtonDropdown from '#v/components/button/Dropdown.vue'
-import { tableWhereQueryItemIconMap } from '#v/constants'
+import { tableWhereQueryItemIconMap } from '#v/constants/table'
 
 const props = defineProps<{
   options: WhereQueryOption<T>[]

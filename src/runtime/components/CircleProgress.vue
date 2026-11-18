@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   strokeWidth: 2,
   textColor: 'neutral',
-  items: () => []
+  arcs: () => []
 })
 
 const RADIUS = 16
@@ -49,15 +49,22 @@ const dashOffset = (idx: number) => {
   return -preceding
 }
 
-const colorClassOf = (color?: ButtonProps['color']) => {
-  if (!color || color === 'neutral') return 'text-dimmed duration-512'
-  return `text-${String(color)} duration-512`
+const colorClasses: Record<string, string> = {
+  neutral: 'text-dimmed', primary: 'text-primary', secondary: 'text-secondary',
+  success: 'text-success', info: 'text-info', warning: 'text-warning', error: 'text-error'
 }
+const colorClassOf = (color?: ButtonProps['color']) => colorClasses[color ?? 'neutral'] ?? 'text-dimmed'
 </script>
 
 <template>
   <div class="relative">
-    <svg style="transform: rotate(-90deg);" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+    <svg
+      role="img"
+      :aria-label="text ?? `进度 ${Math.round(normalizedSegments.reduce((sum, seg) => sum + seg.percent, 0))}%`"
+      style="transform: rotate(-90deg);"
+      viewBox="0 0 36 36"
+      xmlns="http://www.w3.org/2000/svg"
+    >
       <!-- 背景圆 -->
       <circle
         cx="18"

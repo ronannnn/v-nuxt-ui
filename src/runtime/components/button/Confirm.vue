@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
 import type { ButtonProps } from '@nuxt/ui'
 import defu from 'defu'
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
+
+const { text: translate } = useLibraryLocale()
 
 const props = withDefaults(defineProps<{
   button?: ButtonProps
@@ -30,14 +34,14 @@ const confirmButtonProps = computed(() => defu(props.confirmButton, {
   color: 'error',
   variant: 'ghost',
   size: 'sm',
-  label: '确认'
+  label: translate('确认', 'Confirm')
 }) as ButtonProps)
 const completeButtonProps = computed(() => defu(props.completeButton || {}, {
   color: 'success',
   variant: 'soft',
   size: 'sm',
   icon: 'i-lucide-check',
-  label: '已完成',
+  label: translate('已完成', 'Completed'),
   disabled: true
 }) as ButtonProps)
 

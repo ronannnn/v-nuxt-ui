@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { parseDateStrict } from '#v/utils/date'
 import { ref, watch, computed, useTemplateRef } from 'vue'
 import type { InputProps } from '@nuxt/ui'
 import { vMaska } from 'maska/vue'
-import dayjs from 'dayjs'
-import { focusElement } from '#v/utils'
+import { focusElement } from '#v/utils/focus'
 
 withDefaults(defineProps<{
   placeholder?: InputProps['placeholder']
@@ -47,7 +47,7 @@ watch(value, (newVal) => {
 // 判断输入是否为有效的完整日期
 const isValidDate = (str: string): boolean => {
   if (!str || str.length < 10) return false
-  return dayjs(str, 'YYYY-MM-DD', true).isValid()
+  return parseDateStrict(str).isValid()
 }
 
 // 是否需要错误高亮：有内容但不是有效日期
@@ -104,7 +104,7 @@ defineExpose({
     ref="input"
     v-model="inputBuffer"
     v-maska="'####-##-##'"
-    size="sm"
+    :size="size ?? 'sm'"
     :class="inputClass"
     :icon="icon"
     :placeholder="placeholder"

@@ -9,3 +9,15 @@
 :root {
   --ui-container: var(--container-8xl);
 }
+
+html, body, #__nuxt {
+  height: 100%;
+}
+
+.dashboard-page { width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.dashboard-panel { border: 1px solid var(--ui-border); border-radius: calc(var(--ui-radius) * 2); background: var(--ui-bg); overflow: hidden; }
+.dashboard-panel-heading { padding: 16px 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.dashboard-panel-heading h2 { font-weight: 600; color: var(--ui-text-highlighted); }
+.dashboard-panel-heading p { font-size: 13px; color: var(--ui-text-muted); margin-top: 4px; }
+@media (max-width: 640px) { .dashboard-page { padding: 16px; gap: 20px; } .dashboard-panel-heading { padding: 16px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }

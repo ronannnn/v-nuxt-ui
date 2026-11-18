@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { OrderQueryProps, OrderQuery, OrderQueryOpr } from '#v/types'
-import { compareObjArrays } from '#v/utils'
+import { compareObjArrays } from '#v/utils/diff'
 import { computed } from 'vue'
 import Dnd from '#v/components/Dnd.client.vue'
 import TableQueryOrderItem from '#v/components/table/query/order/item.vue'
