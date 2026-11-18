@@ -1,28 +1,44 @@
 # v-nuxt-ui
 
-企业级 Nuxt 前端基础库与完整 Mock Dashboard。运行 `pnpm dev` 后访问首页体验后台管理、进阶表格、中英双语和明暗主题。
+面向 Nuxt 4.5+ 和 Nuxt UI 4.12+ 的 UI 库、交互示例与仓库内 Agent Skills。
 
-- [新版 infra 接入、示例范围与迁移](docs/infra.md)
-- 新客户端从 `v-nuxt-ui/infra` 导入，资源表格使用 `VResourceTable`（playground 前缀为 Pro）。
-- 新图表使用 Nuxt UI 4.12 原生 `UChart`；应用使用时安装 `@tanstack/charts`。
+| 入口 | 内容 |
+| --- | --- |
+| UI 库 | 资源表格、声明式表单、异步选择、布局、导出和分析面板 |
+| 示例库 | 工作台、用户和订单管理、权限中心、图表、组件与设置 |
+| Skill 库 | [应用接入](skills/v-nuxt-ui-consumer/SKILL.md) · [仓库维护](skills/v-nuxt-ui-maintainer/SKILL.md) |
 
-Nuxt 4.5+ 与 Nuxt UI 4.12+ 组件库，包含数据表格、声明式表单、流程图、查询、导出及后台管理组件。包名以 package.json 为准，应用按自己的依赖源安装当前版本。
+Agent 可以直接读取仓库内的 `SKILL.md` 执行对应工作流。Skill 随仓库版本管理，npm 包发布运行时与类型。
+
+## 接入 UI 库
 
 ```ts
 export default defineNuxtConfig({
   modules: ['@nuxt/ui', '@nuxtjs/i18n', '@vueuse/nuxt', 'v-nuxt-ui'],
-  vNuxtUI: { prefix: 'V', api: false } // 新客户端独立使用原生 fetch
+  vNuxtUI: { prefix: 'V', api: false }
 })
 ```
 
-历史内置 `$api` 使用 `/api/v1`，负责 token、响应标准化和提示。仅继续使用旧 `useApi` 的应用需要此插件或提供相同 RequestResult 契约的替代实现；新客户端不依赖它。
+新应用用 `v-nuxt-ui/infra` 的客户端和协议类型接入资源接口，用 `VResourceTable` 渲染数据表格。历史 `useApi` 应用需要保留内置 `$api` 插件或提供同契约的替代实现。图表使用 Nuxt UI `UChart`，由宿主安装 `@tanstack/charts`。
 
-- [前后端权限与接入](docs/authorization.md)
+- [infra 接入与迁移](docs/infra.md)
+- [ResourceTable 配置与交互](docs/resource-table.md)
+- [模块边界与功能开关](docs/module-architecture.md)
 - [历史组件协议](docs/contracts.md)
-- [模块边界、主题设置与功能开关](docs/module-architecture.md)
-- 组件与示例：`pnpm dev` 启动 playground。
 
-```bash
+## 启动示例
+
+```sh
+pnpm install
+pnpm dev
+```
+
+首页是工作台，`/examples/components` 可交互试用库组件，`/examples/chart` 展示原生图表。业务接口由 playground 的 Mock 服务提供，生产应用应接入实际认证与权限服务。参见 [权限接入](docs/authorization.md) 和 [权限中心示例](docs/access-management.md)。
+
+## 验证
+
+```sh
+pnpm lint
 pnpm test
 pnpm typecheck
 pnpm build
@@ -30,8 +46,4 @@ pnpm dev:build
 pnpm test:consumer
 ```
 
-playground 的身份和权限接口是公开演示 fixture。生产应用需按实际 infra 版本配置认证与权限服务；UI 不承担安全边界。
-
-权限配置与角色绑定示例见 [权限中心](docs/access-management.md)。
-
-表格列宽、拖拽、固定、尺寸参数与设置示例见 [ResourceTable 显示与交互](docs/resource-table.md)。
+`test:consumer` 从发布包检查消费者的类型与 SSR 构建。针对隔离启动的 Mock 服务，可用 `test:workspace`、`test:access` 和 `test:settings` 验证接口流程。

@@ -24,7 +24,8 @@ pnpm dev
 | 企业资源表格 | `VResourceTable` |
 | 树形、分组、虚拟滚动 | `VAdvancedGrid` |
 | 异步行内保存与冲突反馈 | `VEditableCell` |
-| 页面标题与指标 | `VPageHeader`、`VStatCard` |
+| 页面标题与分析面板 | `VPageHeader`、`VStatCard`、`VAnalyticsPanel`、`VBreakdownList` |
+| 设置分组 | `VSettingsSection`、`VSettingsRow` |
 | 声明式表单 | `VForm`，无校验 schema 的字段默认非必填 |
 | infra 客户端 | `createInfraClient` |
 | 浏览器会话与跨标签页刷新锁 | `useInfraSession` |
