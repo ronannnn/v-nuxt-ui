@@ -17,6 +17,16 @@ const data = computed(() =>
     cost: [28, 31, 34, 37, 36, 43, 48, 51, 53, 62, 58, 67][i]! * 1000
   }))
 )
+const quarterlyData = computed(() =>
+  Array.from({ length: 4 }, (_, index) => {
+    const months = data.value.slice(index * 3, index * 3 + 3)
+    return {
+      quarter: text(`第 ${index + 1} 季度`, `Q${index + 1}`),
+      revenue: months.reduce((sum, month) => sum + month.revenue, 0),
+      cost: months.reduce((sum, month) => sum + month.cost, 0)
+    }
+  })
+)
 const categories = computed(() => [
   { key: 'revenue' as const, label: text('收入', 'Revenue'), color: 'primary' },
   { key: 'cost' as const, label: text('成本', 'Cost'), color: 'info' }
@@ -49,19 +59,11 @@ const chartTypes = computed(() => [
         UChart · Nuxt UI 4.12
       </UBadge>
     </ProPageHeader>
-    <section class="dashboard-panel">
-      <div class="dashboard-panel-heading flex-wrap">
-        <div>
-          <h2>{{ text("收入与成本", "Revenue & costs") }}</h2>
-          <p>
-            {{
-              text(
-                "切换图表类型，体验相同数据的不同表达。",
-                "Explore the same dataset across different chart types."
-              )
-            }}
-          </p>
-        </div>
+    <ProAnalyticsPanel
+      :title="text('收入与成本', 'Revenue & costs')"
+      :description="text('切换图表类型，体验相同数据的不同表达。', 'Explore the same dataset across different chart types.')"
+    >
+      <template #actions>
         <div class="flex flex-wrap items-center gap-3">
           <USwitch
             v-if="chartType !== 'line'"
@@ -79,7 +81,7 @@ const chartTypes = computed(() => [
             :aria-label="text('图表类型', 'Chart type')"
           />
         </div>
-      </div>
+      </template>
       <div class="px-5 pb-5">
         <UChart
           :type="chartType"
@@ -111,15 +113,12 @@ const chartTypes = computed(() => [
           {{ selected }}
         </p>
       </div>
-    </section>
+    </ProAnalyticsPanel>
     <div class="grid gap-6 lg:grid-cols-2">
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("收入构成", "Revenue mix") }}</h2>
-            <p>{{ text("环形图 · 按业务类型", "Donut · By business type") }}</p>
-          </div>
-        </div>
+      <ProAnalyticsPanel
+        :title="text('收入构成', 'Revenue mix')"
+        :description="text('环形图 · 按业务类型', 'Donut · By business type')"
+      >
         <div class="px-5 pb-5">
           <UChart
             type="donut"
@@ -143,26 +142,16 @@ const chartTypes = computed(() => [
             </template>
           </UChart>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("季度业务对比", "Quarterly comparison") }}</h2>
-            <p>
-              {{
-                text(
-                  "分组柱状图 · 收入与成本",
-                  "Grouped bars · Revenue and costs"
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('季度业务对比', 'Quarterly comparison')"
+        :description="text('分组柱状图 · 收入与成本', 'Grouped bars · Revenue and costs')"
+      >
         <div class="px-5 pb-5">
           <UChart
             type="bar"
-            :data="data.filter((_, i) => i % 3 === 2)"
-            index="month"
+            :data="quarterlyData"
+            index="quarter"
             :categories="categories"
             :height="320"
             :format="(v) => number(v, { notation: 'compact' })"
@@ -174,22 +163,12 @@ const chartTypes = computed(() => [
             "
           />
         </div>
-      </section>
+      </ProAnalyticsPanel>
     </div>
-    <section class="dashboard-panel">
-      <div class="dashboard-panel-heading">
-        <div>
-          <h2>{{ text("数据明细", "Source data") }}</h2>
-          <p>
-            {{
-              text(
-                "图表与表格共用同一份数据。",
-                "The chart and table share the same dataset."
-              )
-            }}
-          </p>
-        </div>
-      </div>
+    <ProAnalyticsPanel
+      :title="text('数据明细', 'Source data')"
+      :description="text('图表与表格共用同一份数据。', 'The chart and table share the same dataset.')"
+    >
       <UTable
         :data="data"
         :columns="[
@@ -201,6 +180,6 @@ const chartTypes = computed(() => [
         sticky
         :ui="{ th: 'px-4 font-bold h-(--ui-table-header-height) bg-default border-b', td: 'group-has-[td:not(:empty)]:border-b' }"
       />
-    </section>
+    </ProAnalyticsPanel>
   </div>
 </template>

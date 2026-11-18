@@ -293,20 +293,11 @@ async function runTool() {
       :ui="{ list: 'justify-start overflow-x-auto', trigger: 'shrink-0' }"
     />
     <div v-if="tab === 'form'" class="grid items-start gap-6 xl:grid-cols-3">
-      <section class="dashboard-panel xl:col-span-2">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("创建协作项目", "Create a project") }}</h2>
-            <p>
-              {{
-                text(
-                  "ProForm · 声明式字段、响应式布局、Zod 校验",
-                  "ProForm · Declarative fields, responsive layout and Zod validation"
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      <ProAnalyticsPanel
+        class="xl:col-span-2"
+        :title="text('创建协作项目', 'Create a project')"
+        :description="text('ProForm · 声明式字段、响应式布局、Zod 校验', 'ProForm · Declarative fields, responsive layout and Zod validation')"
+      >
         <div class="px-6 pb-6">
           <ProForm
             v-model="model"
@@ -324,21 +315,11 @@ async function runTool() {
             />
           </div>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("提交结果", "Submission result") }}</h2>
-            <p>
-              {{
-                text(
-                  "密码不会出现在结果中。",
-                  "Passwords are excluded from this preview."
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('提交结果', 'Submission result')"
+        :description="text('密码不会出现在结果中。', 'Passwords are excluded from this preview.')"
+      >
         <pre
           v-if="submitted"
           class="max-h-[600px] overflow-auto p-5 pt-0 text-xs leading-6"
@@ -355,26 +336,16 @@ async function runTool() {
           icon="i-lucide-file-check-2"
           class="py-14"
         />
-      </section>
+      </ProAnalyticsPanel>
     </div>
     <div
       v-else-if="tab === 'selection'"
       class="grid items-start gap-6 lg:grid-cols-2"
     >
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("异步成员选择", "Async member selection") }}</h2>
-            <p>
-              {{
-                text(
-                  "ProAsyncSelect · 支持搜索与多选",
-                  "ProAsyncSelect · Search and multiple selection"
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      <ProAnalyticsPanel
+        :title="text('异步成员选择', 'Async member selection')"
+        :description="text('ProAsyncSelect · 支持搜索与多选', 'ProAsyncSelect · Search and multiple selection')"
+      >
         <div class="space-y-4 px-6 pb-6">
           <ProAsyncSelect
             v-model="selected"
@@ -391,14 +362,11 @@ async function runTool() {
             {{ text("已选 ID", "Selected IDs") }}: {{ selected.values }}
           </p>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("异步组织树", "Async organization tree") }}</h2>
-            <p>ProAsyncTreeSelect</p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('异步组织树', 'Async organization tree')"
+        description="ProAsyncTreeSelect"
+      >
         <div class="space-y-4 px-6 pb-6">
           <ProAsyncTreeSelect
             v-model="selectedTree"
@@ -413,21 +381,11 @@ async function runTool() {
             {{ text("已选 ID", "Selected IDs") }}: {{ selectedTree.values }}
           </p>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("日期选择", "Date picker") }}</h2>
-            <p>
-              {{
-                text(
-                  "ProDatePicker · 输入校验与快捷日期",
-                  "ProDatePicker · Input validation and date shortcuts"
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('日期选择', 'Date picker')"
+        :description="text('ProDatePicker · 输入校验与快捷日期', 'ProDatePicker · Input validation and date shortcuts')"
+      >
         <div class="px-6 pb-6">
           <ProDatePicker
             v-model="date"
@@ -435,37 +393,24 @@ async function runTool() {
             :placeholder="text('选择日期', 'Select a date')"
           />
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("日期范围", "Date range") }}</h2>
-            <p>ProDatePicker · Range</p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('日期范围', 'Date range')"
+        description="ProDatePicker · Range"
+      >
         <div class="px-6 pb-6">
           <ProDatePicker v-model="range" range />
         </div>
-      </section>
+      </ProAnalyticsPanel>
     </div>
     <div
       v-else-if="tab === 'display'"
       class="grid items-start gap-6 lg:grid-cols-2"
     >
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("操作与确认", "Actions & confirmation") }}</h2>
-            <p>
-              {{
-                text(
-                  "按钮状态、二次确认与消息反馈",
-                  "Button states, confirmation and feedback"
-                )
-              }}
-            </p>
-          </div>
-        </div>
+      <ProAnalyticsPanel
+        :title="text('操作与确认', 'Actions & confirmation')"
+        :description="text('按钮状态、二次确认与消息反馈', 'Button states, confirmation and feedback')"
+      >
         <div class="flex flex-wrap items-center gap-3 px-6 pb-6">
           <ProButtonConfirm
             :button="{
@@ -505,14 +450,11 @@ async function runTool() {
             "
           />
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("进度与状态", "Progress & status") }}</h2>
-            <p>ProCircleProgress · UProgress · UBadge</p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('进度与状态', 'Progress & status')"
+        description="ProCircleProgress · UProgress · UBadge"
+      >
         <div class="space-y-5 px-6 pb-6">
           <div class="flex items-center gap-6">
             <ProCircleProgress
@@ -547,14 +489,11 @@ async function runTool() {
             </UBadge>
           </div>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("截断与提示", "Truncation & tooltips") }}</h2>
-            <p>ProTruncateTooltip · UTooltip</p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('截断与提示', 'Truncation & tooltips')"
+        description="ProTruncateTooltip · UTooltip"
+      >
         <div class="space-y-4 px-6 pb-6">
           <ProTruncateTooltip
             :text="
@@ -580,14 +519,11 @@ async function runTool() {
             />
           </UTooltip>
         </div>
-      </section>
-      <section class="dashboard-panel">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("空状态", "Empty state") }}</h2>
-            <p>ProEmpty</p>
-          </div>
-        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('空状态', 'Empty state')"
+        description="ProEmpty"
+      >
         <ProEmpty
           :title="text('还没有项目', 'No projects yet')"
           :description="
@@ -605,18 +541,18 @@ async function runTool() {
           ]"
           class="pb-8"
         />
-      </section>
-      <section class="dashboard-panel lg:col-span-2">
-        <div class="dashboard-panel-heading">
-          <div>
-            <h2>{{ text("内容水印", "Content watermark") }}</h2>
-            <p>ProWatermark · ProScrollArea</p>
-          </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        class="lg:col-span-2"
+        :title="text('内容水印', 'Content watermark')"
+        description="ProWatermark · ProScrollArea"
+      >
+        <template #actions>
           <USwitch
             v-model="watermark"
             :label="text('显示水印', 'Show watermark')"
           />
-        </div>
+        </template>
         <div class="relative h-52">
           <ProWatermark
             :text="['V Nuxt UI', 'Mock Workspace']"
@@ -636,22 +572,13 @@ async function runTool() {
             </div>
           </ProScrollArea>
         </div>
-      </section>
+      </ProAnalyticsPanel>
     </div>
-    <section v-else class="dashboard-panel">
-      <div class="dashboard-panel-heading">
-        <div>
-          <h2>{{ text("工具函数与 API", "Utilities & API") }}</h2>
-          <p>
-            {{
-              text(
-                "实际执行库内工具并检查返回值。",
-                "Run library utilities and inspect their actual output."
-              )
-            }}
-          </p>
-        </div>
-      </div>
+    <ProAnalyticsPanel
+      v-else
+      :title="text('工具函数与 API', 'Utilities & API')"
+      :description="text('实际执行库内工具并检查返回值。', 'Run library utilities and inspect their actual output.')"
+    >
       <div class="space-y-5 px-6 pb-6">
         <div class="flex flex-wrap gap-3">
           <USelect
@@ -710,6 +637,6 @@ async function runTool() {
           />
         </div>
       </div>
-    </section>
+    </ProAnalyticsPanel>
   </div>
 </template>

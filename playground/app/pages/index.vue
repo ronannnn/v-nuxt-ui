@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import AnalyticsPanel from '../../../src/runtime/components/admin/AnalyticsPanel.vue'
-import BreakdownList from '../../../src/runtime/components/admin/BreakdownList.vue'
 import type { DemoRow } from '../../shared/resources'
 
 definePageMeta({ layout: 'examples' })
@@ -167,7 +165,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
         />
       </div>
       <div class="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <AnalyticsPanel :title="text('收入趋势（模拟）', 'Revenue trend (simulated)')">
+        <ProAnalyticsPanel :title="text('收入趋势（模拟）', 'Revenue trend (simulated)')">
           <template #actions>
             <UFieldGroup size="xs">
               <UButton
@@ -198,8 +196,8 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               :aria-label="text('收入趋势，模拟演示数据', 'Revenue trend, illustrative data')"
             />
           </div>
-        </AnalyticsPanel>
-        <AnalyticsPanel :title="text('区域贡献', 'Revenue by region')">
+        </ProAnalyticsPanel>
+        <ProAnalyticsPanel :title="text('区域贡献', 'Revenue by region')">
           <USkeleton v-if="pending" class="mx-6 mb-6 h-80" />
           <template v-else>
             <UChart
@@ -225,7 +223,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
                 </div>
               </template>
             </UChart>
-            <BreakdownList
+            <ProBreakdownList
               v-if="regionRows.length"
               class="px-5 pt-3 pb-5 sm:px-6"
               :items="regionRows"
@@ -236,10 +234,10 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               {{ text('当前范围暂无区域数据', 'No regional data for this period') }}
             </p>
           </template>
-        </AnalyticsPanel>
+        </ProAnalyticsPanel>
       </div>
       <div class="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <AnalyticsPanel :title="text('最新订单', 'Recent orders')">
+        <ProAnalyticsPanel :title="text('最新订单', 'Recent orders')">
           <template #actions>
             <UButton
               to="/examples/manage/orders"
@@ -294,8 +292,8 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               }}</span>
             </template>
           </UTable>
-        </AnalyticsPanel>
-        <AnalyticsPanel :title="text('工作区入口', 'Workspace')">
+        </ProAnalyticsPanel>
+        <ProAnalyticsPanel :title="text('工作区入口', 'Workspace')">
           <nav :aria-label="text('工作区快捷入口', 'Workspace shortcuts')" class="divide-y divide-default border-t border-default">
             <NuxtLink
               v-for="item in shortcuts"
@@ -308,7 +306,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               <UIcon name="i-lucide-arrow-up-right" class="size-3.5 text-dimmed group-hover:text-default" />
             </NuxtLink>
           </nav>
-        </AnalyticsPanel>
+        </ProAnalyticsPanel>
       </div>
     </div>
   </div>

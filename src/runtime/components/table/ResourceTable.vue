@@ -30,10 +30,11 @@ import FieldFilters from './FieldFilters.vue'
 import QueryAdd from './QueryAdd.vue'
 import type { WhereQuery, WhereQueryOption, Size, OrderQueryOption, Column } from '#v/types'
 import { resourceWhereFilters, combineResourceFilters } from '#v/utils/resourceWhere'
+import { buildRowTree, type TreeRow } from '#v/utils/tree'
 import TableColumnActionHeader from './column/ActionHeader.vue'
 import TablePagination from './Pagination.vue'
 import SortEditor from './SortEditor.vue'
-import { tableSizePresets, type TableDensity } from '#v/constants/tableSizes'
+import { RESOURCE_TABLE_HEADER_HEIGHT, tableSizePresets, type TableDensity } from '#v/constants/tableSizes'
 import TableColumnDndList from './header/settings/columns/DndList.vue'
 import { resourceTableAppearanceKey } from '#v/composables/table/useTableAppearance'
 import ScrollArea from '#v/components/ScrollArea.vue'
@@ -157,7 +158,7 @@ const preferences = useLocalStorage<{
   order: string[]
   sizing: Record<string, number>
   density: string
-  appearance?: { preset: TableDensity, rowHeight?: number, buttonSize?: Size, paginationSize?: Size, striped?: boolean, verticalLines?: boolean, rowLines?: boolean, hover?: boolean, sticky?: boolean, resizable?: boolean, wrap?: boolean }
+  appearance?: { preset: TableDensity, rowHeight?: number, buttonSize?: Size, striped?: boolean, verticalLines?: boolean, rowLines?: boolean, hover?: boolean, sticky?: boolean, resizable?: boolean, wrap?: boolean }
 }>(`v:resource-table:${props.settingsKey}`, {
   visibility: {},
   pinning: { left: [], right: [] },
@@ -168,7 +169,7 @@ const preferences = useLocalStorage<{
 const density = computed<TableDensity>({
   get: () => preferences.value.appearance?.preset ?? props.density ?? (preferences.value.density === 'compact' ? 'compact' : 'standard'),
   set: (value) => {
-    preferences.value.appearance = { ...preferences.value.appearance, preset: value, rowHeight: undefined, buttonSize: undefined, paginationSize: undefined }
+    preferences.value.appearance = { ...preferences.value.appearance, preset: value, rowHeight: undefined, buttonSize: undefined }
   }
 })
 const appearance = computed(() => tableSizePresets[density.value])
@@ -413,15 +414,10 @@ function setColumnWidth(key: string, value: number) {
   if (!column || !Number.isFinite(value)) return
   sizing.value = { ...sizing.value, [key]: Math.min(column.maxSize ?? 600, Math.max(column.minSize ?? 60, Math.round(value))) }
 }
-type TreeRow = T & { subRows?: TreeRow[] }
-const tableRows = computed<TreeRow[]>(() => {
+const tableRows = computed<TreeRow<T>[]>(() => {
   if (!props.tree) return items.value
-  const ids = new Set(items.value.map(row => row.id))
-  const build = (row: T, path: Set<unknown>): TreeRow => {
-    const next = new Set([...path, row.id])
-    return { ...row, subRows: items.value.filter(child => child[props.parentKey ?? 'parentId'] === row.id && !next.has(child.id)).map(child => build(child, next)) }
-  }
-  return items.value.filter(row => !ids.has(row[props.parentKey ?? 'parentId'])).map(row => build(row, new Set()))
+  const parentKey = props.parentKey ?? 'parentId'
+  return buildRowTree(items.value, row => row.id, row => row[parentKey])
 })
 const hiddenLeft = ref(false)
 const hiddenRight = ref(false)
@@ -718,7 +714,7 @@ defineExpose({ refresh, state, table, selectedIds })
 </script>
 
 <template>
-  <section :style="{ '--resource-icon-size': `${effectiveIconSize}px`, '--resource-toolbar-control-height': `${toolbarControlHeight}px`, '--resource-toolbar-icon-size': `${toolbarIconSize}px`, '--resource-row-height': `${effectiveRowHeight}px`, '--ui-table-header-height': `${appearance.headerHeight}px` }" class="resource-table @container flex min-h-0 flex-col overflow-hidden divide-y divide-default bg-default" :class="[fill ? 'flex-1' : '', 'resource-custom-icons', { 'resource-striped': displayOptions.striped, 'resource-vertical-lines': displayOptions.verticalLines, 'resource-no-row-lines': !displayOptions.rowLines, 'resource-no-hover': !displayOptions.hover, 'resource-wrap': displayOptions.wrap }]">
+  <section :style="{ '--resource-icon-size': `${effectiveIconSize}px`, '--resource-toolbar-control-height': `${toolbarControlHeight}px`, '--resource-toolbar-icon-size': `${toolbarIconSize}px`, '--resource-row-height': `${effectiveRowHeight}px`, '--ui-table-header-height': `${RESOURCE_TABLE_HEADER_HEIGHT}px` }" class="resource-table @container flex min-h-0 flex-col overflow-hidden divide-y divide-default bg-default" :class="[fill ? 'flex-1' : '', 'resource-custom-icons', { 'resource-striped': displayOptions.striped, 'resource-vertical-lines': displayOptions.verticalLines, 'resource-no-row-lines': !displayOptions.rowLines, 'resource-no-hover': !displayOptions.hover, 'resource-wrap': displayOptions.wrap }]">
     <div ref="toolbarElement" :style="{ paddingInlineEnd: 'max(0px, calc((40px - var(--resource-toolbar-control-height)) / 2))' }" class="resource-toolbar flex min-h-(--ui-header-height) shrink-0 flex-wrap sm:h-(--ui-header-height) sm:flex-nowrap items-center gap-2 border-b border-default px-4 py-1 sm:py-0">
       <slot name="toolbar-start" />
       <div class="min-w-0 flex-1" />

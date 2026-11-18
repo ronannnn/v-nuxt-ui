@@ -8,6 +8,8 @@ export const componentEntries = [
   { name: 'AnalyticsPanel', path: 'components/admin/AnalyticsPanel.vue' },
   { name: 'BreakdownList', path: 'components/admin/BreakdownList.vue' },
   { name: 'StatCard', path: 'components/admin/StatCard.vue' },
+  { name: 'SettingsSection', path: 'components/admin/SettingsSection.vue' },
+  { name: 'SettingsRow', path: 'components/admin/SettingsRow.vue' },
   {
     name: 'AsyncSelect',
     path: 'components/AsyncSelect.vue'

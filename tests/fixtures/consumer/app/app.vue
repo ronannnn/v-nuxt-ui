@@ -24,10 +24,22 @@ void apiFactory
   <UApp>
     <div class="p-6">
       <VPageHeader title="Consumer dashboard" description="Public infra exports and components" />
-      <VStatCard label="Records" :value="0" icon="i-lucide-table" />
+      <VAnalyticsPanel title="Metrics">
+        <VStatCard
+          label="Records"
+          :value="0"
+          icon="i-lucide-table"
+          integrated
+        />
+        <VBreakdownList label="Records by status" :items="[{ label: 'Open', value: 0 }]" />
+      </VAnalyticsPanel>
       <VAdvancedGrid :data="[{ id: 1, title: 'Test' }]" :columns="[{ accessorKey: 'title', header: 'Title' }]" />
       <VEditableCell model-value="Edit me" :save="async () => {}" />
-      <VLayoutButtonThemePicker />
+      <VSettingsSection title="Appearance">
+        <VSettingsRow label="Theme">
+          <VLayoutButtonThemePicker />
+        </VSettingsRow>
+      </VSettingsSection>
       <VEmpty description="消费者可以收到上游属性和插槽。" />
       <VForm :model-value="model" :fields="fields" />
     </div>

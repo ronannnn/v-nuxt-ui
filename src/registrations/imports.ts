@@ -278,6 +278,10 @@ export const importEntries = [
     path: 'utils/transport'
   },
   {
+    name: 'buildRowTree',
+    path: 'utils/tree'
+  },
+  {
     name: 'treeifyModels',
     path: 'utils/tree'
   },

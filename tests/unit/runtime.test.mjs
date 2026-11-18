@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { parseDateStrict, calendarQuarter } from '../../src/runtime/utils/date.ts'
 import { createRequestGate } from '../../src/runtime/utils/requestGate.ts'
+import { buildRowTree, treeifyModels } from '../../src/runtime/utils/tree.ts'
 import { componentEntries } from '../../src/registrations/components.ts'
 
 test('date input rejects overflow dates and accepts leap dates', () => {
@@ -34,4 +35,25 @@ test('directory migrations preserve every existing component name and path', () 
   for (const name of before) assert.ok(names.includes(name), `Missing component: ${name}`)
   assert.equal(new Set(names).size, names.length)
   for (const entry of componentEntries) assert.ok(existsSync(new URL(`../../src/runtime/${entry.path}`, import.meta.url)), entry.path)
+})
+
+test('resource trees retain source order and promote rows with missing parents', () => {
+  const rows = [
+    { id: 3, parent: 1 },
+    { id: 1, parent: 0 },
+    { id: 9, parent: 99 },
+    { id: 2, parent: 1 },
+    { id: 8, parent: 8 }
+  ]
+  const tree = buildRowTree(rows, row => row.id, row => row.parent)
+  assert.deepEqual(tree.map(row => row.id), [1, 9])
+  assert.deepEqual(tree[0].subRows.map(row => row.id), [3, 2])
+  assert.equal(Object.hasOwn(rows[0], 'subRows'), false)
+})
+
+test('legacy model trees retain the requested root and ignore recursive cycles', () => {
+  const rows = [{ id: 1, parent: 0 }, { id: 0, parent: 1 }, { id: 3, parent: 99 }]
+  assert.deepEqual(treeifyModels(rows, 'id', 'parent'), [
+    { id: 1, parent: 0, children: [{ id: 0, parent: 1, children: [] }] }
+  ])
 })
