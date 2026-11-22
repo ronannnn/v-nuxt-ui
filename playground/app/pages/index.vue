@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
+import AnalyticsPanel from '#v/components/admin/AnalyticsPanel.vue'
+import BreakdownList from '#v/components/admin/BreakdownList.vue'
 import type { DemoRow } from '../../shared/resources'
 
 definePageMeta({ layout: 'examples' })
@@ -85,10 +87,13 @@ const donut = computed(() =>
 )
 const chartType = ref<'bar' | 'area' | 'line'>('bar')
 const chartViews = computed(() => [
-  { value: 'bar', icon: 'i-lucide-chart-column', label: text('柱状图', 'Bar chart') },
-  { value: 'area', icon: 'i-lucide-chart-area', label: text('面积图', 'Area chart') },
-  { value: 'line', icon: 'i-lucide-chart-line', label: text('折线图', 'Line chart') }
-] as const)
+  { 'value': 'bar', 'icon': 'i-lucide-chart-column', 'aria-label': text('柱状图', 'Bar chart'), 'title': text('柱状图', 'Bar chart') },
+  { 'value': 'area', 'icon': 'i-lucide-chart-area', 'aria-label': text('面积图', 'Area chart'), 'title': text('面积图', 'Area chart') },
+  { 'value': 'line', 'icon': 'i-lucide-chart-line', 'aria-label': text('折线图', 'Line chart'), 'title': text('折线图', 'Line chart') }
+])
+function selectChartType(value: unknown) {
+  if (value === 'bar' || value === 'area' || value === 'line') chartType.value = value
+}
 const regionColors = ['var(--ui-primary)', 'var(--ui-info)', 'var(--ui-warning)', 'var(--ui-text-highlighted)']
 const regionRows = computed(() => donut.value.map((item, i) => ({ label: item.region, value: Number(item.amount), color: regionColors[i % regionColors.length] })).sort((a, b) => b.value - a.value))
 const currency = (value: number) => number(value, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
@@ -165,20 +170,20 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
         />
       </div>
       <div class="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <ProAnalyticsPanel :title="text('收入趋势（模拟）', 'Revenue trend (simulated)')">
+        <AnalyticsPanel :title="text('收入趋势（模拟）', 'Revenue trend (simulated)')">
           <template #actions>
-            <UFieldGroup size="xs">
-              <UButton
-                v-for="item in chartViews"
-                :key="item.value"
-                :icon="item.icon"
-                :aria-label="item.label"
-                :aria-pressed="chartType === item.value"
-                color="neutral"
-                :variant="chartType === item.value ? 'soft' : 'ghost'"
-                @click="chartType = item.value"
-              />
-            </UFieldGroup>
+            <UToggleGroup
+              :model-value="chartType"
+              :items="chartViews"
+              size="xs"
+              color="neutral"
+              active-color="neutral"
+              active-variant="outline"
+              class="gap-0.5 rounded-md bg-muted p-0.5"
+              :ui="{ item: 'size-7 justify-center' }"
+              :aria-label="text('图表类型', 'Chart type')"
+              @update:model-value="selectChartType"
+            />
           </template>
           <div class="px-5 pt-3 pb-5 sm:px-6">
             <USkeleton v-if="pending" class="h-[320px]" />
@@ -196,8 +201,8 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               :aria-label="text('收入趋势，模拟演示数据', 'Revenue trend, illustrative data')"
             />
           </div>
-        </ProAnalyticsPanel>
-        <ProAnalyticsPanel :title="text('区域贡献', 'Revenue by region')">
+        </AnalyticsPanel>
+        <AnalyticsPanel :title="text('区域贡献', 'Revenue by region')">
           <USkeleton v-if="pending" class="mx-6 mb-6 h-80" />
           <template v-else>
             <UChart
@@ -223,7 +228,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
                 </div>
               </template>
             </UChart>
-            <ProBreakdownList
+            <BreakdownList
               v-if="regionRows.length"
               class="px-5 pt-3 pb-5 sm:px-6"
               :items="regionRows"
@@ -234,10 +239,10 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               {{ text('当前范围暂无区域数据', 'No regional data for this period') }}
             </p>
           </template>
-        </ProAnalyticsPanel>
+        </AnalyticsPanel>
       </div>
       <div class="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <ProAnalyticsPanel :title="text('最新订单', 'Recent orders')">
+        <AnalyticsPanel :title="text('最新订单', 'Recent orders')">
           <template #actions>
             <UButton
               to="/examples/manage/orders"
@@ -292,8 +297,8 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               }}</span>
             </template>
           </UTable>
-        </ProAnalyticsPanel>
-        <ProAnalyticsPanel :title="text('工作区入口', 'Workspace')">
+        </AnalyticsPanel>
+        <AnalyticsPanel :title="text('工作区入口', 'Workspace')">
           <nav :aria-label="text('工作区快捷入口', 'Workspace shortcuts')" class="divide-y divide-default border-t border-default">
             <NuxtLink
               v-for="item in shortcuts"
@@ -306,7 +311,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
               <UIcon name="i-lucide-arrow-up-right" class="size-3.5 text-dimmed group-hover:text-default" />
             </NuxtLink>
           </nav>
-        </ProAnalyticsPanel>
+        </AnalyticsPanel>
       </div>
     </div>
   </div>

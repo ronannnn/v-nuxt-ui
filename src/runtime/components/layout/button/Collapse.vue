@@ -14,9 +14,6 @@ const theme = useTheme()
 <template>
   <UButton
     :label="label"
-    size="sm"
-    class="size-8 justify-center"
-    :ui="{ leadingIcon: 'size-4.5' }"
     :aria-expanded="!app.sidebarCollapsed.value"
     :icon="theme.sidebarSide.value === 'left' ? 'i-lucide-panel-left' : 'i-lucide-panel-right'"
     color="neutral"

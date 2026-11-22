@@ -14,7 +14,7 @@ const { settingLinks } = useDashboardNavigation()
         aria-label="系统设置导航"
       />
     </UDashboardToolbar>
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div class="min-h-0 flex-1 overflow-auto bg-muted/40">
       <NuxtPage :transition="false" />
     </div>
   </div>

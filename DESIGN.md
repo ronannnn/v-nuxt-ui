@@ -22,28 +22,28 @@ The user's existing styles take precedence. Nuxt UI templates may inform capabil
 - Query popovers reuse the original grouped field controls and explicit AND/OR groups; place Apply, Clear, and named Save actions immediately after the editor. Surface reusable local filter groups. Show applied filter and sort counts as inline standalone UChip indicators inside the trigger, and use subtle for the sort trigger.
 - Center empty results within the visible content viewport, independently of fixed table widths and horizontal scrolling.
 
-- Sort rules have a single outer border and borderless inner selectors. Show auto-apply as a status badge beside the heading, without a bottom separator or footnote.
+- Filter and sort panels have full-width dividers above and below the scrolling rules. Sort direction uses Nuxt UI's default ToggleGroup; the drag handle remains visible and is disabled for a single rule. Filter conditions and groups share a trailing actions column at each nesting level.
 
-- Field and advanced filters coexist and combine with AND. Collapsing advanced conditions is a presentation choice, not a query-mode switch. Use the same heading/count/status hierarchy and nearby actions for filtering and sorting; filtering gets a wider anchored popover and sorting a compact one.
+- Queries use a single editor for individual rules and nested groups. The first connector controls how rules at the same level combine.
 - Keep toolbar controls compact with comfortable vertical whitespace; inactive Filter and Sort both use outline and active/open triggers use subtle. Use a readable expand-all glyph at least 16px.
 
-- Table density changes only table content and pagination; toolbar buttons and icons remain fixed unless toolbarSize is explicitly provided.
+- Global row height controls the data rows. The top action buttons use sm, and pagination uses its own size.
 
-- Separate table appearance and column configuration with the native docs-style NavigationMenu. Offer table-specific display/interaction settings; label row-control sizing separately from column widths.
+- Global table appearance and per-table column settings have separate entries.
 - Settings route navigation persists across child pages and does not participate in page transitions; follow the official Dashboard toolbar structure. Sidebar header and footer use matching horizontal insets, and the two header icon buttons are 28px with 16px icons.
 
-- Filtering and sorting use anchored popovers without a page overlay. Advanced rules are flat rows with indentation/guide lines for groups. Keep query-panel title and actions visible when scrolling.
+- Query and sort use toolbar-anchored popovers with explicit apply actions and 12px minimum viewport margins. Advanced rules are flat rows with indentation/guide lines for groups. Keep query-panel title and actions visible when scrolling.
 - Column-menu Query must ensure the target field is rendered and focus its original editor after opening; prevent the closing column menu from restoring focus to its trigger.
 
-表格外观设置采用逐行配置：布局密度、行高、行内控件尺寸各占一行；分页固定中号，不受密度影响。列配置保留左右固定区域和拖拽，每列单独设置宽度，不提供全局默认列宽控件。当前页记录范围文字14px；侧栏菜单恢复 Nuxt UI 原生尺寸与间距。
+列配置保留左右固定区域和拖拽，每列单独设置宽度。当前页记录范围文字14px；侧栏菜单恢复 Nuxt UI 原生尺寸与间距。
 
-表格设置的重置与收起位于固定 footer；外观按尺寸、单元格和滚动分类。列行保留宽度、显隐和更多菜单，降低按钮密度；部分展开使用横线中间态，拖动列宽高亮当前列。
+列设置的重置与收起位于固定 footer。列行保留宽度、显隐和更多菜单，降低按钮密度；部分展开使用横线中间态，拖动列宽高亮当前列。
 
-表格设置与列设置采用独立入口。查询浮层对齐表格可视区宽度；高级条件参考 Notion 的逐行规则与嵌套组，字段可搜索，连接词可切换且 / 或。拖动列宽只突出对应表头按钮，不改变数据单元格。
+全局行高和外观共用表格设置面板，列设置有独立入口。查询浮层比排序宽，窄屏保留两侧留白；高级条件参考 Notion 的逐行规则与嵌套组，字段可搜索，连接词可切换且 / 或。拖动列宽只突出对应表头按钮，不改变数据单元格。
 
-查询统一为顶栏字段入口与唯一高级规则入口，下方编辑内容。普通与高级添加统一可搜索菜单和虚线空状态；面板左右各留12px，不贴表格边界。
+查询从顶栏进入。无条件时直接打开可搜索的字段菜单，有条件时在面板底栏添加规则或条件组。窄屏面板左右各留 12px。
 
-排序与查询使用同一 QueryAdd；空状态整块点击添加，有内容才显示虚线新增按钮。菜单支持搜索，尺寸和交互一致。
+排序与查询共用字段菜单。有条件时使用同样的虚线「添加条件」按钮。
 
 页码输入、每页数量与翻页控件合并在右下角的轻边框组内。左侧信息使用同字号带图标的轻底色块。工具栏控件统一32px高、18px图标；查询新增入口位于字段列表下方。
 
@@ -56,3 +56,5 @@ The user's existing styles take precedence. Nuxt UI templates may inform capabil
 最新分页约定：Naive UI 仅作为布局和视觉层级参考；实现尽量使用 Nuxt UI 原生 variant/size/ui 与 Tailwind 主题类，不保留手写分页CSS皮肤。普通页ghost、当前页outline、前后按钮outline，沿用Nuxt UI圆角、主题色与焦点状态；保留xs尺寸及省略页码菜单。
 
 工作台分析界面采用连贯指标带与主次分析面板；不重复页面标题。时间范围与业务入口保留在 shell header。数字使用等宽数字、中性文字，主色只表达数据系列；收入趋势支持面积/折线切换，区域贡献用紧凑环图与同色占比排行。明细表格使用浅底表头、右侧紧凑工作区入口列表。通用 AnalyticsPanel 提供 actions/footer 插槽，BreakdownList 统一金额和占比轨道，StatCard integrated 模式去除独立边框。模拟趋势必须明确标注，不能虚构环比。
+
+表格设置和列设置使用相同的侧边面板，设置行最小高度分别为 56px 和 44px。行高和表头高度使用默认 ToggleGroup，四档为特小、小、中、大，默认选「中」。单元格左右留白为 16px，表头和单元格字号使用 text-sm。表格控件固定使用 sm。列宽、显隐、顺序和固定位置按 settingsKey 保存。查询规则使用 FieldGroup 拼接字段、运算符和值。面板根据运算符和条件组层级调整宽度。排序使用默认 ToggleGroup。

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useLocalStorage } from '@vueuse/core'
 import * as z from 'zod'
+import SettingsSection from '#v/components/admin/SettingsSection.vue'
+import SettingsRow from '#v/components/admin/SettingsRow.vue'
 
 definePageMeta({ layout: 'examples', validate: route => ['general', 'members', 'notifications', 'security'].includes(String(route.params.section)) })
 const route = useRoute()
@@ -108,8 +110,8 @@ const eventRows = computed(() => [
 </script>
 
 <template>
-  <div v-if="section === 'general'" class="mx-auto w-full max-w-3xl space-y-12 px-5 py-10 sm:px-8">
-    <ProSettingsSection :title="text('个人资料', 'Profile')" :description="text('设置你的姓名、邮箱与个人简介。', 'Manage your name, email and bio.')">
+  <div v-if="section === 'general'" class="mx-auto w-full max-w-3xl space-y-7 px-5 py-6 sm:px-8">
+    <SettingsSection :title="text('个人资料', 'Profile')" :description="text('设置你的姓名、邮箱与个人简介。', 'Manage your name, email and bio.')">
       <UForm
         :schema="profileSchema"
         :state="draft"
@@ -129,49 +131,48 @@ const eventRows = computed(() => [
           <UButton type="submit" :label="text('保存资料', 'Save profile')" />
         </div>
       </UForm>
-    </ProSettingsSection>
-    <ProSettingsSection :title="text('外观偏好', 'Appearance')" :description="text('设置适合自己的工作环境。', 'Make the workspace yours.')">
-      <ProSettingsRow :label="text('主题模式', 'Theme')" :description="text('浅色、深色或跟随系统。', 'Light, dark or system appearance.')">
+    </SettingsSection>
+    <SettingsSection :title="text('外观偏好', 'Appearance')" :description="text('设置适合自己的工作环境。', 'Make the workspace yours.')">
+      <SettingsRow :label="text('主题模式', 'Theme')" :description="text('浅色、深色或跟随系统。', 'Light, dark or system appearance.')">
         <USelect v-model="colorMode.preference" :items="[{ label: text('浅色', 'Light'), value: 'light' }, { label: text('深色', 'Dark'), value: 'dark' }, { label: text('跟随系统', 'System'), value: 'system' }]" :aria-label="text('主题模式', 'Theme')" />
-      </ProSettingsRow>
-      <ProSettingsRow :label="text('品牌色', 'Accent color')">
+      </SettingsRow>
+      <SettingsRow :label="text('品牌色', 'Accent color')">
         <USelect v-model="theme.primary.value" :items="['sky', 'emerald', 'blue', 'violet', 'rose', 'orange']" :aria-label="text('品牌色', 'Accent color')" />
-      </ProSettingsRow>
-      <ProSettingsRow :label="text('界面语言', 'Language')">
+      </SettingsRow>
+      <SettingsRow :label="text('界面语言', 'Language')">
         <USelect
           :model-value="locale"
           :items="[{ label: '简体中文', value: 'zh-CN' }, { label: 'English', value: 'en' }]"
           :aria-label="text('界面语言', 'Language')"
           @update:model-value="setLocale($event as 'zh-CN' | 'en')"
         />
-      </ProSettingsRow>
-    </ProSettingsSection>
+      </SettingsRow>
+    </SettingsSection>
   </div>
   <div v-else-if="section === 'members'" class="flex min-h-0 flex-1 flex-col">
     <DashboardResourceManager resource="users" embedded />
   </div>
-  <div v-else-if="section === 'notifications'" class="mx-auto w-full max-w-3xl space-y-12 px-5 py-10 sm:px-8">
-    <ProSettingsSection :title="text('通知渠道', 'Notification channels')" :description="text('希望通过哪些方式接收通知？', 'Where can we notify you?')">
-      <ProSettingsRow
+  <div v-else-if="section === 'notifications'" class="mx-auto w-full max-w-3xl space-y-7 px-5 py-6 sm:px-8">
+    <SettingsSection :title="text('通知渠道', 'Notification channels')" :description="text('希望通过哪些方式接收通知？', 'Where can we notify you?')">
+      <SettingsRow
         v-for="item in channelRows"
         :key="item.key"
         :label="item.label"
         :description="item.description"
       >
         <USwitch v-model="notifications[item.key]" :aria-label="item.label" @update:model-value="saved" />
-      </ProSettingsRow>
-    </ProSettingsSection>
-    <ProSettingsSection :title="text('账户更新', 'Account updates')" :description="text('接收与你相关的产品动态。', 'Receive updates about your workspace.')">
-      <ProSettingsRow
+      </SettingsRow>
+    </SettingsSection>
+    <SettingsSection :title="text('账户更新', 'Account updates')" :description="text('接收与你相关的产品动态。', 'Receive updates about your workspace.')">
+      <SettingsRow
         v-for="item in accountRows"
         :key="item.key"
         :label="item.label"
         :description="item.description"
       >
         <USwitch v-model="notifications[item.key]" :aria-label="item.label" @update:model-value="saved" />
-      </ProSettingsRow>
-    </ProSettingsSection>
-    <USeparator />
+      </SettingsRow>
+    </SettingsSection>
     <UAlert
       v-if="mailError"
       color="error"
@@ -186,13 +187,13 @@ const eventRows = computed(() => [
       v-else-if="mailLoaded"
       :schema="mailSchema"
       :state="mail"
-      class="space-y-12"
+      class="space-y-7"
       @submit="saveMail"
     >
-      <ProSettingsSection :title="text('工作区邮件通知', 'Workspace mail notifications')" :description="text('全局告警邮件设置 · Mock 环境，仅保存配置。', 'Global alert settings · Mock environment; configuration only.')">
-        <ProSettingsRow :label="text('邮件通知总开关', 'Enable email alerts')" :description="text('关闭后暂停全部工作区告警邮件。', 'Pause all workspace alert emails when disabled.')">
+      <SettingsSection :title="text('工作区邮件通知', 'Workspace mail notifications')" :description="text('全局告警邮件设置 · Mock 环境，仅保存配置。', 'Global alert settings · Mock environment; configuration only.')">
+        <SettingsRow :label="text('邮件通知总开关', 'Enable email alerts')" :description="text('关闭后暂停全部工作区告警邮件。', 'Pause all workspace alert emails when disabled.')">
           <USwitch v-model="mail.enabled" :disabled="mailBusy" :aria-label="text('邮件通知总开关', 'Enable email alerts')" />
-        </ProSettingsRow>
+        </SettingsRow>
         <UFormField
           class="py-5"
           name="recipients"
@@ -207,19 +208,19 @@ const eventRows = computed(() => [
             :disabled="mailBusy"
           />
         </UFormField>
-      </ProSettingsSection>
-      <ProSettingsSection :title="text('通知事件', 'Alert events')" :description="text('选择需要关注的服务变化。', 'Choose which changes need your attention.')">
-        <ProSettingsRow
+      </SettingsSection>
+      <SettingsSection :title="text('通知事件', 'Alert events')" :description="text('选择需要关注的服务变化。', 'Choose which changes need your attention.')">
+        <SettingsRow
           v-for="item in eventRows"
           :key="item.key"
           :label="item.label"
           :description="item.description"
         >
           <USwitch v-model="mail[item.key]" :disabled="!mail.enabled || mailBusy" :aria-label="item.label" />
-        </ProSettingsRow>
-      </ProSettingsSection>
-      <ProSettingsSection :title="text('提醒策略', 'Alert delivery')" :description="text('控制持续异常、重复提醒与恢复通知的频率。', 'Control queue delays, repeated alerts and recovery notifications.')">
-        <ProSettingsRow :label="text('排队持续阈值', 'Queue threshold')" :description="text('持续排队多久后触发通知，单位：秒。', 'Seconds of queuing before an alert.')">
+        </SettingsRow>
+      </SettingsSection>
+      <SettingsSection :title="text('提醒策略', 'Alert delivery')" :description="text('控制持续异常、重复提醒与恢复通知的频率。', 'Control queue delays, repeated alerts and recovery notifications.')">
+        <SettingsRow :label="text('排队持续阈值', 'Queue threshold')" :description="text('持续排队多久后触发通知，单位：秒。', 'Seconds of queuing before an alert.')">
           <UFormField name="queueSeconds">
             <UInput
               v-model.number="mail.queueSeconds"
@@ -231,8 +232,8 @@ const eventRows = computed(() => [
               :aria-label="text('排队持续阈值', 'Queue threshold')"
             />
           </UFormField>
-        </ProSettingsRow>
-        <ProSettingsRow :label="text('重复提醒间隔', 'Repeat interval')" :description="text('同一异常两次提醒的间隔，单位：秒。', 'Seconds between reminders for the same issue.')">
+        </SettingsRow>
+        <SettingsRow :label="text('重复提醒间隔', 'Repeat interval')" :description="text('同一异常两次提醒的间隔，单位：秒。', 'Seconds between reminders for the same issue.')">
           <UFormField name="repeatSeconds">
             <UInput
               v-model.number="mail.repeatSeconds"
@@ -244,8 +245,8 @@ const eventRows = computed(() => [
               :aria-label="text('重复提醒间隔', 'Repeat interval')"
             />
           </UFormField>
-        </ProSettingsRow>
-        <ProSettingsRow :label="text('恢复稳定时间', 'Recovery delay')" :description="text('恢复后持续稳定多久再通知，单位：秒。', 'Seconds of stability before a recovery notice.')">
+        </SettingsRow>
+        <SettingsRow :label="text('恢复稳定时间', 'Recovery delay')" :description="text('恢复后持续稳定多久再通知，单位：秒。', 'Seconds of stability before a recovery notice.')">
           <UFormField name="recoverySeconds">
             <UInput
               v-model.number="mail.recoverySeconds"
@@ -257,7 +258,7 @@ const eventRows = computed(() => [
               :aria-label="text('恢复稳定时间', 'Recovery delay')"
             />
           </UFormField>
-        </ProSettingsRow>
+        </SettingsRow>
         <template #footer>
           <UButton
             color="neutral"
@@ -265,14 +266,15 @@ const eventRows = computed(() => [
             :disabled="mailDirty || mailBusy || !mail.enabled"
             :label="text('测试邮件（Mock）', 'Test email (Mock)')"
             @click="testMail"
-          /><UButton
+          />
+          <UButton
             type="submit"
             :disabled="!mailDirty"
             :loading="mailBusy"
             :label="text('保存邮件设置', 'Save mail settings')"
           />
         </template>
-      </ProSettingsSection>
+      </SettingsSection>
     </UForm>
     <UButton
       v-if="mailError"
@@ -282,26 +284,26 @@ const eventRows = computed(() => [
       @click="loadMail"
     />
   </div>
-  <div v-else class="mx-auto w-full max-w-3xl space-y-12 px-5 py-10 sm:px-8">
-    <ProSettingsSection :title="text('账户安全', 'Account security')" :description="text('管理登录提醒与本地会话偏好。示例环境不修改真实登录凭据。', 'Manage login notices and local session preferences. This demo does not change login credentials.')">
-      <ProSettingsRow :label="text('登录提醒', 'Login notices')" :description="text('在新设备登录时提醒。', 'Notify when a new device signs in.')">
+  <div v-else class="mx-auto w-full max-w-3xl space-y-7 px-5 py-6 sm:px-8">
+    <SettingsSection :title="text('账户安全', 'Account security')" :description="text('管理登录提醒与本地会话偏好。示例环境不修改真实登录凭据。', 'Manage login notices and local session preferences. This demo does not change login credentials.')">
+      <SettingsRow :label="text('登录提醒', 'Login notices')" :description="text('在新设备登录时提醒。', 'Notify when a new device signs in.')">
         <USwitch v-model="security.loginNotice" :aria-label="text('登录提醒', 'Login notices')" @update:model-value="saved" />
-      </ProSettingsRow>
-      <ProSettingsRow :label="text('自动锁定', 'Auto lock')" :description="text('会话超时偏好；Mock 环境不执行自动锁定。', 'Session timeout preference; auto lock is not enforced in this Mock.')">
+      </SettingsRow>
+      <SettingsRow :label="text('自动锁定', 'Auto lock')" :description="text('会话超时偏好；Mock 环境不执行自动锁定。', 'Session timeout preference; auto lock is not enforced in this Mock.')">
         <USelect
           v-model="security.sessionMinutes"
           :items="[{ label: '15 min', value: 15 }, { label: '30 min', value: 30 }, { label: '60 min', value: 60 }]"
           :aria-label="text('自动锁定', 'Auto lock')"
           @update:model-value="saved"
         />
-      </ProSettingsRow>
-    </ProSettingsSection>
-    <ProSettingsSection :title="text('当前会话', 'Current session')" :description="text('当前浏览器的示例身份。', 'Demo identity for this browser.')">
-      <ProSettingsRow :label="`Mock · User #${role === 'viewer' ? 48 : user}`" :description="text('当前设备 · 本地开发环境', 'This device · Local development')">
+      </SettingsRow>
+    </SettingsSection>
+    <SettingsSection :title="text('当前会话', 'Current session')" :description="text('当前浏览器的示例身份。', 'Demo identity for this browser.')">
+      <SettingsRow :label="`Mock · User #${role === 'viewer' ? 48 : user}`" :description="text('当前设备 · 本地开发环境', 'This device · Local development')">
         <UBadge color="success" variant="subtle">
           {{ text('当前会话', 'Current') }}
         </UBadge>
-      </ProSettingsRow>
-    </ProSettingsSection>
+      </SettingsRow>
+    </SettingsSection>
   </div>
 </template>

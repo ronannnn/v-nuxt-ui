@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, ButtonProps } from '@nuxt/ui'
-
-const props = defineProps<{ tableActions?: DropdownMenuItem[], size?: ButtonProps['size'] }>()
+import type { DropdownMenuItem } from '@nuxt/ui'
 
 const { text, locale } = useLibraryLocale()
 const { setLocale } = useI18n()
@@ -50,20 +48,18 @@ const notifications = ref([
 const unread = computed(
   () => notifications.value.filter(n => !n.read).length
 )
-const menuItems = computed<DropdownMenuItem[][]>(() => props.tableActions
-  ? [props.tableActions]
-  : [
-      [
-        { label: text('搜索页面', 'Search pages'), icon: 'i-lucide-search', onSelect: () => {
-          searchOpen.value = true
-        } },
-        { label: demoUser.value !== 1 && role.value !== 'viewer' ? `Mock · User #${demoUser.value}` : role.value === 'admin' ? 'Mock · Admin' : 'Mock · Viewer', icon: 'i-lucide-shield-check', children: roleItems.value.flat() },
-        { label: locale.value === 'en' ? '切换到中文' : 'Switch to English', icon: 'i-lucide-languages', onSelect: () => setLocale(locale.value === 'en' ? 'zh-CN' : 'en') },
-        { label: `${text('通知', 'Notifications')}${unread.value ? ` · ${unread.value}` : ''}`, icon: 'i-lucide-bell', onSelect: () => {
-          notificationOpen.value = true
-        } }
-      ]
-    ].filter(group => group.length))
+const menuItems = computed<DropdownMenuItem[][]>(() => [
+  [
+    { label: text('搜索页面', 'Search pages'), icon: 'i-lucide-search', onSelect: () => {
+      searchOpen.value = true
+    } },
+    { label: demoUser.value !== 1 && role.value !== 'viewer' ? `Mock · User #${demoUser.value}` : role.value === 'admin' ? 'Mock · Admin' : 'Mock · Viewer', icon: 'i-lucide-shield-check', children: roleItems.value.flat() },
+    { label: locale.value === 'en' ? '切换到中文' : 'Switch to English', icon: 'i-lucide-languages', onSelect: () => setLocale(locale.value === 'en' ? 'zh-CN' : 'en') },
+    { label: `${text('通知', 'Notifications')}${unread.value ? ` · ${unread.value}` : ''}`, icon: 'i-lucide-bell', onSelect: () => {
+      notificationOpen.value = true
+    } }
+  ]
+])
 </script>
 
 <template>
@@ -75,7 +71,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => props.tableActions
   >
     <UButton
       icon="i-lucide-ellipsis"
-      :size="size ?? 'sm'"
+      size="sm"
       color="neutral"
       variant="ghost"
       :aria-label="text('更多操作', 'More actions')"

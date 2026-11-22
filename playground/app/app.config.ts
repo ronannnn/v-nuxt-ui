@@ -23,15 +23,6 @@ export default defineAppConfig({
         base: 'cursor-pointer'
       }
     },
-    navigationMenu: {
-      variants: {
-        orientation: {
-          vertical: {
-            link: 'py-2.5'
-          }
-        }
-      }
-    },
     table: {
       slots: {
         base: 'border-separate border-spacing-0',

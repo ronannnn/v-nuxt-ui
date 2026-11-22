@@ -182,7 +182,7 @@ watch(
 
           <template #default="{ state }">
             <ScrollArea>
-              <div class="p-4 flex flex-col gap-2">
+              <div class="p-3 flex flex-col gap-2">
                 <UNavigationMenu
                   :key="navigationMenuKey"
                   :items="sidebarMenus"
@@ -191,7 +191,9 @@ watch(
                   orientation="vertical"
                   tooltip
                   popover
-                  :ui="{ link: 'overflow-hidden' }"
+                  :ui="{
+                    link: 'overflow-hidden py-2'
+                  }"
                 />
               </div>
             </ScrollArea>
