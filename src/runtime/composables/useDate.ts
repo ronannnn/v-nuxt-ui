@@ -1,4 +1,3 @@
-import { createSharedComposable } from '@vueuse/core'
 import { toZoned, parseAbsolute, type DateValue } from '@internationalized/date'
 import dayjs from 'dayjs'
 import { calendarQuarter } from '../utils/date'
@@ -6,7 +5,7 @@ import { TIME_ZONE } from '#v/constants/time'
 import type { DateRange } from 'reka-ui'
 import type { DateShortcut, TimeUnit } from '#v/types'
 
-const _useDate = () => {
+export function useDate() {
   const dayjsToDateValue = (date: dayjs.Dayjs | null | undefined): DateValue | undefined => {
     if (!date || !date.isValid()) return undefined
     return parseAbsolute(date.toISOString(), TIME_ZONE)
@@ -41,8 +40,7 @@ const _useDate = () => {
         return date.format('YYYY-MM')
       case 'week': {
         const yearStart = date.startOf('year')
-        const weekStart = date.startOf('week')
-        const weekNumber = weekStart.diff(yearStart, 'week') + 1
+        const weekNumber = Math.max(1, Math.floor(date.diff(yearStart, 'day') / 7) + 1)
         return `${date.year()}-W${weekNumber}`
       }
       case 'day':
@@ -178,5 +176,3 @@ const _useDate = () => {
     lastYearToTodayDateShortcut
   }
 }
-
-export const useDate = createSharedComposable(_useDate)

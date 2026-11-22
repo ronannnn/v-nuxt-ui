@@ -1,37 +1,58 @@
 import type { VColumn } from '#v/types'
 import { triggerFileDownload } from './download/tagA'
 
+function resolveCellPath(item: unknown, path?: string): unknown {
+  if (!path || item == null || typeof item !== 'object') return undefined
+  let current: unknown = item
+  for (const segment of path.split('.')) {
+    if (current == null || typeof current !== 'object') return undefined
+    current = (current as Record<string, unknown>)[segment]
+  }
+  return current
+}
+
+export function sanitizeExcelCell(value: unknown): import('exceljs').CellValue {
+  if (value == null) return ''
+  if (typeof value === 'number' || typeof value === 'boolean') return value
+  const text = Array.isArray(value)
+    ? value.map(item => (item == null ? '' : String(item))).join(', ')
+    : typeof value === 'object'
+      ? JSON.stringify(value)
+      : String(value)
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+}
+
 export async function genTableExcel<T>(columns: VColumn<T>[], data: T[], filenamePrefix: string) {
-  const titleRow = columns.map(col => col.header)
-  const rows: any[] = [titleRow]
+  const titleRow = columns.map(col => typeof col.header === 'string' ? col.header : String((col as any).accessorKey ?? col.id ?? ''))
+  const rows: import('exceljs').CellValue[][] = [titleRow]
   data.forEach((item) => {
-    const row: any[] = []
+    const row: import('exceljs').CellValue[] = []
     columns.forEach((col) => {
-      if (!(col as any)['accessorKey'] && !col.cell && !col.exportCell) {
+      const accessorKey = (col as any).accessorKey as string | undefined
+      if (!accessorKey && !col.cell && !col.exportCell) {
         throw new Error('Column must have accessorKey or cell or exportCell for excel export')
       }
       if (col.exportCell) {
-        row.push(col.exportCell(item))
-      } else if (typeof col.cell === 'function') {
-        // 为 cell 提供一个最小的 CellContext（尽量兼容 tanstack 的签名）
+        row.push(sanitizeExcelCell(col.exportCell(item)))
+        return
+      }
+      if (typeof col.cell === 'function') {
         try {
           const ctx: any = {
             row: { original: item },
-            getValue: () => ((col as any)['accessorKey'] ? item[(col as any)['accessorKey'] as keyof T] : undefined),
+            getValue: () => resolveCellPath(item, accessorKey),
             column: col
-            // 其他字段按需补充
           }
           const v = col.cell(ctx)
-          // 如果是 ReactNode/对象，尽量转为字符串作为导出（用户应优先使用 exportCell）
-          row.push(v == null ? '' : String(v))
-          return
+          if (typeof v !== 'object' || v === null) {
+            row.push(sanitizeExcelCell(v))
+            return
+          }
         } catch (e) {
-          // 如果调用失败，继续回退到 accessorKey
           console.warn('col.cell 调用失败，回退到 accessorKey', e)
         }
-      } else {
-        row.push(item[(col as any)['accessorKey'] as keyof T])
       }
+      row.push(sanitizeExcelCell(resolveCellPath(item, accessorKey)))
     })
     rows.push(row)
   })
@@ -44,13 +65,7 @@ export async function exportResourceExcel(
   rows: Record<string, unknown>[],
   filename: string
 ) {
-  const values = rows.map(row => columns.map(({ key }) => {
-    const value = row[key]
-    // Only scalar values go into cells; resource objects are JSON, not Excel formulas.
-    if (value == null) return ''
-    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value
-    return typeof value === 'object' ? JSON.stringify(value) : String(value)
-  }))
+  const values = rows.map(row => columns.map(({ key }) => sanitizeExcelCell(resolveCellPath(row, key))))
   await downloadExcel([columns.map(column => column.label), ...values], filename, 60)
 }
 
@@ -63,7 +78,7 @@ async function downloadExcel(rows: import('exceljs').CellValue[][], filenamePref
   for (let colIdx = 1; colIdx <= (rows[0]?.length ?? 0); colIdx++) {
     let cellWidth = 10
     rows.forEach((_, rowIdx) => {
-      cellWidth = Math.max(cellWidth, getVisualWidth(String(ws.getCell(rowIdx + 1, colIdx).value)))
+      cellWidth = Math.max(cellWidth, getVisualWidth(String(ws.getCell(rowIdx + 1, colIdx).value ?? '')))
     })
     ws.getColumn(colIdx).width = Math.min(cellWidth, maxWidth)
     ws.getColumn(colIdx).font = { name: '微软雅黑' }

@@ -30,8 +30,10 @@ function validateField(val: string, min: number, max: number): boolean {
   for (const seg of segments) {
     const stepIdx = seg.indexOf('/')
     const base = stepIdx >= 0 ? seg.slice(0, stepIdx) : seg
-    const step = stepIdx >= 0 ? Number(seg.slice(stepIdx + 1)) : 1
-    if (step < 1) return false
+    const stepStr = stepIdx >= 0 ? seg.slice(stepIdx + 1) : '1'
+    if (stepIdx >= 0 && !/^\d+$/.test(stepStr)) return false
+    const step = Number(stepStr)
+    if (!Number.isInteger(step) || step < 1) return false
 
     if (base === '*') continue
 
@@ -61,6 +63,10 @@ function isSimpleNumber(val: string): boolean {
   return /^\d+$/.test(val)
 }
 
+function wrapDow(n: number): number {
+  return ((n % 7) + 7) % 7
+}
+
 function shiftDow(val: string, shift: number): string {
   return val.split(',').map((v) => {
     const dashIdx = v.indexOf('-')
@@ -69,10 +75,10 @@ function shiftDow(val: string, shift: number): string {
       const hi = Number(v.slice(dashIdx + 1))
       const loNorm = lo === 7 ? 0 : lo
       const hiNorm = hi === 7 ? 0 : hi
-      return `${(loNorm + shift) % 7}-${(hiNorm + shift) % 7}`
+      return `${wrapDow(loNorm + shift)}-${wrapDow(hiNorm + shift)}`
     }
     const n = v === '7' ? 0 : Number(v)
-    return String((n + shift) % 7)
+    return String(wrapDow(n + shift))
   }).join(',')
 }
 
@@ -98,12 +104,13 @@ function applyTzOffset(fields: CronFields, offset: number): CronFields {
   }
 
   const hour = Number(fields.hour)
-  const newHour = (hour + offset) % 24
-  const dayShift = hour + offset >= 24 ? 1 : hour + offset < 0 ? -1 : 0
+  const rawHour = hour + offset
+  const newHour = ((rawHour % 24) + 24) % 24
+  const dayShift = Math.floor(rawHour / 24)
 
   result.hour = String(newHour)
 
-  if (dayShift > 0) {
+  if (dayShift !== 0) {
     if (fields.dayOfWeek !== '*' && fields.dayOfWeek !== '?') {
       result.dayOfWeek = shiftDow(fields.dayOfWeek, dayShift)
     }
@@ -139,20 +146,23 @@ function describeHour(hour: string): string {
   return `${hour}点`
 }
 
+function weekdayName(raw: string): string {
+  const n = Number(raw)
+  const norm = n === 7 ? 0 : n
+  return WEEKDAY_CN[norm] ?? raw
+}
+
 function describeDayOfWeek(dayOfWeek: string): string {
   if (isWildcard(dayOfWeek) || dayOfWeek === '?') return ''
   if (dayOfWeek.includes(',')) {
-    const days = dayOfWeek.split(',').map((d) => {
-      const n = Number(d)
-      return `周${WEEKDAY_CN[n]}`
-    }).join('、')
+    const days = dayOfWeek.split(',').map(d => `周${weekdayName(d)}`).join('、')
     return `每${days}`
   }
   if (dayOfWeek.includes('-')) {
     const [lo, hi] = dayOfWeek.split('-')
-    return `每周${WEEKDAY_CN[Number(lo)]}至周${WEEKDAY_CN[Number(hi)]}`
+    return `每周${weekdayName(lo!)}至周${weekdayName(hi!)}`
   }
-  return `每周${WEEKDAY_CN[Number(dayOfWeek)]}`
+  return `每周${weekdayName(dayOfWeek)}`
 }
 
 function describeDayOfMonth(dayOfMonth: string): string {

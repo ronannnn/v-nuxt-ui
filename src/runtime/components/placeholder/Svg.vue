@@ -1,8 +1,14 @@
+<script setup lang="ts">
+import { useId } from 'vue'
+
+const patternId = useId()
+</script>
+
 <template>
   <svg class="absolute inset-0 h-full w-full stroke-inverted/5" fill="none">
     <defs>
       <pattern
-        id="pattern-5c1e4f0e-62d5-498b-8ff0-cf77bb448c8e"
+        :id="patternId"
         x="0"
         y="0"
         width="10"
@@ -14,7 +20,7 @@
     </defs>
     <rect
       stroke="none"
-      fill="url(#pattern-5c1e4f0e-62d5-498b-8ff0-cf77bb448c8e)"
+      :fill="`url(#${patternId})`"
       width="100%"
       height="100%"
     />

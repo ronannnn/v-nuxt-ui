@@ -6,6 +6,7 @@ import { themeIconPacks } from '../constants/theme'
 export default defineNuxtPlugin({
   enforce: 'post',
   setup(nuxtApp) {
+    if (!import.meta.client) return
     const config = useAppConfig()
     const app = useApp()
     const originalIcons = { ...config.ui.icons }

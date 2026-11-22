@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useColorMode } from '#imports'
-import type { FlowColorRole } from '#v/constants'
-import { resolveFlowColor } from '#v/flow/constants/flow'
+import type { PaletteColorRole } from '#v/constants/colors'
+import { resolvePaletteColor } from '#v/constants/colors'
 
 const props = defineProps<{
   /** Tailwind 颜色名 (e.g. 'red', 'blue')，空字符串表示默认 */
@@ -11,7 +11,7 @@ const props = defineProps<{
   selected?: boolean
   /** 标题提示 */
   title?: string
-  colorRole?: FlowColorRole
+  colorRole?: PaletteColorRole
 }>()
 
 defineEmits<{
@@ -22,7 +22,7 @@ const colorMode = useColorMode()
 
 const backgroundStyle = computed(() => {
   if (!props.chip) return undefined
-  const varName = resolveFlowColor(props.chip, props.colorRole ?? 'border', colorMode.value === 'dark')
+  const varName = resolvePaletteColor(props.chip, props.colorRole ?? 'border', colorMode.value === 'dark')
   return `background-color: ${varName}`
 })
 </script>
@@ -30,7 +30,7 @@ const backgroundStyle = computed(() => {
 <template>
   <button
     type="button"
-    class="w-3 h-3 rounded-full transition-transform transition-shadow flex items-center justify-center shrink-0"
+    class="w-3 h-3 rounded-full transition-[transform,box-shadow] flex items-center justify-center shrink-0"
     :class="[
       selected
         ? 'ring-2 ring-primary ring-offset-2 ring-offset-[var(--ui-bg)] scale-110'
@@ -38,6 +38,8 @@ const backgroundStyle = computed(() => {
     ]"
     :style="backgroundStyle"
     :title="title"
+    :aria-label="title || chip || 'color'"
+    :aria-pressed="Boolean(selected)"
     @click="$emit('click')"
   >
     <template v-if="!chip || chip === 'primary'">

@@ -1,24 +1,31 @@
 <script setup lang="ts">
-import { onMounted, watch, onUnmounted } from 'vue'
+import { onMounted, watch, onUnmounted, useTemplateRef, useId } from 'vue'
 import { format } from 'sql-formatter'
 import { useColorMode } from '#imports'
 
 interface Props {
   tables?: string[] // 表名列表
   columns?: Record<string, string[]> // 表对应的字段列表 { tableName: [column1, column2, ...] }
+  disabled?: boolean
 }
 const value = defineModel<string | null | undefined>('modelValue', { required: true })
 
 const props = withDefaults(defineProps<Props>(), {
   tables: () => [],
-  columns: () => ({})
+  columns: () => ({}),
+  disabled: false
 })
 
 const colorMode = useColorMode()
+const editorContainer = useTemplateRef<HTMLElement>('editorContainer')
+const editorId = useId()
 
 let editor: any = null
 let monaco: any = null
+let model: any = null
 let completionProvider: any = null
+let disposed = false
+let updatingFromEditor = false
 
 const getTheme = () => {
   return colorMode.value === 'dark' ? 'vs-dark' : 'vs'
@@ -26,10 +33,13 @@ const getTheme = () => {
 
 // 格式化 SQL
 const formatSQL = () => {
-  if (editor) {
+  if (!editor) return
+  try {
     const currentValue = editor.getValue()
     const formatted = format(currentValue, { language: 'postgresql' })
     editor.setValue(formatted)
+  } catch {
+    // Preserve raw SQL when incomplete syntax cannot be formatted yet.
   }
 }
 
@@ -47,16 +57,21 @@ const setValue = (newValue: string) => {
 
 onMounted(async () => {
   // 动态导入 monaco-editor，确保只在客户端加载
-  monaco = await import('monaco-editor')
+  const loadedMonaco = await import('monaco-editor')
+  if (disposed || !editorContainer.value) return
+  monaco = loadedMonaco
 
   // 注册自定义的 SQL 自动完成提示
   completionProvider = monaco.languages.registerCompletionItemProvider('sql', {
     triggerCharacters: [' ', ',', '.', '(', '\n'],
-    provideCompletionItems: (model: any, position: any) => {
+    provideCompletionItems: (currentModel: any, position: any) => {
+      if (currentModel !== editor?.getModel()) {
+        return { suggestions: [] }
+      }
       const suggestions: any[] = []
 
       // 获取当前输入的词
-      const wordInfo = model.getWordUntilPosition(position)
+      const wordInfo = currentModel.getWordUntilPosition(position)
       const range = {
         startLineNumber: position.lineNumber,
         endLineNumber: position.lineNumber,
@@ -65,7 +80,7 @@ onMounted(async () => {
       }
 
       // 获取当前位置之前的文本，用于判断上下文
-      const textBeforeCursor = model.getValueInRange({
+      const textBeforeCursor = currentModel.getValueInRange({
         startLineNumber: 1,
         startColumn: 1,
         endLineNumber: position.lineNumber,
@@ -75,7 +90,7 @@ onMounted(async () => {
       const textBeforeCursorUpper = textBeforeCursor.toUpperCase()
 
       // 获取当前行的文本
-      const currentLine = model.getLineContent(position.lineNumber).toUpperCase()
+      const currentLine = currentModel.getLineContent(position.lineNumber).toUpperCase()
 
       // 判断当前光标所在的 SQL 上下文
       const isAfterFrom = /\bFROM\s+\w*$/i.test(textBeforeCursorUpper) || /\bJOIN\s+\w*$/i.test(textBeforeCursorUpper)
@@ -207,12 +222,13 @@ onMounted(async () => {
     }
   })
 
-  const container = document.getElementById('editor')
+  const container = editorContainer.value
   if (container) {
+    model = monaco.editor.createModel(value.value ?? '', 'sql', monaco.Uri.parse(`inmemory://v-nuxt-ui/sql/${editorId}.sql`))
     editor = monaco.editor.create(container, {
-      value: value.value,
-      language: 'sql',
+      model,
       theme: getTheme(),
+      readOnly: props.disabled,
       automaticLayout: true,
       fontSize: 14,
       minimap: { enabled: false },
@@ -237,22 +253,41 @@ onMounted(async () => {
     // 监听编辑器内容变化
     editor.onDidChangeModelContent(() => {
       if (editor) {
+        updatingFromEditor = true
         value.value = editor.getValue()
+        updatingFromEditor = false
       }
     })
   }
 })
 
+watch(value, (newValue) => {
+  if (updatingFromEditor || !editor) return
+  const normalized = newValue ?? ''
+  if (editor.getValue() !== normalized) {
+    editor.setValue(normalized)
+  }
+})
+
+watch(() => props.disabled, (disabled) => {
+  editor?.updateOptions({ readOnly: Boolean(disabled) })
+})
+
 // 监听 colorMode 变化，动态更新主题
 watch(() => colorMode.value, () => {
-  if (editor) {
+  if (editor && monaco) {
     monaco.editor.setTheme(getTheme())
   }
 })
 
 onUnmounted(() => {
+  disposed = true
   editor?.dispose()
+  model?.dispose()
   completionProvider?.dispose()
+  editor = null
+  model = null
+  completionProvider = null
 })
 
 // 暴露方法给父组件
@@ -264,5 +299,5 @@ defineExpose({
 </script>
 
 <template>
-  <div id="editor" class="h-100" />
+  <div ref="editorContainer" class="h-100" />
 </template>

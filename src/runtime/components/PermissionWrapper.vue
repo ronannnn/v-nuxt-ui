@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useToast } from '@nuxt/ui/composables'
+import { useToast } from '#imports'
 import { inject, computed } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 interface Props {
   permission: string | string[]
@@ -34,16 +35,22 @@ const shouldDisable = computed(() => {
   return props.mode === 'disable' && !hasPerm.value
 })
 
+const { text } = useLibraryLocale()
 const toast = useToast()
 const handleClick = (e: Event) => {
   if (shouldDisable.value) {
     e.stopPropagation()
     e.preventDefault()
     toast.add({
-      title: '没有权限',
-      description: '您没有执行此操作的权限',
+      title: text('没有权限', 'Permission denied'),
+      description: text('您没有执行此操作的权限', 'You do not have permission to perform this action'),
       color: 'warning'
     })
+  }
+}
+const handleKeyDown = (e: KeyboardEvent) => {
+  if (shouldDisable.value && (e.key === 'Enter' || e.key === ' ')) {
+    handleClick(e)
   }
 }
 </script>
@@ -52,13 +59,14 @@ const handleClick = (e: Event) => {
   <div
     v-if="shouldShow"
     @click.capture="handleClick"
+    @keydown.capture="handleKeyDown"
   >
     <slot />
   </div>
   <div v-else-if="fallback">
     <slot name="fallback">
       <div class="text-gray-400 text-sm">
-        No permission
+        {{ text('无权限', 'No permission') }}
       </div>
     </slot>
   </div>

@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import { useColorMode } from '#imports'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { codeToHtml } from 'shiki'
 
 const props = withDefaults(defineProps<{
@@ -10,10 +11,12 @@ const props = withDefaults(defineProps<{
   title?: string
   btnTxt?: string
 }>(), {
-  lang: 'text',
-  title: '查看',
-  btnTxt: '查看'
+  lang: 'text'
 })
+
+const { text } = useLibraryLocale()
+const modalTitle = computed(() => props.title ?? text('查看', 'View'))
+const buttonLabel = computed(() => props.btnTxt ?? text('查看', 'View'))
 
 const open = ref(false)
 const colorMode = useColorMode()
@@ -26,39 +29,41 @@ const codeText = computed(() => {
 })
 
 const highlightedHtml = ref('')
+let highlightRun = 0
 
 const updateHighlight = async () => {
-  const text = codeText.value
-  if (!text) {
-    highlightedHtml.value = ''
-    return
-  }
-
-  if (props.lang === 'text') {
+  const runId = ++highlightRun
+  const content = codeText.value
+  if (!open.value || !content || props.lang === 'text') {
     highlightedHtml.value = ''
     return
   }
 
   try {
-    highlightedHtml.value = await codeToHtml(text, {
+    const html = await codeToHtml(content, {
       lang: props.lang,
       theme: colorMode.value === 'dark' ? 'github-dark' : 'github-light'
     })
+    if (runId === highlightRun) {
+      highlightedHtml.value = html
+    }
   } catch {
-    highlightedHtml.value = ''
+    if (runId === highlightRun) {
+      highlightedHtml.value = ''
+    }
   }
 }
 
-watch([codeText, () => colorMode.value], updateHighlight, { immediate: true })
+watch([open, codeText, () => props.lang, () => colorMode.value], updateHighlight)
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="title">
+  <UModal v-model:open="open" :title="modalTitle">
     <UBadge
       icon="i-lucide-expand"
       color="neutral"
       variant="subtle"
-      :label="btnTxt"
+      :label="buttonLabel"
       class="cursor-pointer"
       @click="(e: MouseEvent) => {
         e.preventDefault()
@@ -78,14 +83,14 @@ watch([codeText, () => colorMode.value], updateHighlight, { immediate: true })
     <template #footer="{ close }">
       <UButton
         icon="i-lucide-x"
-        label="关闭"
+        :label="text('关闭', 'Close')"
         color="neutral"
         variant="outline"
         @click="close"
       />
       <UButton
         :icon="copied ? 'i-lucide-copy-check' : 'i-lucide-copy'"
-        label="复制"
+        :label="text('复制', 'Copy')"
         color="neutral"
         variant="outline"
         @click="copy(codeText)"

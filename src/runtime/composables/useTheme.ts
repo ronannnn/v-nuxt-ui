@@ -1,21 +1,22 @@
 import { computed } from 'vue'
-import { createSharedComposable } from '@vueuse/core'
 import { useAppConfig, useNuxtApp } from 'nuxt/app'
 import { useColorMode } from '#imports'
 import { en, zh_cn } from '@nuxt/ui/locale'
 import type { SidebarProps } from '@nuxt/ui'
 import type { I18nLocale } from '#v/types/locale'
 import { useApp } from './useApp'
+import { useLibraryLocale } from './useLibraryLocale'
 import { themeFonts, themeIconPacks, themePresets } from '../constants/theme'
 
 const twPrimaryColorNames = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose']
 const twNeutralColorNames = ['slate', 'gray', 'zinc', 'neutral', 'stone', 'taupe', 'mauve', 'mist', 'olive']
 
-const _useTheme = () => {
+export function useTheme() {
   const config = useAppConfig()
   const app = useApp()
   const nuxtApp = useNuxtApp()
   const colorMode = useColorMode()
+  const { text } = useLibraryLocale()
   const primary = computed({ get: () => String(config.ui.colors.primary ?? 'sky'), set: (value: string) => app.updatePrimaryColor(value) })
   const neutral = computed({ get: () => String(config.ui.colors.neutral ?? 'zinc'), set: (value: string) => app.updateNeutralColor(value) })
   const blackAsPrimary = computed({ get: () => app.appConfig.value.blackAsPrimary ?? false, set: app.updateBlackAsPrimary })
@@ -47,9 +48,9 @@ const _useTheme = () => {
     }
   })
   const modes = computed(() => [
-    { label: '明亮', value: 'light', icon: config.ui.icons.light },
-    { label: '暗黑', value: 'dark', icon: config.ui.icons.dark },
-    { label: '系统', value: 'auto', icon: config.ui.icons.system }
+    { label: text('明亮', 'Light'), value: 'light', icon: config.ui.icons.light },
+    { label: text('暗黑', 'Dark'), value: 'dark', icon: config.ui.icons.dark },
+    { label: text('系统', 'System'), value: 'auto', icon: config.ui.icons.system }
   ])
   const locale = computed<I18nLocale>({
     get: () => (nuxtApp.$i18n?.locale.value as I18nLocale | undefined) ?? app.appConfig.value.locale ?? 'zh-CN',
@@ -62,12 +63,13 @@ const _useTheme = () => {
   const sidebarVariant = computed({ get: () => app.appConfig.value.variant ?? 'sidebar', set: app.updateSidebarVariant })
   const sidebarCollapsible = computed({ get: () => app.appConfig.value.collapsible ?? 'icon', set: app.updateSidebarCollapsible })
   const sidebarVariantOptions = computed<{ label: string, value: SidebarProps['variant'] }[]>(() => [
-    { label: '嵌入式', value: 'inset' }, { label: '悬浮式', value: 'floating' }, { label: '分离式', value: 'sidebar' }
+    { label: text('嵌入式', 'Inset'), value: 'inset' },
+    { label: text('悬浮式', 'Floating'), value: 'floating' },
+    { label: text('分离式', 'Sidebar'), value: 'sidebar' }
   ])
   const chartColorVars = computed(() => ['primary', 'success', 'warning', 'error', 'info'].map(c => `var(--ui-${c})`))
-  const primaryColorVars = computed(() => twPrimaryColorNames.map(c => `var(--color-${c}-${colorMode.value === 'dark' ? '500' : '400'})`))
+  const primaryColorVars = computed(() => twPrimaryColorNames.map(c => `var(--color-${c}-${colorMode.value === 'dark' ? '400' : '500'})`))
   return { primary, neutral, blackAsPrimary, radius, font, icon, preset, modified, applyPreset, presets: themePresets, fonts: themeFonts, icons: themeIconPacks,
     primaryColors: twPrimaryColorNames, neutralColors: twNeutralColorNames, chartColorVars, primaryColorVars,
     radiuses: [0, 0.125, 0.25, 0.375, 0.5, 0.75], modes, mode, locales: [zh_cn, en], locale, sidebarSide, sidebarVariant, sidebarVariantOptions, sidebarCollapsible }
 }
-export const useTheme = createSharedComposable(_useTheme)

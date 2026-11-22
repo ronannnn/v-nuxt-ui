@@ -1,5 +1,6 @@
-import { ref, computed } from 'vue'
-import { breakpointsTailwind, createSharedComposable, useBreakpoints, useLocalStorage } from '@vueuse/core'
+import { computed, watch } from 'vue'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
+import { useState } from 'nuxt/app'
 import { StorageKey } from '#v/types/storage'
 import type { CustomAppConfig, I18nLocale } from '#v/types/index'
 import { cloneJson } from '#v/utils/string'
@@ -20,12 +21,37 @@ export const defaultAppSettings: CustomAppConfig = {
   pageAnimateMode: 'fade-slide'
 }
 
-const _useApp = () => {
-  const themeSettingsVisible = ref(false)
-  const changelogVisible = ref(false)
+function readStoredAppConfig(): CustomAppConfig {
+  if (!import.meta.client) return cloneJson(defaultAppSettings)
+  try {
+    const raw = window.localStorage.getItem(StorageKey.APP)
+    if (!raw) return cloneJson(defaultAppSettings)
+    return { ...cloneJson(defaultAppSettings), ...JSON.parse(raw) }
+  } catch {
+    return cloneJson(defaultAppSettings)
+  }
+}
 
-  const appConfig = useLocalStorage<CustomAppConfig>(StorageKey.APP, defaultAppSettings)
-  const resetAppConfig = () => appConfig.value = cloneJson(defaultAppSettings)
+export function useApp() {
+  const themeSettingsVisible = useState('v-nuxt-ui:theme-settings-visible', () => false)
+  const changelogVisible = useState('v-nuxt-ui:changelog-visible', () => false)
+  const appConfig = useState<CustomAppConfig>('v-nuxt-ui:app-config', readStoredAppConfig)
+  const synced = useState('v-nuxt-ui:app-config-synced', () => false)
+
+  if (import.meta.client && !synced.value) {
+    synced.value = true
+    watch(appConfig, (value) => {
+      try {
+        window.localStorage.setItem(StorageKey.APP, JSON.stringify(value))
+      } catch {
+        // Ignore storage quota or private mode restrictions.
+      }
+    }, { deep: true })
+  }
+
+  const resetAppConfig = () => {
+    appConfig.value = cloneJson(defaultAppSettings)
+  }
 
   const updatePrimaryColor = (color: string) => {
     appConfig.value = { ...appConfig.value, primary: color, blackAsPrimary: false }
@@ -48,7 +74,7 @@ const _useApp = () => {
   const updateSidebarVariant = (variant: SidebarProps['variant']) => {
     appConfig.value = { ...appConfig.value, variant }
   }
-  // 这个是USidebar的一个模式：offcanvas, icon, none
+  // USidebar collapsible mode: offcanvas, icon, none
   const updateSidebarCollapsible = (collapsible: SidebarProps['collapsible']) => {
     appConfig.value = { ...appConfig.value, collapsible }
   }
@@ -72,16 +98,18 @@ const _useApp = () => {
       appConfig.value = { ...appConfig.value, keepalive: value }
     }
   })
-  const setKeepalive = (value: boolean) => keepalive.value = value
+  const setKeepalive = (value: boolean) => {
+    keepalive.value = value
+  }
 
   const breakpoints = useBreakpoints(breakpointsTailwind)
   const isMobile = breakpoints.smaller('sm')
   const isSidebarMobile = breakpoints.smaller(computed(() => appConfig.value.sidebarBreakpoint ?? 'lg'))
   const isSmallerThanMd = breakpoints.smaller('md')
 
-  const redirectConfirm = ref(false)
-  const redirectConfirmTitle = ref('')
-  const redirectConfirmMsg = ref('')
+  const redirectConfirm = useState('v-nuxt-ui:redirect-confirm', () => false)
+  const redirectConfirmTitle = useState('v-nuxt-ui:redirect-confirm-title', () => '')
+  const redirectConfirmMsg = useState('v-nuxt-ui:redirect-confirm-msg', () => '')
   const askRedirectConfirmBeforeLeave = (title: string, msg: string) => {
     redirectConfirm.value = true
     redirectConfirmTitle.value = title
@@ -120,5 +148,3 @@ const _useApp = () => {
     clearRedirectConfirm
   }
 }
-
-export const useApp = createSharedComposable(_useApp)

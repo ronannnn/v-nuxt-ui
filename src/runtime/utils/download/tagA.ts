@@ -1,17 +1,20 @@
 export function triggerFileDownload(data: Blob, filename: string) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(data)
+  const objectUrl = URL.createObjectURL(data)
+  link.href = objectUrl
   link.download = filename
   document.body.appendChild(link)
   link.click()
-  URL.revokeObjectURL(link.href)
   document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 }
 
-export function triggerFileDownloadFromUrl(url?: string, filename?: string) {
-  fetch(url ?? '')
-    .then(response => response.blob())
-    .then((blob) => {
-      triggerFileDownload(blob, filename ?? 'unknown')
-    })
+export async function triggerFileDownloadFromUrl(url?: string, filename?: string): Promise<void> {
+  if (!url) return
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(`Failed to download file: ${response.status} ${response.statusText}`)
+  }
+  const blob = await response.blob()
+  triggerFileDownload(blob, filename ?? 'unknown')
 }

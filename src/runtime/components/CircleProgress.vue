@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ButtonProps } from '@nuxt/ui'
 import { computed } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 const props = withDefaults(defineProps<{
   text?: string
@@ -17,16 +18,18 @@ const props = withDefaults(defineProps<{
   arcs: () => []
 })
 
+const { text: t } = useLibraryLocale()
+
 const RADIUS = 16
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS // ≈ 100.53
 
-// 规范 percent：如果所有 percent <= 1，则视为小数（乘 100）；
+// 规范 percent：当存在小数 (0, 1) 且所有值均 <= 1 时视为小数（乘 100）；
 // 不再强制缩放到 100，保留原始百分比，总和超过 100 时才裁剪
 const normalizedSegments = computed(() => {
   const raw = props.arcs || []
   if (!raw.length) return []
 
-  const allFraction = raw.every(i => (i.percent ?? 0) <= 1)
+  const allFraction = raw.some(i => (i.percent ?? 0) > 0 && (i.percent ?? 0) < 1) && raw.every(i => (i.percent ?? 0) <= 1)
   const percents = raw.map(i => Math.max(0, (i.percent ?? 0) * (allFraction ? 100 : 1)))
 
   const total = percents.reduce((s, v) => s + v, 0)
@@ -54,13 +57,18 @@ const colorClasses: Record<string, string> = {
   success: 'text-success', info: 'text-info', warning: 'text-warning', error: 'text-error'
 }
 const colorClassOf = (color?: ButtonProps['color']) => colorClasses[color ?? 'neutral'] ?? 'text-dimmed'
+const ariaLabel = computed(() => {
+  if (props.text !== undefined) return props.text
+  const total = Math.round(normalizedSegments.value.reduce((sum, seg) => sum + seg.percent, 0))
+  return t(`进度 ${total}%`, `Progress ${total}%`)
+})
 </script>
 
 <template>
   <div class="relative">
     <svg
       role="img"
-      :aria-label="text ?? `进度 ${Math.round(normalizedSegments.reduce((sum, seg) => sum + seg.percent, 0))}%`"
+      :aria-label="ariaLabel"
       style="transform: rotate(-90deg);"
       viewBox="0 0 36 36"
       xmlns="http://www.w3.org/2000/svg"
@@ -96,7 +104,7 @@ const colorClassOf = (color?: ButtonProps['color']) => colorClasses[color ?? 'ne
     </svg>
 
     <div class="absolute inset-0 flex items-center justify-center">
-      <span :class="`${colorClassOf(textColor)} ${textClass}`">
+      <span :class="[colorClassOf(textColor), textClass]">
         {{ props.text }}
       </span>
     </div>

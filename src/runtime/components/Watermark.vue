@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
   text: 'Watermark',
   fontSize: 13,
   fontWeight: 300,
+  fontFamily: 'system-ui, -apple-system, sans-serif',
   fontColor: 'text-neutral-200 dark:text-neutral-700',
   lineHeight: 16,
   rotate: -16,
@@ -191,13 +192,14 @@ const generateWatermark = () => {
 // 监听变化
 watch(
   () => [
-    props.text, props.fontSize, props.fontWeight, props.fontFamily,
+    Array.isArray(props.text) ? props.text.join('\n') : props.text,
+    props.fontSize, props.fontWeight, props.fontFamily,
     props.fontColor, props.lineHeight, props.rotate, props.gap,
-    props.disabled, props.textAlign, props.xOffset, props.yOffset,
+    props.disabled, props.debug, props.textAlign, props.xOffset, props.yOffset,
     fontsReady.value
   ],
   generateWatermark,
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 // 监听主题变化（包括 html class 的实际变化，处理刷新时 auto 模式异步解析的问题）

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useColorMode } from '#imports'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { codeToHtml } from 'shiki'
 
 const props = withDefaults(defineProps<{
@@ -8,10 +9,13 @@ const props = withDefaults(defineProps<{
   lang?: 'json' | 'sql' | 'text'
   btnTxt?: string
 }>(), {
-  lang: 'text',
-  btnTxt: '查看'
+  lang: 'text'
 })
 
+const { text } = useLibraryLocale()
+const buttonLabel = computed(() => props.btnTxt ?? text('查看', 'View'))
+
+const open = ref(false)
 const colorMode = useColorMode()
 
 const codeText = computed(() => {
@@ -21,39 +25,46 @@ const codeText = computed(() => {
 })
 
 const highlightedHtml = ref('')
+let highlightRun = 0
 
 const updateHighlight = async () => {
-  const text = codeText.value
-  if (!text) {
-    highlightedHtml.value = ''
-    return
-  }
-
-  if (props.lang === 'text') {
+  const runId = ++highlightRun
+  const content = codeText.value
+  if (!open.value || !content || props.lang === 'text') {
     highlightedHtml.value = ''
     return
   }
 
   try {
-    highlightedHtml.value = await codeToHtml(text, {
+    const html = await codeToHtml(content, {
       lang: props.lang,
       theme: colorMode.value === 'dark' ? 'github-dark' : 'github-light'
     })
+    if (runId === highlightRun) {
+      highlightedHtml.value = html
+    }
   } catch {
-    highlightedHtml.value = ''
+    if (runId === highlightRun) {
+      highlightedHtml.value = ''
+    }
   }
 }
 
-watch([codeText, () => colorMode.value], updateHighlight, { immediate: true })
+watch([open, codeText, () => props.lang, () => colorMode.value], updateHighlight)
 </script>
 
 <template>
-  <UPopover :content="{ side: 'top' }" mode="hover" :open-delay="100">
+  <UPopover
+    v-model:open="open"
+    :content="{ side: 'top' }"
+    mode="hover"
+    :open-delay="100"
+  >
     <UBadge
       icon="i-lucide-eye"
       color="neutral"
       variant="subtle"
-      :label="btnTxt"
+      :label="buttonLabel"
       class="cursor-pointer"
     />
     <template #content>
