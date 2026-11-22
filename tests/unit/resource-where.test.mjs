@@ -46,3 +46,29 @@ test('field filters constrain an advanced OR group instead of being replaced by 
   assert.deepEqual(combineResourceFilters({ items: [{ field: 'id', opr: 'eq', value: 0 }] }, [{ and: [] }]), { and: [{ field: 'id', op: 'eq', value: 0 }] })
   assert.equal(combineResourceFilters(undefined, [{ or: [] }]), undefined)
 })
+
+test('a unified draft skips blank rules in OR groups and retains partial ranges', async () => {
+  const { compactResourceFilters } = await import('../../src/runtime/utils/resourceWhere.ts')
+  const bound = { field: 'id', op: 'between', value: { start: 0, includeStart: true } }
+  const empty = { field: 'description', op: 'is_empty' }
+  assert.deepEqual(compactResourceFilters([{ or: [
+    { field: 'name', op: 'contains', value: '' },
+    { field: 'status', op: 'in', value: [] },
+    { field: 'version', op: 'eq', value: null },
+    { field: 'updatedAt', op: 'between', value: {} },
+    { ...bound, value: { ...bound.value, end: '' } },
+    empty
+  ] }]), [{ or: [bound, empty] }])
+})
+
+test('a saved split filter restores as one editor tree with the same AND/OR semantics', async () => {
+  const { restoreResourceFilterDraft } = await import('../../src/runtime/utils/resourceWhere.ts')
+  const enabled = { field: 'enabled', op: 'eq', value: false }
+  const rules = [{ field: 'id', op: 'eq', value: 0 }, { field: 'name', op: 'contains', value: 'Ada' }]
+  assert.deepEqual(restoreResourceFilterDraft({
+    rules,
+    logic: 'or',
+    combined: true,
+    simpleQuery: { items: [{ field: 'enabled', opr: 'eq', value: false }] }
+  }), { rules: [enabled, { or: rules }], logic: 'and' })
+})

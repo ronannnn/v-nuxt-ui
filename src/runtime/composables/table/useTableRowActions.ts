@@ -1,3 +1,4 @@
+import { useTableAppearance } from './useTableAppearance'
 import { ref, h } from 'vue'
 import type { RowActionProps, VColumn } from '#v/types'
 import type { DropdownMenuItem, TableRow } from '@nuxt/ui'
@@ -23,6 +24,7 @@ export function useTableRowActions<T>(props: {
   displayFnInDeleteModal?: (model: T) => string | undefined
   fetchList: () => Promise<void>
 }) {
+  const tableAppearance = useTableAppearance()
   const {
     rowKey,
     tableName,
@@ -217,6 +219,7 @@ export function useTableRowActions<T>(props: {
           h(
             UDropdownMenu,
             {
+              'size': tableAppearance.value.size,
               'content': {
                 align: 'end'
               },

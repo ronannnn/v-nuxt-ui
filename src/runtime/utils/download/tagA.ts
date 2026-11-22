@@ -1,6 +1,6 @@
 export function triggerFileDownload(data: Blob, filename: string) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([data]))
+  link.href = URL.createObjectURL(data)
   link.download = filename
   document.body.appendChild(link)
   link.click()

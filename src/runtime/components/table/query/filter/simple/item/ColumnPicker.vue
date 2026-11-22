@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { ListboxItem } from '@nuxt/ui'
 import type { WhereQueryItem, WhereQueryOption } from '#v/types'
 import { computed, nextTick } from 'vue'
@@ -73,6 +74,7 @@ const modelValue = computed({
 const currentOption = computed(() => {
   return props.options.find(opt => opt.field === modelValue.value)
 })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
@@ -81,16 +83,13 @@ const currentOption = computed(() => {
     :items="items"
   >
     <UButton
-      size="sm"
+      :size="tableAppearance.size"
       color="neutral"
       variant="ghost"
       :icon="tableWhereQueryItemIconMap.get(currentOption?.type ?? 'unknown') || 'field'"
       :label="currentOption?.label || '选择字段'"
       :disabled="disabled"
-      :ui="{
-        base: 'w-full rounded-b-none',
-        label: 'font-bold text-highlighted'
-      }"
+      class="w-full rounded-b-none font-bold text-highlighted"
     />
   </ButtonDropdown>
 </template>

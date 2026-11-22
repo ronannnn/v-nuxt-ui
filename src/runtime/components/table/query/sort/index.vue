@@ -1,10 +1,11 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { OrderQueryProps, OrderQuery, OrderQueryOpr } from '#v/types'
 import { compareObjArrays } from '#v/utils/diff'
 import { computed } from 'vue'
 import Dnd from '#v/components/Dnd.client.vue'
-import TableQueryOrderItem from '#v/components/table/query/order/item.vue'
-import TableQueryOrderNewer from '#v/components/table/query/order/Newer.vue'
+import TableQueryOrderItem from '#v/components/table/query/sort/item.vue'
+import TableQueryOrderNewer from '#v/components/table/query/sort/Newer.vue'
 
 const props = defineProps<OrderQueryProps<T>>()
 
@@ -51,6 +52,7 @@ const dragOrderQuery = computed<OrderQuery<T>>({
     onUpdateAndTriggerFetching(newOrderQuery)
   }
 })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
@@ -87,7 +89,7 @@ const dragOrderQuery = computed<OrderQuery<T>>({
         @new="onNewField"
       />
       <UButton
-        size="sm"
+        :size="tableAppearance.size"
         color="neutral"
         variant="ghost"
         square

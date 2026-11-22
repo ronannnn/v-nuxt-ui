@@ -1,11 +1,11 @@
 <script setup lang="ts" generic="T">
 import type { WhereQueryOption, WhereQueryItem } from '#v/types'
 import { computed, watch, useTemplateRef } from 'vue'
-import TableQueryWhereSimpleItemOprInput from '#v/components/table/query/where/simple/item/opr/Input.vue'
-import TableQueryWhereSimpleItemOprInputNumber from '#v/components/table/query/where/simple/item/opr/InputNumber.vue'
-import TableQueryWhereSimpleItemOprSelect from '#v/components/table/query/where/simple/item/opr/Select.vue'
-import TableQueryWhereSimpleItemOprDatePicker from '#v/components/table/query/where/simple/item/opr/DatePicker.vue'
-import TableQueryWhereSimpleItemOprAsyncSelect from '#v/components/table/query/where/simple/item/opr/AsyncSelect.vue'
+import TableQueryWhereSimpleItemOprInput from '#v/components/table/query/filter/simple/item/opr/Input.vue'
+import TableQueryWhereSimpleItemOprInputNumber from '#v/components/table/query/filter/simple/item/opr/InputNumber.vue'
+import TableQueryWhereSimpleItemOprSelect from '#v/components/table/query/filter/simple/item/opr/Select.vue'
+import TableQueryWhereSimpleItemOprDatePicker from '#v/components/table/query/filter/simple/item/opr/DatePicker.vue'
+import TableQueryWhereSimpleItemOprAsyncSelect from '#v/components/table/query/filter/simple/item/opr/AsyncSelect.vue'
 
 const props = defineProps<{
   options: WhereQueryOption<T>[]

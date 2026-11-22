@@ -1,11 +1,12 @@
 <script setup lang="ts" generic="T">
 import { useId } from 'vue'
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { VTableProps } from '#v/types'
 import { useProTableView } from '#v/composables/table/useTableView'
 import USlideover from '@nuxt/ui/components/Slideover.vue'
 import TableHeader from '#v/components/table/header/index.vue'
-import TableQueryWhereDrawer from '#v/components/table/query/where/Drawer.vue'
-import TableQueryOrder from '#v/components/table/query/order/index.vue'
+import TableQueryWhereDrawer from '#v/components/table/query/filter/Drawer.vue'
+import TableQueryOrder from '#v/components/table/query/sort/index.vue'
 import TablePagination from '#v/components/table/Pagination.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
 import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
@@ -26,6 +27,7 @@ defineSlots<{
 
 const querySlotNames = ['where-extra', 'where-inner-top', 'where-inner-bottom', 'where-inner-left', 'where-inner-right'] as const
 
+const tableAppearance = useTableAppearance()
 const tablePortalId = `v-table-portal-${useId().replace(/[^A-Za-z0-9_-]/g, '-')}`
 const {
   // data
@@ -79,7 +81,7 @@ defineExpose({ createRow, updateRow, deleteRow, refresh: fetchList, stats, data 
     <!-- table -->
     <div :id="tablePortalId" ref="table" class="relative flex-1 flex flex-col h-full overflow-hidden">
       <!-- table -->
-      <UContextMenu :items="tblContextMenuItems">
+      <UContextMenu :size="tableAppearance.size" :items="tblContextMenuItems">
         <ScrollArea class="flex-1">
           <UTable
             v-bind="tblProps"

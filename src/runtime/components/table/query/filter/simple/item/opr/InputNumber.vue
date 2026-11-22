@@ -16,11 +16,7 @@ const queryValue = computed<number | null>({
     return whereQueryItem.value.value
   },
   set(newValue) {
-    if (!newValue) {
-      whereQueryItem.value = { ...whereQueryItem.value, value: null }
-    } else {
-      whereQueryItem.value = { ...whereQueryItem.value, value: newValue }
-    }
+    whereQueryItem.value = { ...whereQueryItem.value, value: newValue ?? null }
   }
 })
 

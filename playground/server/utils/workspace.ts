@@ -229,8 +229,10 @@ export function matches(row: Record<string, any>, filter?: Filter): boolean {
   if ('not' in filter) return !matches(row, filter.not)
   if (!('field' in filter))
     workspaceFailure(400, 'query.invalid_filter', 'Relations are not enabled')
-  const actual = row[filter.field]
-  const value = 'value' in filter ? filter.value : undefined
+  const isTimestamp = filter.field === 'createdAt' || filter.field === 'updatedAt'
+  const normalize = <T>(value: T) => isTimestamp && typeof value === 'string' ? Date.parse(value) : value
+  const actual = normalize(row[filter.field])
+  const value = 'value' in filter ? normalize(filter.value) : undefined
   switch (filter.op) {
     case 'eq':
       return actual === value
@@ -249,9 +251,9 @@ export function matches(row: Record<string, any>, filter?: Filter): boolean {
     case 'ends_with':
       return String(actual ?? '').endsWith(String(value))
     case 'in':
-      return Array.isArray(value) && value.includes(actual)
+      return Array.isArray(value) && value.some(item => normalize(item) === actual)
     case 'not_in':
-      return Array.isArray(value) && !value.includes(actual)
+      return Array.isArray(value) && !value.some(item => normalize(item) === actual)
     case 'gt':
       return actual > value!
     case 'gte':
@@ -276,12 +278,12 @@ export function matches(row: Record<string, any>, filter?: Filter): boolean {
       return (
         (filter.value.start === undefined
           || (filter.value.includeStart === false
-            ? actual > filter.value.start
-            : actual >= filter.value.start))
+            ? actual > normalize(filter.value.start)
+            : actual >= normalize(filter.value.start)))
           && (filter.value.end === undefined
             || (filter.value.includeEnd === false
-              ? actual < filter.value.end
-              : actual <= filter.value.end))
+              ? actual < normalize(filter.value.end)
+              : actual <= normalize(filter.value.end)))
       )
     default:
       workspaceFailure(

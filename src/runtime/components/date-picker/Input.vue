@@ -8,6 +8,7 @@ import { focusElement } from '#v/utils/focus'
 withDefaults(defineProps<{
   placeholder?: InputProps['placeholder']
   size?: InputProps['size']
+  disabled?: InputProps['disabled']
   icon?: InputProps['icon']
   inputClass?: string
   roundedNone?: boolean
@@ -105,28 +106,23 @@ defineExpose({
     v-model="inputBuffer"
     v-maska="'####-##-##'"
     :size="size ?? 'sm'"
-    :class="inputClass"
+    :disabled="disabled"
+    class="[&_[data-slot=trailing]]:pe-1"
+    :class="[inputClass, roundedNone && '[&_input]:rounded-none']"
     :icon="icon"
     :placeholder="placeholder"
     :color="isInvalid ? 'error' : 'neutral'"
     :highlight="isInvalid"
-    :ui="{
-      base: roundedNone && 'rounded-none',
-      trailing: 'pe-1'
-    }"
     @input="onInput"
     @focus="(e: FocusEvent) => emit('focus', e)"
     @blur="(e: FocusEvent) => emit('blur', e)"
   >
-    <template v-if="inputBuffer?.length" #trailing>
+    <template v-if="inputBuffer?.length && !disabled" #trailing>
       <UButton
         color="neutral"
         variant="link"
-        size="xs"
+        :size="size ?? 'sm'"
         icon="i-lucide-circle-x"
-        :ui="{
-          leadingIcon: 'size-3 text-dimmed'
-        }"
         aria-label="Clear input"
         @mousedown.prevent
         @click="handleClear"

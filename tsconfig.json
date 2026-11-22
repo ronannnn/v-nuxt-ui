@@ -15,6 +15,7 @@
       "#v/*": [
         "./src/runtime/*"
       ],
+      "#v-resource-excel": ["./src/runtime/utils/excel"],
       "#components": [
         "./.nuxt/components"
       ]

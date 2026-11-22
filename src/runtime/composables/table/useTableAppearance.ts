@@ -1,7 +1,26 @@
-import { computed, inject, type ComputedRef, type InjectionKey } from 'vue'
-import type { BadgeProps } from '@nuxt/ui'
+import { computed } from 'vue'
+import { tableControlHeight } from '#v/constants/tableSizes'
+import { useTableDisplaySettings } from './useTableDisplaySettings'
 
-export const resourceTableAppearanceKey: InjectionKey<ComputedRef<{ badgeSize: BadgeProps['size'] }>> = Symbol('resource-table-appearance')
+export interface TableAppearance {
+  size: 'sm'
+  badgeSize: 'sm'
+  text: string
+  icon: number
+  controlHeight: number
+  headerHeight: number
+  cellInset: number
+}
+
 export function useTableAppearance() {
-  return inject(resourceTableAppearanceKey, computed(() => ({ badgeSize: 'sm' as const })))
+  const settings = useTableDisplaySettings()
+  return computed<TableAppearance>(() => ({
+    size: 'sm',
+    badgeSize: 'sm',
+    text: 'text-sm',
+    icon: 16,
+    controlHeight: tableControlHeight,
+    headerHeight: settings.value.headerHeight,
+    cellInset: 16
+  }))
 }

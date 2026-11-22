@@ -17,11 +17,12 @@ const consumer = join(work, 'app')
 const pkg = JSON.parse(await readFile(join(consumer, 'package.json'), 'utf8'))
 pkg.dependencies['v-nuxt-ui'] = `file:${join(work, (await readdir(work)).find(name => name.endsWith('.tgz')))}`
 await writeFile(join(consumer, 'package.json'), JSON.stringify(pkg, null, 2))
-const optional = ['@vue-flow/core', '@vue-flow/background', 'monaco-editor', 'shiki', 'sql-formatter']
-await writeFile(join(consumer, 'pnpm-workspace.yaml'), `minimumReleaseAge: 4320\nignoredOptionalDependencies:\n${optional.map(name => `  - '${name}'`).join('\n')}\nonlyBuiltDependencies:\n  - esbuild\n  - '@parcel/watcher'\n  - unrs-resolver\n`)
+const optional = ['@vue-flow/core', '@vue-flow/background', 'monaco-editor', 'shiki', 'sql-formatter', 'exceljs']
+// The fixture pins the reviewed Nuxt UI release that provides ToggleGroup.
+await writeFile(join(consumer, 'pnpm-workspace.yaml'), `minimumReleaseAge: 4320\nminimumReleaseAgeExclude: ['@nuxt/ui@4.13.0']\nignoredOptionalDependencies:\n${optional.map(name => `  - '${name}'`).join('\n')}\nonlyBuiltDependencies:\n  - esbuild\n  - '@parcel/watcher'\n  - unrs-resolver\n`)
 run(['install', '--ignore-scripts', '--no-frozen-lockfile'], consumer)
 const requireFromPackage = createRequire(join(consumer, 'node_modules/v-nuxt-ui/package.json'))
-for (const name of ['@vue-flow/core', 'monaco-editor']) {
+for (const name of ['@vue-flow/core', 'monaco-editor', 'exceljs']) {
   try {
     requireFromPackage.resolve(name)
   } catch {

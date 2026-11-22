@@ -1,7 +1,7 @@
 import type { OrderQueryOpr, Size } from '#v/types'
 import type { ColumnPinningPosition } from '@tanstack/table-core'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 export interface ColumnActionProps {
   label: string
@@ -31,11 +31,13 @@ export interface ColumnActionProps {
 }
 
 export function useColumnActions(props: ColumnActionProps) {
-  const queryTriggered = ref(false)
+  let pendingFilterField: string | undefined
   function onCloseAutoFocus(event: Event) {
-    if (!queryTriggered.value) return
+    if (pendingFilterField === undefined) return
+    const field = pendingFilterField
+    pendingFilterField = undefined
     event.preventDefault()
-    queryTriggered.value = false
+    props.onFilterClick?.(field)
   }
   const isOrderedAsc = computed(() => props.isOrdered && props.orderOpr === 'asc')
   const isOrderedDesc = computed(() => props.isOrdered && props.orderOpr === 'desc')
@@ -55,14 +57,13 @@ export function useColumnActions(props: ColumnActionProps) {
   }
 
   const filterItems = computed<DropdownMenuItem[]>(() => {
-    if (!props.enableFilter) return []
+    if (!props.enableFilter || !props.onFilterClick) return []
     return [
       createActionItem({
         label: '查询此列',
         icon: 'i-lucide-list-filter',
         onSelect: () => {
-          queryTriggered.value = true
-          props.onFilterClick?.(props.accessorKey)
+          pendingFilterField = props.accessorKey
         }
       })
     ]

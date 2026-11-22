@@ -23,7 +23,12 @@ export function resourceWhereFilters<T>(query?: WhereQuery<T>): Filter[] {
   })
 }
 
-/** Empty editor groups are placeholders, not always-true/always-false API predicates. */
+function hasFilterValue(value: unknown): boolean {
+  return value != null && value !== '' && (!Array.isArray(value) || value.length > 0)
+    && (typeof value !== 'number' || Number.isFinite(value))
+}
+
+/** Omit incomplete rules, while retaining explicit empty/null predicates, zero, and false. */
 export function compactResourceFilters(filters: Filter[]): Filter[] {
   return filters.flatMap((filter): Filter[] => {
     if ('and' in filter || 'or' in filter) {
@@ -33,6 +38,15 @@ export function compactResourceFilters(filters: Filter[]): Filter[] {
     if ('not' in filter) {
       const children = compactResourceFilters([filter.not])
       return children.length ? [{ not: children[0]! }] : []
+    }
+    if ('field' in filter && !filter.op.startsWith('is_')) {
+      if (filter.op !== 'between') return hasFilterValue(filter.value) ? [filter] : []
+      const { start, end, includeStart, includeEnd } = filter.value
+      if (!hasFilterValue(start) && !hasFilterValue(end)) return []
+      return [{ field: filter.field, op: 'between', value: {
+        ...(hasFilterValue(start) ? { start, includeStart } : {}),
+        ...(hasFilterValue(end) ? { end, includeEnd } : {})
+      } }]
     }
     return [filter]
   })
@@ -44,4 +58,19 @@ export function combineResourceFilters<T>(query: WhereQuery<T> | undefined, adva
   const groups = compactResourceFilters(advanced)
   if (groups.length) conditions.push(logic === 'or' ? { or: groups } : { and: groups })
   return conditions.length ? { and: conditions } : undefined
+}
+
+/** Restore saved views from the previous split editor without changing their logic. */
+export function restoreResourceFilterDraft<T>(view: {
+  rules: Filter[]
+  logic?: 'and' | 'or'
+  mode?: 'simple' | 'advanced'
+  combined?: boolean
+  simpleQuery?: WhereQuery<T>
+}): { rules: Filter[], logic: 'and' | 'or' } {
+  const fields = view.combined || view.mode === 'simple' ? resourceWhereFilters(view.simpleQuery) : []
+  const rules = view.combined || view.mode !== 'simple' ? compactResourceFilters(view.rules) : []
+  const logic = view.logic ?? 'and'
+  if (!fields.length) return { rules, logic }
+  return { rules: logic === 'or' && rules.length > 1 ? [...fields, { or: rules }] : [...fields, ...rules], logic: 'and' }
 }

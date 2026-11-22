@@ -1,5 +1,6 @@
 // Register each public export from its defining module, once.
 export const importEntries = [
+  { name: 'useTableAppearance', path: 'composables/table/useTableAppearance' },
   { name: 'useInfraSession', path: 'infra/useInfraSession' },
   { name: 'useLibraryLocale', path: 'composables/useLibraryLocale' },
   { name: 'createInfraClient', path: 'infra/client' },

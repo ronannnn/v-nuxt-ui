@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { ComponentPublicInstance } from 'vue'
 import type { WhereQueryProps } from '#v/types'
 import { ref, nextTick } from 'vue'
@@ -8,8 +9,8 @@ import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue'
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 import Dnd from '#v/components/Dnd.client.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
-import TableQueryWhereSimpleItem from '#v/components/table/query/where/simple/item/index.vue'
-import TableQueryWhereNewer from '#v/components/table/query/where/Newer.vue'
+import TableQueryWhereSimpleItem from '#v/components/table/query/filter/simple/item/index.vue'
+import TableQueryWhereNewer from '#v/components/table/query/filter/Newer.vue'
 import ButtonConfirm from '#v/components/button/Confirm.vue'
 
 const props = defineProps<WhereQueryProps<T>>()
@@ -80,6 +81,7 @@ const focusField = (field: string): boolean => {
 const conditionListClass = 'grid grid-cols-24 gap-2.5'
 
 defineExpose({ focusField })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
@@ -160,7 +162,7 @@ defineExpose({ focusField })
           label="查询"
           color="neutral"
           variant="subtle"
-          size="sm"
+          :size="tableAppearance.size"
           :loading="fetching"
           icon="i-lucide-search"
           @click="triggerFetching(true)"
@@ -196,12 +198,12 @@ defineExpose({ focusField })
           :options="whereOptions"
           :unselected-fields="unselectedWhereFields"
           :biz-columns="bizColumns ?? []"
-          size="sm"
+          :size="tableAppearance.size"
           @new="onNewField"
         />
       </div>
       <div class="flex min-w-0 flex-1 justify-end items-center">
-        <UFieldGroup size="sm">
+        <UFieldGroup :size="tableAppearance.size">
           <UButton
             v-if="onUpdateWhereQueryOpen"
             color="neutral"
@@ -212,7 +214,7 @@ defineExpose({ focusField })
           >
             关闭
           </UButton>
-          <UDropdownMenu :items="moreActions" size="sm">
+          <UDropdownMenu :items="moreActions" :size="tableAppearance.size">
             <UButton
               color="neutral"
               variant="outline"

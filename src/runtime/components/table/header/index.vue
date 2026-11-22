@@ -1,5 +1,7 @@
 <script setup lang="ts" generic="T">
-import { markRaw, computed } from 'vue'
+import { onDeactivated, watch, markRaw, computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { defu } from 'defu'
 import { compareObjArrays } from '#v/utils/diff'
 import { useOverlay } from '@nuxt/ui/composables'
@@ -227,6 +229,13 @@ const mobileMoreItems = computed<DropdownMenuItem[]>(() =>
       onSelect: a.onSelect
     }))
 )
+const tableAppearance = useTableAppearance()
+const route = useRoute()
+function closeSettings() {
+  settingsModal.close(false)
+}
+watch(() => route.fullPath, closeSettings)
+onDeactivated(closeSettings)
 </script>
 
 <template>
@@ -242,7 +251,7 @@ const mobileMoreItems = computed<DropdownMenuItem[]>(() =>
       >
         新增
       </UButton>
-      <UDropdownMenu v-if="mobileMoreItems.length" :items="mobileMoreItems">
+      <UDropdownMenu v-if="mobileMoreItems.length" :size="tableAppearance.size" :items="mobileMoreItems">
         <UButton
           icon="i-lucide-ellipsis"
           :size="size"

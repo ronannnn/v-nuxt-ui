@@ -2,6 +2,7 @@
 import type { TableColumn } from '@nuxt/ui'
 import type { FixType } from './index.vue'
 import type { Column, DndProps } from '#v/types'
+import SettingsSection from '#v/components/admin/SettingsSection.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
 import Dnd from '#v/components/Dnd.client.vue'
 import TableHeaderSettingsColumnsItem from '#v/components/table/header/settings/columns/Item.vue'
@@ -22,14 +23,9 @@ const list = defineModel<Column[]>('list', { required: true })
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div class="flex items-center gap-1">
-      <span class="text-sm font-semibold text-dimmed">{{ name }}</span>
-      <span class="text-sm text-dimmed">{{ list.length }}</span>
-    </div>
+  <SettingsSection :title="`${name} · ${list.length}`" class="min-w-0">
     <div class="relative min-h-0">
       <ScrollArea
-        class="min-w-48 border border-dashed border-default rounded-md p-2"
         enable-bottom-transparent
         enable-top-transparent
         viewport-class="!overscroll-auto"
@@ -38,8 +34,8 @@ const list = defineModel<Column[]>('list', { required: true })
           v-model="list"
           :group="group"
           :handle="handle"
-          class="flex flex-col gap-2 h-fit"
-          :class="list.length === 0 ? 'min-h-10.5': ''"
+          class="flex h-fit flex-col divide-y divide-default/60"
+          :class="!list.length && 'min-h-11'"
           @after-drag="onAfterDrag"
         >
           <TableHeaderSettingsColumnsItem
@@ -55,9 +51,9 @@ const list = defineModel<Column[]>('list', { required: true })
           />
         </Dnd>
       </ScrollArea>
-      <p v-if="!list.length && emptyDescription" class="pointer-events-none absolute inset-x-2 inset-y-0 flex items-center justify-center text-center text-xs text-dimmed">
+      <p v-if="!list.length && emptyDescription" class="pointer-events-none absolute inset-x-2 inset-y-0 flex items-center justify-center text-center text-sm text-dimmed">
         {{ emptyDescription }}
       </p>
     </div>
-  </div>
+  </SettingsSection>
 </template>

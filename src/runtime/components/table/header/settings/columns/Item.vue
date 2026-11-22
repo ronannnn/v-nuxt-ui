@@ -14,6 +14,7 @@ const props = defineProps<{
   onUpdateWidth?: (key: string, width: number) => void
 }>()
 const { text } = useLibraryLocale()
+const label = computed(() => props.columns.find(col => getColumnKey(col) === props.stgCol.accessorKey)?.header ?? props.stgCol.accessorKey)
 const editingWidth = ref(false)
 const widthDraft = ref('')
 watch(() => props.width, (value) => {
@@ -44,32 +45,31 @@ function handleToggleChecked() {
   <div
     v-if="stgCol.accessorKey"
     :data-column-key="stgCol.accessorKey"
-    class="flex items-center border border-default bg-default rounded-md p-2 group transition-colors"
+    class="group flex min-h-11 items-center py-px transition-colors"
     :class="!(checked ?? true) && 'text-neutral-400 dark:text-neutral-500'"
   >
-    <UIcon name="i-lucide-grip-vertical" class="col-settings-handle cursor-move flex items-center justify-center" />
-    <span class="text-sm font-semibold" :class="onUpdateWidth ? 'min-w-0 flex-1 truncate mx-2' : 'ml-2 mr-12'">
-      {{ columns.find(col => getColumnKey(col) === stgCol.accessorKey)?.header ?? '未知列名' }}
+    <UIcon name="i-lucide-grip-vertical" class="col-settings-handle size-4 shrink-0 cursor-move" />
+    <span class="text-sm font-medium" :class="onUpdateWidth ? 'min-w-0 flex-1 truncate mx-2' : 'ml-2 mr-12'">
+      {{ label }}
     </span>
     <UInput
       v-if="onUpdateWidth"
       :model-value="widthDraft"
       type="number"
-      size="xs"
+      size="sm"
       variant="soft"
-      class="w-20 shrink-0"
+      class="w-20 shrink-0 [&_input]:pe-7"
       :min="60"
       :max="600"
       :step="10"
-      :aria-label="`${columns.find(col => getColumnKey(col) === stgCol.accessorKey)?.header ?? stgCol.accessorKey} ${text('列宽', 'column width')}`"
-      :ui="{ base: 'pe-6 tabular-nums', trailing: 'pe-2' }"
+      :aria-label="`${label} ${text('列宽（像素）', 'column width in pixels')}`"
       @focus="editingWidth = true"
       @update:model-value="updateWidth"
       @blur="finishWidth"
       @keydown.enter="($event.target as HTMLInputElement).blur()"
     >
       <template #trailing>
-        <span class="text-[10px] text-dimmed">px</span>
+        <span class="text-xs text-dimmed">px</span>
       </template>
     </UInput>
     <div class="ml-1 flex shrink-0 items-center gap-0.5">
@@ -78,17 +78,21 @@ function handleToggleChecked() {
           :icon="(checked ?? true) ? 'i-lucide-eye' : 'i-lucide-eye-off'"
           :aria-label="(checked ?? true) ? '隐藏该列' : '显示该列'"
           variant="ghost"
-          size="xs"
+          size="sm"
           color="neutral"
           @click="handleToggleChecked"
         />
       </UTooltip>
-      <UDropdownMenu :items="pinActions" :content="{ align: 'end' }">
+      <UDropdownMenu
+        size="sm"
+        :items="pinActions"
+        :content="{ align: 'end' }"
+      >
         <UButton
           icon="i-lucide-ellipsis"
           :aria-label="text('列操作', 'Column actions')"
           variant="ghost"
-          size="xs"
+          size="sm"
           color="neutral"
         />
       </UDropdownMenu>

@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { computed, useTemplateRef } from 'vue'
 import { isEmptyString } from '#v/utils/string'
 import type { WhereQueryItem } from '#v/types'
@@ -32,6 +33,7 @@ defineExpose({
     input.value?.inputRef?.focus()
   }
 })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
@@ -42,10 +44,8 @@ defineExpose({
     :placeholder="`请输入${label.toString()}`"
     :disabled="disabled"
     color="neutral"
-    :ui="{
-      base: 'h-full',
-      trailing: 'pe-1'
-    }"
+    :size="tableAppearance.size"
+    class="[&_input]:h-full [&_[data-slot=trailing]]:pe-1"
     @keyup.enter="async () => {
       await triggerFetching?.()
     }"
@@ -54,11 +54,8 @@ defineExpose({
       <UButton
         color="neutral"
         variant="link"
-        size="sm"
+        :size="tableAppearance.size"
         icon="i-lucide-circle-x"
-        :ui="{
-          leadingIcon: 'size-3 text-dimmed'
-        }"
         aria-label="Clear input"
         @click="() => {
           queryValue = ''

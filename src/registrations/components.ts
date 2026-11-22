@@ -3,6 +3,7 @@ export const componentEntries = [
   { name: 'EditableCell', path: 'components/table/EditableCell.vue' },
   { name: 'AdvancedGrid', path: 'components/table/AdvancedGrid.vue' },
   { name: 'TableCellBadge', path: 'components/table/CellBadge.vue' },
+  { name: 'TableCellText', path: 'components/table/CellText.vue' },
   { name: 'ResourceTable', path: 'components/table/ResourceTable.vue' },
   { name: 'PageHeader', path: 'components/admin/PageHeader.vue' },
   { name: 'AnalyticsPanel', path: 'components/admin/AnalyticsPanel.vue' },
@@ -445,77 +446,77 @@ export const componentEntries = [
   },
   {
     name: 'TableQueryOrderNewer',
-    path: 'components/table/query/order/Newer.vue',
+    path: 'components/table/query/sort/Newer.vue',
     internal: true
   },
   {
     name: 'TableQueryOrder',
-    path: 'components/table/query/order/index.vue',
+    path: 'components/table/query/sort/index.vue',
     internal: true
   },
   {
     name: 'TableQueryOrderItem',
-    path: 'components/table/query/order/item.vue',
+    path: 'components/table/query/sort/item.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereDrawer',
-    path: 'components/table/query/where/Drawer.vue',
+    path: 'components/table/query/filter/Drawer.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereNewer',
-    path: 'components/table/query/where/Newer.vue',
+    path: 'components/table/query/filter/Newer.vue',
     internal: true
   },
   {
     name: 'TableQueryWhere',
-    path: 'components/table/query/where/index.vue',
+    path: 'components/table/query/filter/index.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemColumnPicker',
-    path: 'components/table/query/where/simple/item/ColumnPicker.vue',
+    path: 'components/table/query/filter/simple/item/ColumnPicker.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprPicker',
-    path: 'components/table/query/where/simple/item/OprPicker.vue',
+    path: 'components/table/query/filter/simple/item/OprPicker.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItem',
-    path: 'components/table/query/where/simple/item/index.vue',
+    path: 'components/table/query/filter/simple/item/index.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprAsyncSelect',
-    path: 'components/table/query/where/simple/item/opr/AsyncSelect.vue',
+    path: 'components/table/query/filter/simple/item/opr/AsyncSelect.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprDatePicker',
-    path: 'components/table/query/where/simple/item/opr/DatePicker.vue',
+    path: 'components/table/query/filter/simple/item/opr/DatePicker.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprInput',
-    path: 'components/table/query/where/simple/item/opr/Input.vue',
+    path: 'components/table/query/filter/simple/item/opr/Input.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprInputNumber',
-    path: 'components/table/query/where/simple/item/opr/InputNumber.vue',
+    path: 'components/table/query/filter/simple/item/opr/InputNumber.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOprSelect',
-    path: 'components/table/query/where/simple/item/opr/Select.vue',
+    path: 'components/table/query/filter/simple/item/opr/Select.vue',
     internal: true
   },
   {
     name: 'TableQueryWhereSimpleItemOpr',
-    path: 'components/table/query/where/simple/item/opr/index.vue',
+    path: 'components/table/query/filter/simple/item/opr/index.vue',
     internal: true
   },
   {

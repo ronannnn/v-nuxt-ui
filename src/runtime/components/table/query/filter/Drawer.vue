@@ -49,7 +49,7 @@ defineExpose({ focusField: (field: string) => queryRef.value?.focusField(field) 
     inset
     :close="false"
     :portal="`#${portalId}`"
-    :ui="{ content: '!absolute z-3 flex h-fit max-h-[calc(100%-2rem)] flex-col overflow-hidden' }"
+    class="absolute! z-3 flex h-fit max-h-[calc(100%-2rem)] flex-col overflow-hidden"
     @update:open="queryProps.onUpdateWhereQueryOpen"
   >
     <template #content>

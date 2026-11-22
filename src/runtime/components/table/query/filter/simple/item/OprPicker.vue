@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { ListboxItem } from '@nuxt/ui'
 import type { WhereQueryItem, WhereQueryOpr, WhereQueryOption } from '#v/types'
 import { computed, nextTick } from 'vue'
@@ -9,7 +10,6 @@ const props = defineProps<{
   options: WhereQueryOption<T>[]
   disabled?: boolean
   focus?: () => void
-  buttonClass?: string
 }>()
 
 const whereQueryItem = defineModel<WhereQueryItem<T>>('whereQueryItem', { required: true })
@@ -55,6 +55,7 @@ const currentLabel = computed(() => {
   if (!option.value?.type) return ''
   return useTableOpr().getOprNameByTypeAndOpr(option.value.type, modelValue.value as WhereQueryOpr)
 })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
@@ -64,15 +65,12 @@ const currentLabel = computed(() => {
     :items="items"
   >
     <UButton
-      size="sm"
+      :size="tableAppearance.size"
       color="neutral"
       variant="outline"
       :label="currentLabel"
       :disabled="disabled"
-      :ui="{
-        base: 'rounded-t-none',
-        label: 'text-dimmed'
-      }"
+      class="text-dimmed"
     />
   </ButtonDropdown>
 </template>

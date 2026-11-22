@@ -1,6 +1,6 @@
 # v-nuxt-ui
 
-面向 Nuxt 4.5+ 和 Nuxt UI 4.12+ 的 UI 库、交互示例与仓库内 Agent Skills。
+面向 Nuxt 4.5+ 和 Nuxt UI 4.13+ 的 UI 库、交互示例与仓库内 Agent Skills。
 
 | 入口 | 内容 |
 | --- | --- |

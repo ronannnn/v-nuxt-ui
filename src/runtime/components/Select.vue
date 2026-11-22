@@ -18,14 +18,6 @@ function onSelect(value: unknown) {
   props.afterSelect?.(Array.isArray(value) ? value.map(selected).filter((item): item is T => item !== undefined) : selected(value))
 }
 
-const ui = computed(() => ({
-  root: ['w-full min-w-0', props.roundedNone && 'rounded-none'].filter(Boolean).join(' '),
-  base: ['peer w-full min-w-0', props.multiple ? 'overflow-hidden !pe-7' : 'truncate'].join(' '),
-  content: 'min-w-fit',
-  tagsItem: 'max-w-full inline-flex min-w-0',
-  tagsInput: 'min-w-4 w-0'
-}))
-
 const inputMenuRef = useTemplateRef('inputMenu')
 
 function getInputElement() {
@@ -70,18 +62,20 @@ const showPlaceholder = computed(() => {
     color="neutral"
     delete-icon="i-lucide-trash"
     value-key="value"
-    :clear="{
-      ui: {
-        leadingIcon: 'size-3 text-dimmed'
-      }
-    }"
+    clear
     clear-icon="i-lucide-circle-x"
     :icon="icon"
     :disabled="disabled"
     open-on-focus
     trailing
     trailing-icon=""
-    :ui="ui"
+    class="w-full min-w-0 [&_[data-slot=base]]:w-full [&_[data-slot=base]]:min-w-0"
+    :class="[
+      roundedNone && 'rounded-none [&_[data-slot=base]]:rounded-none',
+      multiple
+        ? '[&_[data-slot=base]]:overflow-hidden [&_[data-slot=tagsItem]]:inline-flex [&_[data-slot=tagsItem]]:min-w-0 [&_[data-slot=tagsItem]]:max-w-full [&_[data-slot=tagsInput]]:w-0 [&_[data-slot=tagsInput]]:min-w-4'
+        : '[&_[data-slot=base]]:truncate'
+    ]"
     :content="{
       align: 'start'
     }"

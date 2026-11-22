@@ -10,7 +10,7 @@ import { useDate } from '#v/composables/useDate'
 import { dateFormat, TIME_ZONE } from '#v/constants/time'
 import { cloneJson } from '#v/utils/string'
 import { genTableExcel } from '#v/utils/excel'
-import TableQueryWhere from '#v/components/table/query/where/index.vue'
+import TableQueryWhere from '#v/components/table/query/filter/index.vue'
 
 const props = defineProps<{
   filename?: string

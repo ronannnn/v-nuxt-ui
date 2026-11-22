@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { OrderQueryOption, VColumn } from '#v/types'
 import type { CommandPaletteGroup } from '@nuxt/ui'
 import { ref, computed } from 'vue'
@@ -35,12 +36,13 @@ const unselectedOptions = computed(() => {
   ]
   return options
 })
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
   <UPopover v-model:open="popoverOpen">
     <UButton
-      size="sm"
+      :size="tableAppearance.size"
       icon="i-lucide-plus"
       variant="ghost"
       square
@@ -51,12 +53,9 @@ const unselectedOptions = computed(() => {
 
     <template #content>
       <UCommandPalette
-        size="sm"
+        :size="tableAppearance.size"
         :groups="unselectedOptions"
-        :input="{
-          size: 'xs'
-        }"
-        :ui="{ input: '[&>input]:h-8 [&>input]:text-sm' }"
+        :input="{ size: tableAppearance.size }"
         placeholder="搜索未选字段"
       />
     </template>

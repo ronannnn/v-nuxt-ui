@@ -1,4 +1,4 @@
-import { defineNuxtModule, createResolver, addComponent, addImports, addPlugin, addTypeTemplate } from '@nuxt/kit'
+import { defineNuxtModule, createResolver, addComponent, addImports, addPlugin, addTypeTemplate, tryResolveModule } from '@nuxt/kit'
 import { defu } from 'defu'
 import { componentEntries } from './registrations/components'
 import { importEntries } from './registrations/imports'
@@ -27,7 +27,7 @@ export default defineNuxtModule<ModuleOptions>({
     legacyComponents: true,
     features: { admin: true, flow: true, code: true }
   },
-  setup(options, nuxt) {
+  async setup(options, nuxt) {
     const { resolve } = createResolver(import.meta.url)
     const enabled = (feature?: string) => !feature || options.features?.[feature as keyof NonNullable<ModuleOptions['features']>] !== false
     // Preserve supported deep imports while keeping domain code together.
@@ -39,10 +39,16 @@ export default defineNuxtModule<ModuleOptions>({
       'constants/flow': 'flow/constants/flow',
       'components/SqlEditor.vue': 'code/components/SqlEditor.vue',
       'components/badge': 'code/components/badge',
+      'components/table/query/where': 'components/table/query/filter',
+      'components/table/query/order/newer.vue': 'components/table/query/sort/Newer.vue',
+      'components/table/query/order': 'components/table/query/sort',
       'composables/form/useFormUpdate': 'utils/form/display'
     })) nuxt.options.alias[`#v/${previous}`] = resolve(`./runtime/${current}`)
 
     nuxt.options.alias['#v'] = resolve('./runtime')
+    nuxt.options.alias['#v-resource-excel'] = resolve(await tryResolveModule('exceljs', import.meta.url)
+      ? './runtime/utils/excel'
+      : './runtime/utils/resourceExcelUnavailable')
     nuxt.options.alias['#v-code-editor'] = resolve(enabled('code') ? './runtime/code/components/SqlEditor.vue' : './runtime/components/FeatureUnavailable.vue')
     for (const entry of componentEntries) {
       if (!enabled('feature' in entry ? entry.feature : undefined)) continue

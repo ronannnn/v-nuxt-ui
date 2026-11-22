@@ -2,12 +2,6 @@ import type { VColumn } from '#v/types'
 import { triggerFileDownload } from './download/tagA'
 
 export async function genTableExcel<T>(columns: VColumn<T>[], data: T[], filenamePrefix: string) {
-  // Dynamic import to avoid SSR crash
-  const ExcelJs = (await import('exceljs')).default
-  // create sheet
-  const wb = new ExcelJs.Workbook()
-  const ws = wb.addWorksheet('Sheet1')
-
   const titleRow = columns.map(col => col.header)
   const rows: any[] = [titleRow]
   data.forEach((item) => {
@@ -42,14 +36,36 @@ export async function genTableExcel<T>(columns: VColumn<T>[], data: T[], filenam
     rows.push(row)
   })
 
+  await downloadExcel(rows, filenamePrefix)
+}
+
+export async function exportResourceExcel(
+  columns: { key: string, label: string }[],
+  rows: Record<string, unknown>[],
+  filename: string
+) {
+  const values = rows.map(row => columns.map(({ key }) => {
+    const value = row[key]
+    // Only scalar values go into cells; resource objects are JSON, not Excel formulas.
+    if (value == null) return ''
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value
+    return typeof value === 'object' ? JSON.stringify(value) : String(value)
+  }))
+  await downloadExcel([columns.map(column => column.label), ...values], filename, 60)
+}
+
+async function downloadExcel(rows: import('exceljs').CellValue[][], filenamePrefix: string, maxWidth = Infinity) {
+  const ExcelJs = (await import('exceljs')).default
+  const wb = new ExcelJs.Workbook()
+  const ws = wb.addWorksheet('Sheet1')
   ws.addRows(rows)
   // 设置列宽和字体
-  for (let colIdx = 1; colIdx <= titleRow.length; colIdx++) {
+  for (let colIdx = 1; colIdx <= (rows[0]?.length ?? 0); colIdx++) {
     let cellWidth = 10
     rows.forEach((_, rowIdx) => {
       cellWidth = Math.max(cellWidth, getVisualWidth(String(ws.getCell(rowIdx + 1, colIdx).value)))
     })
-    ws.getColumn(colIdx).width = cellWidth
+    ws.getColumn(colIdx).width = Math.min(cellWidth, maxWidth)
     ws.getColumn(colIdx).font = { name: '微软雅黑' }
   }
 

@@ -35,6 +35,11 @@ export default defineNuxtConfig({
     }
   },
 
+  ui: {
+    // The demo uses system fonts; Monaco bundles its own icon font.
+    fonts: false
+  },
+
   routeRules: {
     '/docs': { redirect: '/docs/getting-started', prerender: false }
   },

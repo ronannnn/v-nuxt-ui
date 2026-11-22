@@ -5,6 +5,8 @@ import type { VTableProps, TableHeaderProps, TablePaginationProps, WhereQueryPro
 import type { TableProps, ContextMenuItem } from '@nuxt/ui'
 import type { ColumnPinningState, ColumnSizingState } from '@tanstack/table-core'
 import { useTable } from './useTable'
+import { useTableDisplaySettings } from './useTableDisplaySettings'
+import { useTableAppearance } from './useTableAppearance'
 
 type TablePropsWithColumnState<T> = TableProps<T> & {
   columnPinning?: ColumnPinningState
@@ -77,6 +79,8 @@ export interface UseProTableViewReturn<T> {
 }
 
 export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn<T> {
+  const displaySettings = useTableDisplaySettings()
+  const tableAppearance = useTableAppearance()
   const {
     data,
     createRow,
@@ -97,18 +101,20 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
 
   // tr td class
   const thClass = computed(() => {
-    const classList: string[] = ['bg-default']
+    const classList: string[] = ['bg-default h-(--ui-table-header-height) py-0', tableAppearance.value.text]
     if (!props.singleRow) {
       classList.push('[&:has([role=checkbox])]:pe-2')
     }
     if (!props.singleColumn) {
       classList.push('border-b')
     }
+    if (displaySettings.value.verticalLines) classList.push('border-e border-default')
     return classList.join(' ')
   })
 
   const tdClass = computed(() => {
-    const classList: string[] = []
+    const { hover, rowLines, striped, verticalLines, wrap } = displaySettings.value
+    const classList: string[] = [tableAppearance.value.text, 'py-0 px-(--ui-table-cell-inset)']
     if (!props.singleRow) {
       classList.push('border-l first:border-l-0 [&:has([role=checkbox])]:pe-2')
     }
@@ -118,6 +124,14 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
         classList.push('[tr:last-child_td]:border-b-0')
       }
     }
+    if (!rowLines) classList.push('!border-b-0')
+    if (verticalLines) classList.push('border-e border-default')
+    if (striped) classList.push('group-even:bg-muted')
+    if (!hover) {
+      classList.push('group-hover:!bg-default', 'group-data-[selected=true]:group-hover:!bg-muted')
+      if (striped) classList.push('group-even:group-hover:!bg-muted')
+    }
+    classList.push(wrap ? 'whitespace-normal wrap-anywhere' : 'whitespace-nowrap')
     return classList.join(' ')
   })
 
@@ -143,10 +157,23 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
     showRightPinnedShadow.value ? PINNED_SHADOW_CLASSES.right.show : PINNED_SHADOW_CLASSES.right.hide
   ])
 
-  const tblClasses = computed(() => [pinnedShadowClasses.value, EXPANDED_ROW_CLASS, PINNED_POSITION_CLASS, PINNED_HOVER_CLASS, PINNED_SELECTED_CLASS, hasVerticalOverflow.value && HIDE_LAST_ROW_BORDER_CLASS])
+  const tblClasses = computed(() => [pinnedShadowClasses.value, EXPANDED_ROW_CLASS, PINNED_POSITION_CLASS, displaySettings.value.hover && PINNED_HOVER_CLASS, PINNED_SELECTED_CLASS, hasVerticalOverflow.value && HIDE_LAST_ROW_BORDER_CLASS])
   const tblUi = computed(() => ({ root: TABLE_ROOT_CLASS, thead: TABLE_HEAD_CLASS, th: thClass.value, td: tdClass.value }))
   const tblProps = computed<TableProps<T>>(() => ({
     ...baseTblProps.value,
+    sticky: displaySettings.value.sticky,
+    columnSizingOptions: {
+      ...baseTblProps.value.columnSizingOptions,
+      enableColumnResizing: displaySettings.value.resizable
+    },
+    style: {
+      '--ui-table-header-height': `${tableAppearance.value.headerHeight}px`,
+      '--ui-table-cell-inset': `${tableAppearance.value.cellInset}px`
+    },
+    meta: {
+      ...baseTblProps.value.meta,
+      style: { td: { height: `${displaySettings.value.rowHeight}px` } }
+    },
     columnSizing: columnSizing.value
   }) as TablePropsWithColumnState<T>)
 
@@ -415,9 +442,12 @@ export function useProTableView<T>(props: VTableProps<T>): UseProTableViewReturn
     ])
 
     rows.forEach((row) => {
-      updateExpandedStickyRow(row, headerBottom)
+      if (displaySettings.value.sticky) updateExpandedStickyRow(row, headerBottom)
+      else resetExpandedStickyRow(row)
     })
   }
+
+  watch([() => displaySettings.value.sticky, () => tableAppearance.value.headerHeight], updateExpandedStickyRows, { flush: 'post' })
 
   function handleScroll(e: Event) {
     const target = e.target as HTMLElement

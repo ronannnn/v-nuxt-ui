@@ -57,6 +57,7 @@ export function useTableColumns<T>(props: {
     id: 'select',
     header: ({ table }) =>
       h(UCheckbox, {
+        'size': 'md',
         'modelValue': table.getIsSomePageRowsSelected()
           ? 'indeterminate'
           : table.getIsAllPageRowsSelected(),
@@ -66,6 +67,7 @@ export function useTableColumns<T>(props: {
       }),
     cell: ({ row }) =>
       h(UCheckbox, {
+        'size': 'md',
         'modelValue': row.getIsSelected() ? true : row.getIsSomeSelected() ? 'indeterminate' : false,
         'onUpdate:modelValue': (value: unknown) => row.toggleSelected(Boolean(value)),
         'ariaLabel': '选择行'

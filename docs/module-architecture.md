@@ -16,6 +16,8 @@
 
 内部代码直接引用定义文件，不经聚合入口加载其他功能。旧的 `#v/components/sys`、`#v/composables/api/sys`、flow、SQL、badge 和表单 diff 导入通过 Nuxt alias 保留；公开类型仍可从 `v-nuxt-ui/types` 导入。
 
+表格查询组件集中在 `components/table/query`，条件和排序分别位于 `filter`、`sort`。原有 `query/where`、`query/order` 导入路径和组件注册名仍可使用。
+
 ## 功能开关
 
 ```ts

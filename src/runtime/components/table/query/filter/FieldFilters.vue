@@ -2,13 +2,12 @@
 import { computed, useId, nextTick } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import type { WhereQuery, WhereQueryOption, WhereQueryItem } from '#v/types'
-import OriginalField from './query/where/simple/item/index.vue'
+import OriginalField from './simple/item/index.vue'
 import Dnd from '#v/components/Dnd.client.vue'
-import QueryAdd from './QueryAdd.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import { tableWhereQueryItemIconMap } from '#v/constants/table'
 
-const props = defineProps<{ options: WhereQueryOption<T>[], columns?: number, submit: () => Promise<void>, advancedAvailable?: boolean, hasAdvanced?: boolean, externalAdd?: boolean }>()
-const emit = defineEmits<{ addAdvanced: [] }>()
+const props = defineProps<{ options: WhereQueryOption<T>[], columns?: number, submit: () => Promise<void> }>()
 const model = defineModel<WhereQuery<T>>()
 const { text } = useLibraryLocale()
 const dragGroup = `field-filters-${useId()}`
@@ -34,7 +33,7 @@ async function focusField(field: string) {
 const available = computed(() => props.options.filter(option => !rows.value.some(row => row.field === option.field)))
 const addItems = computed(() => available.value.map(option => ({
   label: option.label,
-  icon: option.type === 'select' ? 'i-lucide-list-filter' : option.type === 'date-picker' ? 'i-lucide-calendar' : option.type === 'input-number' ? 'i-lucide-hash' : 'i-lucide-text',
+  icon: tableWhereQueryItemIconMap.get(option.type),
   onSelect: () => {
     void focusField(String(option.field))
   }
@@ -62,14 +61,7 @@ function move(field: string, section: 'preferred' | 'other') {
 </script>
 
 <template>
-  <div class="@container space-y-4">
-    <QueryAdd
-      v-if="(!externalAdd || (!rows.length && !hasAdvanced)) && (available.length || advancedAvailable)"
-      :items="addItems"
-      :empty="!rows.length && !hasAdvanced"
-      :label="text('添加条件', 'Add condition')"
-      :actions="advancedAvailable ? [{ label: text('高级查询', 'Advanced filter'), icon: 'i-lucide-list-filter', onSelect: () => emit('addAdvanced') }] : []"
-    />
+  <div v-if="rows.length" class="@container space-y-4">
     <template v-for="section in sections" :key="section.key">
       <div v-if="section.items.length" class="space-y-2">
         <h4 v-if="sections.every(group => group.items.length)" class="text-xs font-medium text-dimmed">
@@ -79,8 +71,8 @@ function move(field: string, section: 'preferred' | 'other') {
           :model-value="section.items"
           :group="dragGroup"
           handle=".where-query-handle"
-          class="grid grid-cols-1 gap-3"
-          :class="columns ? '@md:grid-cols-[repeat(var(--filter-columns),minmax(0,1fr))]' : '@lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4'"
+          class="grid grid-cols-1 gap-2"
+          :class="columns ? '@lg:grid-cols-[repeat(var(--filter-columns),minmax(0,1fr))]' : '@2xl:grid-cols-2 @4xl:grid-cols-3 @6xl:grid-cols-4'"
           :style="{ '--filter-columns': columns }"
           @update:model-value="reorder(section.key, $event)"
         >
@@ -93,7 +85,7 @@ function move(field: string, section: 'preferred' | 'other') {
             :section="section.key"
             :trigger-fetching="submit"
             handle-class-name="where-query-handle"
-            :class="options.find(option => option.field === item.field)?.type === 'date-picker' ? 'col-span-full' : ''"
+            :class="options.find(option => option.field === item.field)?.type === 'date-picker' && ['col-span-full', !columns && '@6xl:col-span-2']"
             :on-remove="field => model = { ...model, items: rows.filter(row => row.field !== field) }"
             @update:where-query-item="update"
             @move-section="move"

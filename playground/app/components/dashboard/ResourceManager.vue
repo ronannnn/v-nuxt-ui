@@ -3,8 +3,10 @@ import { h } from 'vue'
 import * as z from 'zod'
 import type { TableColumn, DropdownMenuItem } from '@nuxt/ui'
 import TableCellBadge from '#v/components/table/CellBadge.vue'
+import TableCellText from '#v/components/table/CellText.vue'
 import { InfraError } from '#v/infra/client'
 import { createDirtyPatch } from '#v/infra/query'
+import { TIME_ZONE } from '#v/constants/time'
 import type { ResourcePermission } from '#v/infra/contracts'
 import type { VFormFieldProps } from '#v/types'
 import { adminResources, type DemoRow } from '../../../shared/resources'
@@ -25,11 +27,29 @@ onMounted(async () => {
     canManageAccess.value = false
   }
 })
-function accessRowItems(row: DemoRow): DropdownMenuItem[] {
-  if (!canManageAccess.value) return []
-  if (props.resource === 'users') return [{ label: text('角色与权限', 'Roles & access'), icon: 'i-lucide-shield-check', to: `/examples/manage/policies?tab=bindings&user=${row.id}` }]
-  if (props.resource === 'roles') return [{ label: text('角色成员与权限', 'Members & access'), icon: 'i-lucide-users', to: `/examples/manage/policies?tab=bindings&role=${row.id}` }]
-  return []
+function rowMenuItems(row: DemoRow): DropdownMenuItem[] {
+  if (props.resource === 'roles' && canManageAccess.value) {
+    return [{ label: text('角色成员与权限', 'Members & access'), icon: 'i-lucide-users', to: `/examples/manage/policies?tab=bindings&role=${row.id}` }]
+  }
+  if (props.resource !== 'users') return []
+  const copyItems: DropdownMenuItem[] = [
+    { label: text('用户 ID', 'User ID'), icon: 'i-lucide-hash', onSelect: () => copyUserValue(String(row.id)) }
+  ]
+  if (row.username) copyItems.push({ label: text('用户名', 'Username'), icon: 'i-lucide-user', onSelect: () => copyUserValue(row.username) })
+  if (row.email) copyItems.push({ label: text('邮箱', 'Email'), icon: 'i-lucide-mail', onSelect: () => copyUserValue(row.email) })
+  return [
+    { type: 'label', label: text('用户工具', 'User tools') },
+    ...(canManageAccess.value ? [{ label: text('角色与权限', 'Roles & access'), icon: 'i-lucide-shield-check', to: `/examples/manage/policies?tab=bindings&user=${row.id}` }] : []),
+    { label: text('复制信息', 'Copy information'), icon: 'i-lucide-copy', children: copyItems }
+  ]
+}
+async function copyUserValue(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.add({ title: text('已复制', 'Copied'), color: 'success', icon: 'i-lucide-check' })
+  } catch {
+    toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
+  }
 }
 const table = useTemplateRef('table')
 const form = useTemplateRef('form')
@@ -91,16 +111,14 @@ function valueLabel(key: string, value: unknown) {
       ? '—'
       : String(value)
 }
+function textCell(value: string, className?: string) {
+  return h(TableCellText, { text: value, class: className })
+}
 const columns = computed<TableColumn<DemoRow>[]>(() => [
   {
     accessorKey: 'id',
     header: 'ID',
-    cell: ({ row }) =>
-      h(
-        'span',
-        { class: 'tabular-nums' },
-        `#${String(row.original.id).padStart(4, '0')}`
-      )
+    cell: ({ row }) => textCell(`#${String(row.original.id).padStart(4, '0')}`, 'tabular-nums')
   },
   ...config.value.fields
     .filter(f => f.type !== 'textarea')
@@ -123,26 +141,17 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
             () => valueLabel(field.key, value)
           )
         if (field.key === 'amount')
-          return h(
-            'span',
-            { class: 'font-medium tabular-nums' },
+          return textCell(
             number(value, {
               style: 'currency',
               currency: 'CNY',
               maximumFractionDigits: 0
-            })
+            }),
+            'font-medium tabular-nums'
           )
         if (field.key.endsWith('At'))
-          return h(
-            'span',
-            { class: 'tabular-nums whitespace-nowrap' },
-            new Date(value).toLocaleString(locale.value)
-          )
-        return h(
-          'span',
-          { class: '' },
-          valueLabel(field.key, value)
-        )
+          return textCell(new Date(value).toLocaleString(locale.value, { timeZone: TIME_ZONE }), 'tabular-nums')
+        return textCell(valueLabel(field.key, value))
       }
     })),
   ...(config.value.fields.some(f => f.key === 'createdAt')
@@ -152,11 +161,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
           accessorKey: 'createdAt',
           header: text('创建日期', 'Created'),
           cell: ({ row }: any) =>
-            h(
-              'span',
-              { class: 'whitespace-nowrap tabular-nums' },
-              new Date(row.original.createdAt).toLocaleDateString(locale.value)
-            )
+            textCell(new Date(row.original.createdAt).toLocaleDateString(locale.value, { timeZone: TIME_ZONE }), 'tabular-nums')
         }
       ])
 ])
@@ -243,15 +248,16 @@ async function showDetail(row: DemoRow) {
   <div :class="embedded ? 'space-y-5' : 'flex min-h-0 flex-1 flex-col overflow-hidden'">
     <ProResourceTable
       ref="table"
-      :key="resource"
+      :key="settingsKey"
       :source="source"
       :fill="!embedded"
       :columns="columns"
+      :title="text(...config.label)"
       :settings-key="settingsKey"
       :search-fields="config.search"
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
-      :row-menu-items="accessRowItems"
+      :row-menu-items="rowMenuItems"
       :expandable="!['menus', 'departments'].includes(resource)"
       :tree="['menus', 'departments'].includes(resource)"
       @create="edit()"
@@ -261,9 +267,6 @@ async function showDetail(row: DemoRow) {
     >
       <template v-if="!embedded" #toolbar-start>
         <DashboardWorkspaceHeading />
-      </template>
-      <template v-if="!embedded" #toolbar-end="{ actions, size }">
-        <DashboardWorkspaceActions :table-actions="actions" :size="size" />
       </template>
       <template #expanded="{ row }">
         <DashboardResourceExpansion :row="row.original" :config="config" :value-label="valueLabel" />

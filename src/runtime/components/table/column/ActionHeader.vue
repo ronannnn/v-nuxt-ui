@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { ref } from 'vue'
 import HeaderTrigger from './HeaderTrigger.vue'
 import { useColumnActions, type ColumnActionProps } from './useColumnActions'
@@ -6,15 +7,15 @@ import { useColumnActions, type ColumnActionProps } from './useColumnActions'
 const props = defineProps<ColumnActionProps>()
 const open = ref(false)
 const { dropdownItems, onCloseAutoFocus } = useColumnActions(props)
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
   <UDropdownMenu
     v-model:open="open"
-    size="sm"
+    :size="tableAppearance.size"
     :items="dropdownItems"
     :content="{ align: 'start', onCloseAutoFocus }"
-    :ui="{ content: 'min-w-52' }"
   >
     <HeaderTrigger
       :label="label"

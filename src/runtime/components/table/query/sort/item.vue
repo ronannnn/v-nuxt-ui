@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { OrderQueryOpr, OrderQueryOption, VColumn } from '#v/types'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { computed } from 'vue'
@@ -52,10 +53,11 @@ const unselectedOptions = computed(() => {
 const onToggleOrderType = () => {
   emit('change', props.field, props.opr === 'asc' ? 'desc' : 'asc')
 }
+const tableAppearance = useTableAppearance()
 </script>
 
 <template>
-  <UFieldGroup size="sm">
+  <UFieldGroup :size="tableAppearance.size">
     <UButton
       variant="outline"
       icon="i-lucide-grip-vertical"
@@ -66,14 +68,13 @@ const onToggleOrderType = () => {
     />
     <UDropdownMenu
       :items="unselectedOptions"
-      size="sm"
-      :ui="{ content: 'w-54' }"
+      :size="tableAppearance.size"
       :disabled="disabled"
     >
       <UButton
         variant="outline"
         color="neutral"
-        size="sm"
+        :size="tableAppearance.size"
         :disabled="disabled"
       >
         {{ selectedLabel }}
@@ -83,14 +84,14 @@ const onToggleOrderType = () => {
       :icon="props.opr === 'asc' ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-wide-narrow'"
       color="neutral"
       variant="outline"
-      size="sm"
+      :size="tableAppearance.size"
       :disabled="disabled"
       @click="onToggleOrderType"
     >
       {{ props.opr === 'asc' ? '升序' : '降序' }}
     </UButton>
     <UButton
-      size="xs"
+      :size="tableAppearance.size"
       icon="i-lucide-x"
       variant="outline"
       color="neutral"

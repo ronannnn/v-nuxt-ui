@@ -37,6 +37,17 @@ for (const resource of resources) {
   assert.ok(result.data.data.total > 0)
   checked++
 }
+const dateBounds = { start: '2026-11-05T16:00:00.000Z', end: '2026-11-06T16:00:00.000Z', includeEnd: false }
+const allUsers = await request('/users/query', 'POST', { page: { number: 1, size: 500 } })
+const usersInDay = await request('/users/query', 'POST', {
+  filter: { field: 'createdAt', op: 'between', value: dateBounds },
+  page: { number: 1, size: 500 }
+})
+const expectedUsers = allUsers.data.data.items.filter(({ createdAt }) =>
+  Date.parse(createdAt) >= Date.parse(dateBounds.start) && Date.parse(createdAt) < Date.parse(dateBounds.end)
+)
+assert.deepEqual(usersInDay.data.data.items.map(({ id }) => id), expectedUsers.map(({ id }) => id))
+checked++
 const input = {
   title: 'Contract verification',
   customer: 'Mock customer',
