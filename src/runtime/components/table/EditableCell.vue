@@ -15,12 +15,23 @@ const value = ref<string | number>(props.modelValue)
 const busy = ref(false)
 const error = ref('')
 const input = useTemplateRef('input')
+const triggerButton = useTemplateRef<HTMLButtonElement>('triggerButton')
 watch(
   () => props.modelValue,
   (next) => {
     if (!editing.value) value.value = next
   }
 )
+async function restoreTriggerFocus() {
+  await nextTick()
+  triggerButton.value?.focus()
+}
+async function cancel() {
+  if (busy.value) return
+  editing.value = false
+  error.value = ''
+  await restoreTriggerFocus()
+}
 async function begin() {
   if (props.disabled) return
   value.value = props.modelValue
@@ -31,9 +42,14 @@ async function begin() {
 }
 async function commit() {
   if (busy.value) return
+  if (props.type === 'number' && String(value.value).trim() === '') {
+    error.value = text('请输入有效数字', 'Enter a valid number')
+    return
+  }
   const next = props.type === 'number' ? Number(value.value) : value.value
   if (next === props.modelValue) {
     editing.value = false
+    await restoreTriggerFocus()
     return
   }
   if (typeof next === 'number' && !Number.isFinite(next)) {
@@ -45,6 +61,7 @@ async function commit() {
   try {
     await props.save(next)
     editing.value = false
+    await restoreTriggerFocus()
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -65,7 +82,7 @@ async function commit() {
         :aria-label="label ?? text('编辑单元格', 'Edit cell')"
         @update:model-value="value = $event"
         @keydown.enter.prevent="commit"
-        @keydown.escape="editing = false"
+        @keydown.escape.prevent="cancel"
       /><UButton
         icon="i-lucide-check"
         size="xs"
@@ -79,7 +96,7 @@ async function commit() {
         size="xs"
         :disabled="busy"
         :aria-label="text('取消编辑', 'Cancel editing')"
-        @click="editing = false"
+        @click="cancel"
       />
     </div>
     <p
@@ -92,13 +109,14 @@ async function commit() {
   </div>
   <button
     v-else
+    ref="triggerButton"
     type="button"
-    class="group flex items-center gap-2 rounded px-1 py-1 text-left hover:bg-elevated disabled:cursor-default disabled:hover:bg-transparent"
+    class="group flex min-h-7 min-w-10 items-center gap-2 rounded px-1 py-1 text-left hover:bg-elevated disabled:cursor-default disabled:hover:bg-transparent"
     :disabled="disabled"
-    :aria-label="`${label ?? text('编辑', 'Edit')} ${modelValue}`"
+    :aria-label="`${label ?? text('编辑', 'Edit')} ${modelValue === '' || modelValue == null ? '—' : modelValue}`"
     @click="begin"
   >
-    <span>{{ modelValue }}</span><UIcon
+    <span>{{ modelValue === '' || modelValue == null ? '—' : modelValue }}</span><UIcon
       v-if="!disabled"
       name="i-lucide-pencil"
       class="size-3 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"

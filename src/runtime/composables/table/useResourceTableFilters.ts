@@ -1,9 +1,8 @@
 import { computed, ref, shallowRef, type ShallowRef } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { FieldMetadata, Filter } from '#v/infra/contracts'
-import type { WhereQuery } from '#v/types'
 import { expandDateListFilters, filterPanelWidth } from '#v/components/table/query/filter/filterConditions'
-import { compactResourceFilters, restoreResourceFilterDraft } from '#v/utils/resourceWhere'
+import { compactResourceFilters, restoreResourceFilterDraft, type LegacyWhereQuery } from '#v/utils/resourceWhere'
 
 interface SavedFilterGroup<T> {
   name: string
@@ -12,7 +11,7 @@ interface SavedFilterGroup<T> {
   logic?: 'and' | 'or'
   mode?: 'simple' | 'advanced'
   combined?: boolean
-  simpleQuery?: WhereQuery<T>
+  simpleQuery?: LegacyWhereQuery<T>
   format?: 'rules'
 }
 

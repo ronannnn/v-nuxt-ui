@@ -8,6 +8,7 @@ import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 const props = defineProps<{
   data: T[]
   columns: TableColumn<T>[]
+  rowKey?: string
   treeField?: string
   labelField?: string
   groupBy?: string
@@ -17,47 +18,50 @@ const props = defineProps<{
 const { text } = useLibraryLocale()
 const expanded = ref<true | Record<string, boolean>>({})
 const grouping = computed(() => (props.groupBy ? [props.groupBy] : []))
+const rowIdOf = (row: T) => String(row[props.rowKey ?? 'id'])
 const columns = computed(() =>
-  props.columns.map((col, index) =>
-    index > 0
-      ? col
-      : ({
-          ...col,
-          cell: ({ row, getValue }: any) =>
+  props.columns.map((col, index) => {
+    if (index > 0 || (!props.treeField && !props.groupBy && typeof col.cell === 'function')) return col
+    return {
+      ...col,
+      cell: (ctx: any) =>
+        h(
+          'div',
+          {
+            class: 'flex items-center gap-2',
+            style: { paddingLeft: `${ctx.row.depth * 20}px` }
+          },
+          [
+            ctx.row.getCanExpand()
+              ? h(UButton, {
+                  'icon': ctx.row.getIsExpanded()
+                    ? 'i-lucide-chevron-down'
+                    : 'i-lucide-chevron-right',
+                  'color': 'neutral',
+                  'variant': 'ghost',
+                  'size': 'xs',
+                  'aria-expanded': ctx.row.getIsExpanded(),
+                  'aria-label': ctx.row.getIsExpanded()
+                    ? text('折叠分组', 'Collapse group')
+                    : text('展开分组', 'Expand group'),
+                  'onClick': () => ctx.row.toggleExpanded()
+                })
+              : h('span', { class: 'w-6' }),
             h(
-              'div',
-              {
-                class: 'flex items-center gap-2',
-                style: { paddingLeft: `${row.depth * 20}px` }
-              },
-              [
-                row.getCanExpand()
-                  ? h(UButton, {
-                      'icon': row.getIsExpanded()
-                        ? 'i-lucide-chevron-down'
-                        : 'i-lucide-chevron-right',
-                      'color': 'neutral',
-                      'variant': 'ghost',
-                      'size': 'xs',
-                      'aria-label': text('展开分组', 'Expand group'),
-                      'onClick': () => row.toggleExpanded()
-                    })
-                  : h('span', { class: 'w-6' }),
-                h(
-                  'span',
-                  { class: row.getCanExpand() ? 'font-medium' : '' },
-                  row.getIsGrouped()
-                    ? `${row.groupingValue} (${row.subRows.length})`
-                    : String(
-                        props.labelField
-                          ? row.original[props.labelField]
-                          : (getValue() ?? '')
-                      )
-                )
-              ]
+              'span',
+              { class: ctx.row.getCanExpand() ? 'font-medium' : '' },
+              ctx.row.getIsGrouped()
+                ? `${ctx.row.groupingValue} (${ctx.row.subRows.length})`
+                : String(
+                    props.labelField
+                      ? ctx.row.original[props.labelField]
+                      : (ctx.getValue() ?? '')
+                  )
             )
-        } as TableColumn<T>)
-  )
+          ]
+        )
+    } as TableColumn<T>
+  })
 )
 const children = (row: T) =>
   props.treeField ? (row[props.treeField] as T[] | undefined) : undefined
@@ -75,6 +79,7 @@ const children = (row: T) =>
         size="xs"
         color="neutral"
         variant="outline"
+        :aria-expanded="expanded === true"
         :label="
           expanded === true
             ? text('全部折叠', 'Collapse all')
@@ -94,7 +99,7 @@ const children = (row: T) =>
         groupedColumnMode: false
       }"
       :get-sub-rows="children"
-      :get-row-id="(row) => String(row.id)"
+      :get-row-id="rowIdOf"
       :virtualize="virtualize ? { estimateSize: 49, overscan: 8 } : false"
       sticky
       :style="{ maxHeight: `${height ?? 520}px` }"
@@ -108,7 +113,7 @@ const children = (row: T) =>
 </template>
 
 <style scoped>
-:deep(tr:has(> td[colspan])) {
+:deep(tbody > tr > td[colspan]:empty) {
   display: none;
 }
 </style>

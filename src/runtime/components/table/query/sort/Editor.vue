@@ -34,13 +34,15 @@ const addItems = computed<DropdownMenuItem[]>(() => available.value.map(field =>
   icon: field.icon ?? 'i-lucide-text',
   disabled: props.loading,
   onSelect: (event) => {
-    // Retain the open state when replacing the initial menu with the editor.
+    // Keep the overlay open when swapping the field menu for the editor.
     if (!showEditor.value) event.preventDefault()
     editing.value = true
     draft.value = [...draft.value, { field: field.value, direction: 'asc' }]
   }
 })))
-const initialItems = computed(() => addItems.value.length ? addItems.value : [{ label: text('没有可排序的字段', 'No sortable fields'), disabled: true }])
+const initialItems = computed(() => addItems.value.length
+  ? addItems.value
+  : [{ label: text('没有可排序的字段', 'No sortable fields'), disabled: true }])
 const sortActions = computed<ToggleGroupItem[]>(() => [
   { 'label': text('升序', 'Asc'), 'aria-label': text('升序', 'Ascending'), 'value': 'asc', 'icon': 'i-lucide-arrow-up-narrow-wide' },
   { 'label': text('降序', 'Desc'), 'aria-label': text('降序', 'Descending'), 'value': 'desc', 'icon': 'i-lucide-arrow-down-wide-narrow' },
@@ -49,7 +51,7 @@ const sortActions = computed<ToggleGroupItem[]>(() => [
     'aria-label': text('移除排序', 'Remove sort'),
     'value': 'remove',
     'icon': 'i-lucide-trash-2',
-    'color': 'error'
+    'class': 'hover:bg-error/10 hover:text-error'
   }
 ])
 function update(index: number, rule: Sort) {
@@ -102,13 +104,19 @@ const tableAppearance = useTableAppearance()
   <QueryPanel
     v-else
     v-model:open="open"
+    :width="432"
     :title="text('排序', 'Sort')"
     :close-label="text('关闭排序', 'Close sorting')"
-    :apply-label="text('应用排序', 'Apply sort')"
+    :apply-label="!draft.length && model.length ? text('清除排序', 'Clear sort') : text('应用排序', 'Apply sort')"
     apply-icon="i-lucide-check"
-    :count="draft.length"
     :loading="loading"
     :clear-disabled="!draft.length"
+    :apply-disabled="!draft.length && !model.length"
+    :empty-state="!draft.length ? {
+      icon: 'i-lucide-arrow-up-down',
+      title: text('暂无排序条件', 'No sort rules'),
+      description: model.length ? text('清除排序后将恢复默认顺序。', 'Clear the applied sort to restore the default order.') : undefined
+    } : undefined"
     @apply="apply"
     @clear="draft = []"
   >
@@ -116,10 +124,11 @@ const tableAppearance = useTableAppearance()
       <ReuseTrigger />
     </template>
     <Dnd
+      v-if="draft.length"
       v-model="draft"
       handle=".sort-rule-handle"
       :sort="canReorder"
-      class="space-y-2 empty:hidden"
+      class="space-y-2"
     >
       <div v-for="(rule, index) in draft" :key="rule.field" class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
         <UButton
@@ -147,7 +156,7 @@ const tableAppearance = useTableAppearance()
         />
         <UToggleGroup
           :size="tableAppearance.size"
-          class="col-start-2 justify-self-start @min-[22rem]:col-start-auto"
+          class="col-start-2 justify-self-start gap-0.5 @min-[22rem]:col-start-auto [&_[data-slot=item]]:gap-1 [&_[data-slot=item]]:px-1.5"
           :model-value="rule.direction"
           :items="sortActions"
           :aria-label="text('排序操作', 'Sort actions')"

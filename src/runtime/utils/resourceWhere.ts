@@ -1,9 +1,18 @@
-import type { WhereQuery, WhereQueryItem } from '../types/query'
 import type { Filter, ValueOperator } from '../infra/contracts'
 
+export interface LegacyWhereQueryItem<T = any> {
+  field: keyof T | string
+  opr?: string
+  value?: any
+}
+
+export interface LegacyWhereQuery<T = any> {
+  items?: LegacyWhereQueryItem<T>[]
+}
+
 /** Adapt the original field filters without treating false or zero as empty. */
-export function resourceWhereFilters<T>(query?: WhereQuery<T>): Filter[] {
-  return (query?.items ?? []).flatMap((item: WhereQueryItem<T>): Filter[] => {
+export function resourceWhereFilters<T>(query?: LegacyWhereQuery<T>): Filter[] {
+  return (query?.items ?? []).flatMap((item: LegacyWhereQueryItem<T>): Filter[] => {
     const field = String(item.field)
     const opr = item.opr
     if (!opr) return []
@@ -53,7 +62,7 @@ export function compactResourceFilters(filters: Filter[]): Filter[] {
 }
 
 /** Field filters and advanced groups are independent constraints, applied together. */
-export function combineResourceFilters<T>(query: WhereQuery<T> | undefined, advanced: Filter[], logic: 'and' | 'or' = 'and'): Filter | undefined {
+export function combineResourceFilters<T>(query: LegacyWhereQuery<T> | undefined, advanced: Filter[], logic: 'and' | 'or' = 'and'): Filter | undefined {
   const conditions = resourceWhereFilters(query)
   const groups = compactResourceFilters(advanced)
   if (groups.length) conditions.push(logic === 'or' ? { or: groups } : { and: groups })
@@ -66,7 +75,7 @@ export function restoreResourceFilterDraft<T>(view: {
   logic?: 'and' | 'or'
   mode?: 'simple' | 'advanced'
   combined?: boolean
-  simpleQuery?: WhereQuery<T>
+  simpleQuery?: LegacyWhereQuery<T>
 }): { rules: Filter[], logic: 'and' | 'or' } {
   const fields = view.combined || view.mode === 'simple' ? resourceWhereFilters(view.simpleQuery) : []
   const rules = view.combined || view.mode !== 'simple' ? compactResourceFilters(view.rules) : []

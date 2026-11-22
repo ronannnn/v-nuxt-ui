@@ -32,27 +32,35 @@ export function filterOperators(field?: FieldMetadata) {
   return operators.filter(op => op !== 'in' && op !== 'not_in')
 }
 
+function dayRangeFilter(field: string, day: string, operators: readonly string[]): Filter {
+  const date = parseDate(day)
+  const start = date.toDate(TIME_ZONE).toISOString()
+  const end = date.add({ days: 1 }).toDate(TIME_ZONE).toISOString()
+  return operators.includes('between')
+    ? { field, op: 'between', value: { start, end, includeEnd: false } }
+    : { and: [{ field, op: 'gte', value: start }, { field, op: 'lt', value: end }] }
+}
+
 /** Datetime values chosen in the calendar represent whole days in the table's time zone. */
 export function expandDateListFilters(filter: Filter, fields: ReadonlyMap<string, FieldMetadata>): Filter {
   if ('and' in filter) return { and: filter.and.map(rule => expandDateListFilters(rule, fields)) }
   if ('or' in filter) return { or: filter.or.map(rule => expandDateListFilters(rule, fields)) }
   if ('not' in filter) return { not: expandDateListFilters(filter.not, fields) }
-  if (!('field' in filter) || (filter.op !== 'in' && filter.op !== 'not_in') || !Array.isArray(filter.value)) return filter
+  if (!('field' in filter)) return filter
   const { field, op, value } = filter
   const metadata = fields.get(field)
   const operators = metadata?.operators ?? []
   if (metadata?.type !== 'datetime' || !supportsDayRange(operators)) return filter
 
+  if ((op === 'eq' || op === 'ne') && typeof value === 'string' && parseDateStrict(value).isValid()) {
+    const range = dayRangeFilter(field, value, operators)
+    return op === 'eq' ? range : { not: range }
+  }
+  if ((op !== 'in' && op !== 'not_in') || !Array.isArray(value)) return filter
+
   const days = value.filter((item): item is string => typeof item === 'string' && parseDateStrict(item).isValid())
   if (!days.length) return filter
-  const ranges: Filter[] = days.map((day) => {
-    const date = parseDate(day)
-    const start = date.toDate(TIME_ZONE).toISOString()
-    const end = date.add({ days: 1 }).toDate(TIME_ZONE).toISOString()
-    return operators.includes('between')
-      ? { field, op: 'between', value: { start, end, includeEnd: false } }
-      : { and: [{ field, op: 'gte', value: start }, { field, op: 'lt', value: end }] }
-  })
+  const ranges: Filter[] = days.map(day => dayRangeFilter(field, day, operators))
   const exactValues = value.filter(item => typeof item !== 'string' || !days.includes(item))
   if (exactValues.length && op === 'in') ranges.push({ ...filter, value: exactValues })
   const matches = ranges.length === 1 ? ranges[0]! : { or: ranges }
@@ -64,8 +72,8 @@ export function expandDateListFilters(filter: Filter, fields: ReadonlyMap<string
 
 function filterRuleWidth(rule: Filter, connectorWidth: number): number {
   if ('and' in rule || 'or' in rule) {
-    // Include the parent connector, the group's padding, and its remove button.
-    return filterRowsWidth('and' in rule ? rule.and : rule.or) + 64 + connectorWidth
+    // Leave room for the parent connector and the nested group's inset.
+    return filterRowsWidth('and' in rule ? rule.and : rule.or) + 32 + connectorWidth
   }
   if (!('field' in rule) || rule.op.startsWith('is_')) return 448
   if (rule.op === 'between') return 576 + connectorWidth

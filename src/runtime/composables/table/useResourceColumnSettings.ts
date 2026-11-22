@@ -37,11 +37,14 @@ export function useResourceColumnSettings<T>(
   })
   const pinning = computed({
     get: () => ({
-      left: [...fixedLeft(), ...preferences.value.pinning.left.filter(key => !fixedColumns.has(key))],
-      right: [...preferences.value.pinning.right.filter(key => !fixedColumns.has(key)), 'actions']
+      left: [...fixedLeft(), ...(preferences.value.pinning?.left ?? []).filter(key => !fixedColumns.has(key))],
+      right: [...(preferences.value.pinning?.right ?? []).filter(key => !fixedColumns.has(key)), 'actions']
     }),
     set: (value) => {
-      preferences.value.pinning = value
+      preferences.value.pinning = {
+        left: value?.left ?? [],
+        right: value?.right ?? []
+      }
     }
   })
   const sizing = computed({
@@ -80,7 +83,7 @@ export function useResourceColumnSettings<T>(
     const [left = [], , right = []] = byRegion
     preferences.value = {
       ...preferences.value,
-      order: ['select', 'expand', ...byRegion.flat(), 'actions'],
+      order: [...fixedLeft(), ...byRegion.flat(), 'resource-spacer', 'actions'],
       pinning: { left, right },
       visibility: Object.fromEntries(columns.map(column => [column.accessorKey, column.checked !== false]))
     }

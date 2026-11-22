@@ -1,24 +1,29 @@
 <script setup lang="ts" generic="T">
 import { PINNED_SHADOW_CLASSES, findTableScrollContainer } from '#v/utils/tableStyle'
 import { computed, ref, useTemplateRef, h, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import type { VColumn, VTableProps, RowActionProps } from '#v/types'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import type { VColumn, RowActionProps } from '#v/types'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 
-const props = withDefaults(defineProps<
-  Pick<
-    VTableProps<T>,
-  'singleRow' | 'singleColumn' | 'hideLastRowBorder' | 'bizColumns' | 'extraRowActions' | 'disableRowActions'
-  >
-  & {
-    data: T[]
-  }
->(), {
+export interface SimpleTableProps<T> {
+  data: T[]
+  bizColumns: VColumn<T>[]
+  singleRow?: boolean
+  singleColumn?: boolean
+  hideLastRowBorder?: boolean
+  extraRowActions?: RowActionProps<T>[]
+  disableRowActions?: boolean
+}
+
+const props = withDefaults(defineProps<SimpleTableProps<T>>(), {
   singleRow: true,
   singleColumn: false
 })
+
+const { text } = useLibraryLocale()
 
 // tr td class
 const thClass = computed(() => {
@@ -118,8 +123,7 @@ watch(() => props.data, () => {
 }, { flush: 'post', deep: true })
 
 onUnmounted(() => {
-  if (resizeObserver && tableDiv.value) {
-    resizeObserver.unobserve(tableDiv.value)
+  if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
   }
@@ -143,7 +147,7 @@ const columnsWithHeader = computed(() => props.bizColumns.map(col => ({
   }
 } as VColumn<T>)) || [])
 
-function buildActionItem(action: RowActionProps<T>): DropdownMenuItem {
+function buildActionItem(action: RowActionProps<T>, rowData: T): DropdownMenuItem {
   const item: DropdownMenuItem = {
     label: action.label,
     icon: action.icon,
@@ -151,11 +155,17 @@ function buildActionItem(action: RowActionProps<T>): DropdownMenuItem {
     color: action.color
   }
   if (action.children && action.children.length > 0) {
-    item.children = action.children.map(buildActionItem)
+    item.children = action.children.map(child => buildActionItem(child, rowData))
     return item
   }
-  item.onClick = () => {
-    // row 在 cell render 时注入，这里 onClick 会被 cell 中实际绑定覆盖
+  item.onSelect = async () => {
+    action.fn?.(rowData)
+    if (action.asyncFn) {
+      await action.asyncFn(rowData)
+    }
+    if (action.fnWithModal) {
+      await action.fnWithModal(rowData)
+    }
   }
   return item
 }
@@ -164,31 +174,14 @@ function getActionColumn(): VColumn<T> {
   return {
     id: 'actions',
     accessorKey: 'actions',
-    header: '操作',
+    header: text('操作', 'Actions'),
     meta: {
       class: {
         th: 'w-15 min-w-15 px-4'
       }
     },
     cell: ({ row }) => {
-      const items = (props.extraRowActions || []).map((action) => {
-        const item = buildActionItem(action)
-        // override onClick with the actual row data
-        if (!action.children?.length) {
-          item.onClick = async () => {
-            if (action.fn) {
-              action.fn(row.original)
-            }
-            if (action.asyncFn) {
-              await action.asyncFn(row.original)
-            }
-            if (action.fnWithModal) {
-              await action.fnWithModal(row.original)
-            }
-          }
-        }
-        return item
-      })
+      const items = (props.extraRowActions || []).map(action => buildActionItem(action, row.original))
       return h(
         'div',
         { class: 'text-center' },
@@ -223,7 +216,7 @@ const columnsWithFilterOptions = computed<VColumn<T>[]>(() => {
           ...col,
           cell: ({ cell }) => {
             const item = (col.filterOption as any)?.['items'].find((item: any) => item.value === cell.getValue())
-            return item ? h(UBadge, { color: item?.color ?? 'neutral', variant: (col.filterOption as any)?.['variant'] ?? 'outline' }, () => item?.label ?? '未知值') : ''
+            return item ? h(UBadge, { color: item?.color ?? 'neutral', variant: (col.filterOption as any)?.['variant'] ?? 'outline' }, () => item?.label ?? text('未知值', 'Unknown')) : ''
           }
         }
       default:

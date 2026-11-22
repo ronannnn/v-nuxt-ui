@@ -6,7 +6,7 @@ import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ScrollArea from '#v/components/ScrollArea.vue'
 import SettingsSection from '#v/components/admin/SettingsSection.vue'
 import TableSettingsPanel from './SettingsPanel.vue'
-import TableColumnDndList from './header/settings/columns/DndList.vue'
+import TableColumnDndList from './column-settings/DndList.vue'
 
 const props = defineProps<{
   columns: TableColumn<T>[]
@@ -20,6 +20,8 @@ const emit = defineEmits<{
   pin: [column: Column, region: Column['fixed']]
   visibility: [column: Column]
   width: [key: string, width: number]
+  fitWidth: [key: string]
+  resetWidth: [key: string]
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const { text } = useLibraryLocale()
@@ -39,12 +41,12 @@ const regions = computed(() => ([
     :reset-label="text('重置列', 'Reset columns')"
     @reset="emit('reset')"
   >
-    <ScrollArea class="min-h-0 flex-1" :enable-horizontal="false">
+    <ScrollArea class="min-h-0 flex-1">
       <div class="min-h-full bg-muted/40 p-5">
         <section class="space-y-4">
           <TableColumnDndList
             v-for="region in regions"
-            :key="`${region.key}-${region.columns.length}`"
+            :key="region.key"
             :list="region.columns"
             :data-pinned-region="region.key"
             :name="region.name"
@@ -52,6 +54,8 @@ const regions = computed(() => ([
             :raw-biz-columns="columns"
             :column-widths="widths"
             :on-update-width="(key, width) => emit('width', key, width)"
+            :on-fit-width="key => emit('fitWidth', key)"
+            :on-reset-width="key => emit('resetWidth', key)"
             :group="dragGroup"
             handle=".col-settings-handle"
             :on-fix-col="(column, placement) => emit('pin', column, placement)"

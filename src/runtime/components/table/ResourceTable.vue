@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T extends Record<string, any>">
 import {
   computed,
-  useId,
   h,
+  onBeforeUnmount,
   onMounted,
   onDeactivated,
   nextTick,
@@ -10,6 +10,7 @@ import {
   useTemplateRef,
   watch
 } from 'vue'
+import { useToast } from '#imports'
 import { createReusableTemplate, useEventListener, useResizeObserver } from '@vueuse/core'
 import type { TableColumn, DropdownMenuItem } from '@nuxt/ui'
 import type { CellContext } from '@tanstack/table-core'
@@ -27,6 +28,8 @@ import { triggerFileDownload } from '#v/utils/download/tagA'
 import { exportResourceExcel } from '#v-resource-excel'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import FilterGroup from './query/filter/FilterGroup.vue'
+import SaveQueryForm from './query/filter/SaveQueryForm.vue'
+import SavedGroupBadges from './query/filter/SavedGroupBadges.vue'
 import { filterFieldItems, initialFilterCondition, type FilterChoice } from './query/filter/filterConditions'
 import QueryAdd from './query/QueryAdd.vue'
 import QueryPanel from './query/QueryPanel.vue'
@@ -42,7 +45,9 @@ import TableColumnSettings from './ColumnSettings.vue'
 import TableCellText from './CellText.vue'
 import { describeColumn, useResourceColumnSettings } from '#v/composables/table/useResourceColumnSettings'
 import { getColumnKey } from '#v/utils/columns'
+import { measureTableColumn } from '#v/utils/measureTableColumn'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
+import { useTableToolbarOverflow } from '#v/composables/table/useTableToolbarOverflow'
 import { defaultTableDisplaySettings, useTableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
 import TableSettingsPanel from './SettingsPanel.vue'
 import TableDisplaySettings from './DisplaySettings.vue'
@@ -54,16 +59,18 @@ const props = defineProps<{
   source: QuerySource<T> & {
     delete?: (id: number) => Promise<void>
     batchDelete?: (ids: number[]) => Promise<void>
-    exportAll?: (query: QueryRequest, onItem: (item: T) => void) => Promise<number>
+    exportAll?: (query: QueryRequest, onItem: (item: T) => void, signal?: AbortSignal) => Promise<number>
   }
   columns: TableColumn<T>[]
   /** Include identity in this key when preferences are user-specific. */
   settingsKey: string
+  rowKey?: string
   searchFields?: string[]
   filterChoices?: Record<string, FilterChoice[]>
   title?: string
   expandable?: boolean
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
+  bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
   readOnly?: boolean
   fill?: boolean
   tree?: boolean
@@ -90,7 +97,8 @@ const emit = defineEmits<{
   loaded: [permission: ResourcePermission]
 }>()
 const { text } = useLibraryLocale()
-const state = useResourceQuery<T>(props.source, props.tree ? { page: { mode: 'offset', number: 1, size: 500 } } : {})
+const toast = useToast()
+const state = useResourceQuery<T>(() => props.source, props.tree ? { page: { mode: 'offset', number: 1, size: 500 } } : {})
 const {
   items,
   total,
@@ -130,23 +138,21 @@ const expanded = ref<true | Record<string, boolean>>({})
 const filterOpen = ref(false)
 const filterPickerOpen = ref(false)
 const [DefineFilterTrigger, ReuseFilterTrigger] = createReusableTemplate()
-const pendingFilterField = ref<string>()
+const pendingFilterFocus = ref<{ field: string } | 'group'>()
 const filterGroup = useTemplateRef('filterGroup')
 function onFilterAutoFocus() {
-  const field = pendingFilterField.value
-  pendingFilterField.value = undefined
-  if (field) filterGroup.value?.focusField(field)
+  const target = pendingFilterFocus.value
+  pendingFilterFocus.value = undefined
+  if (target === 'group') filterGroup.value?.startGroup()
+  else if (target) filterGroup.value?.focusField(target.field)
 }
 const filterSaveOpen = ref(false)
 const settingsOpen = ref(false)
 const columnsOpen = ref(false)
 const orderOpen = ref(false)
-const filterGroupNameId = useId()
-const filterGroupName = ref('')
-function useFilterGroup(view: typeof savedFilterGroups.value[number]) {
-  loadFilterGroup(view)
-  applyFilters()
-}
+const toolbarMenuOpen = ref(false)
+const { overflowed, actionAttrs } = useTableToolbarOverflow()
+let pendingToolbarOverlay: 'filter' | 'sort' | undefined
 const operationError = ref('')
 const busy = ref(false)
 const deleteIds = ref<number[]>([])
@@ -167,17 +173,23 @@ function closePanels() {
   filterOpen.value = false
   filterPickerOpen.value = false
   orderOpen.value = false
+  pendingToolbarOverlay = undefined
+  toolbarMenuOpen.value = false
   filterSaveOpen.value = false
 }
+watch(filterOpen, (open) => {
+  if (!open) filterSaveOpen.value = false
+})
+watch(draftFilterCount, (count) => {
+  if (!count) filterSaveOpen.value = false
+})
 watch(() => route.fullPath, closePanels)
 watch(() => props.settingsKey, closePanels)
 onBeforeRouteLeave(closePanels)
 onDeactivated(closePanels)
-const selectedIds = computed(() =>
-  Object.keys(selection.value)
-    .filter(id => selection.value[id])
-    .map(Number)
-)
+const rowIdOf = (row: T): string | number => (row as Record<string, any>)[props.rowKey ?? 'id']
+const selectedRows = computed(() => items.value.filter(row => selection.value[String(rowIdOf(row))]))
+const selectedIds = computed(() => selectedRows.value.map(row => Number(rowIdOf(row))))
 const allowedColumn = (column: TableColumn<T>) => !('accessorKey' in column) || canColumn(String(column.accessorKey), 'view')
 const baseColumns = computed(() => props.columns.filter(allowedColumn))
 const deniedColumns = computed(() => permission.value
@@ -196,7 +208,7 @@ const {
   toggleColumn,
   resetColumnSettings
 } = useResourceColumnSettings(() => props.settingsKey, () => baseColumns.value, () => [
-  ...(can('delete') && !props.readOnly ? ['select'] : []),
+  ...(can('view') ? ['select'] : []),
   ...(props.expandable && !props.tree ? ['expand'] : [])
 ])
 const defaultColumn = {
@@ -210,7 +222,7 @@ const defaultColumn = {
 const actionColumnWidth = 52
 const columns = computed<TableColumn<T>[]>(() => {
   const result: TableColumn<T>[] = []
-  if (can('delete') && !props.readOnly)
+  if (can('view'))
     result.push({
       id: 'select',
       enableHiding: false,
@@ -259,14 +271,14 @@ const columns = computed<TableColumn<T>[]>(() => {
         h('button', {
           'type': 'button',
           'class': 'mx-auto flex size-6 items-center justify-center rounded cursor-pointer transition-colors hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-2 focus-visible:outline-primary',
-          'aria-label': text('展开详情', 'Expand details'),
+          'aria-label': row.getIsExpanded() ? text('收起详情', 'Collapse details') : text('展开详情', 'Expand details'),
           'aria-expanded': row.getIsExpanded(),
           'onClick': () => row.toggleExpanded()
         }, [h(UIcon, {
-          name: 'i-lucide-chevron-left',
-          role: 'expand-col',
-          class: `${row.getIsExpanded() ? '-rotate-90' : ''} text-dimmed transition-transform duration-200 motion-reduce:transition-none`,
-          style: { width: `${props.expandIconSize ?? effectiveIconSize.value}px`, height: `${props.expandIconSize ?? effectiveIconSize.value}px` }
+          'name': 'i-lucide-chevron-left',
+          'data-expand-col': '',
+          'class': `${row.getIsExpanded() ? '-rotate-90' : ''} text-dimmed transition-transform duration-200 motion-reduce:transition-none`,
+          'style': { width: `${props.expandIconSize ?? effectiveIconSize.value}px`, height: `${props.expandIconSize ?? effectiveIconSize.value}px` }
         })])
     })
   result.push(
@@ -281,7 +293,19 @@ const columns = computed<TableColumn<T>[]>(() => {
         maxSize: column.maxSize ?? 600,
         cell: props.tree && key === (props.treeColumn ?? 'name')
           ? context => h('div', { class: 'flex min-w-0 items-center gap-2', style: { paddingLeft: `${context.row.depth * 20}px` } }, [
-            h('button', { 'type': 'button', 'class': 'flex size-5 shrink-0 items-center justify-center', 'disabled': !context.row.getCanExpand(), 'aria-label': `${text('展开子项', 'Expand children')} ${context.row.original[key]}`, 'aria-expanded': context.row.getIsExpanded(), 'onClick': () => context.row.toggleExpanded() }, [context.row.getCanExpand() ? h(UIcon, { name: 'i-lucide-chevron-right', class: context.row.getIsExpanded() ? 'rotate-90 transition-transform' : 'transition-transform', style: { width: `${props.expandIconSize ?? effectiveIconSize.value}px`, height: `${props.expandIconSize ?? effectiveIconSize.value}px` } }) : null]),
+            context.row.getCanExpand()
+              ? h('button', {
+                  'type': 'button',
+                  'class': 'flex size-5 shrink-0 cursor-pointer items-center justify-center',
+                  'aria-label': `${context.row.getIsExpanded() ? text('折叠子项', 'Collapse children') : text('展开子项', 'Expand children')} ${context.row.original[key]}`,
+                  'aria-expanded': context.row.getIsExpanded(),
+                  'onClick': () => context.row.toggleExpanded()
+                }, [h(UIcon, {
+                  name: 'i-lucide-chevron-right',
+                  class: context.row.getIsExpanded() ? 'rotate-90 transition-transform' : 'transition-transform',
+                  style: { width: `${props.expandIconSize ?? effectiveIconSize.value}px`, height: `${props.expandIconSize ?? effectiveIconSize.value}px` }
+                })])
+              : h('span', { class: 'inline-block size-5 shrink-0' }),
             h(TableCellText, { text: String(context.getValue() ?? '—') })
           ])
           : column.cell,
@@ -293,8 +317,7 @@ const columns = computed<TableColumn<T>[]>(() => {
           accessorKey: key,
           disabled: loading.value,
           fetchList: async () => {
-            page.value = 1
-            await refresh()
+            await refreshFirstPage()
           },
           enableOrder: metadata.value?.fields.find(f => f.key === key)?.sortable === true && canColumn(key, 'sort'),
           isOrdered: sort.value.some(s => s.field === key),
@@ -313,28 +336,34 @@ const columns = computed<TableColumn<T>[]>(() => {
           },
           onHideColumn: (field) => {
             visibility.value = { ...visibility.value, [field]: false }
-          }
+          },
+          onFitWidth: column.enableResizing !== false ? () => fitColumnWidth(key) : undefined,
+          onResetWidth: () => resetColumnWidth(key)
         }), tableColumn.getCanResize()
           ? h('div', {
               'role': 'separator', 'tabindex': 0, 'aria-orientation': 'vertical', 'aria-label': `${text('调整列宽', 'Resize column')} ${column.header}`, 'aria-valuenow': tableColumn.getSize(),
               'class': 'absolute right-0 inset-y-0 z-10 w-2 cursor-col-resize touch-none select-none border-r-2 border-transparent hover:border-primary focus-visible:border-primary',
-              'onMousedown': header.getResizeHandler(), 'onTouchstart': header.getResizeHandler(), 'onDblclick': () => tableColumn.resetSize(),
+              'title': text('双击适应内容宽度', 'Double-click to fit contents'),
+              'onMousedown': header.getResizeHandler(), 'onTouchstart': header.getResizeHandler(), 'onDblclick': () => fitColumnWidth(key),
               'onKeydown': (event: KeyboardEvent) => {
                 if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
                 event.preventDefault()
-                sizing.value = { ...sizing.value, [key]: Math.min(600, Math.max(60, tableColumn.getSize() + (event.key === 'ArrowLeft' ? -10 : 10))) }
+                setColumnWidth(key, tableColumn.getSize() + (event.key === 'ArrowLeft' ? -10 : 10))
               }
             })
           : null])
       } as TableColumn<T>
     })
   )
-  const businessWidth = result.filter(column => visibility.value[getColumnKey(column)] !== false).reduce((sum, column) => sum + resolvedWidth(column), 0)
-  const remainingWidth = viewportWidth.value - businessWidth - actionColumnWidth
-  if (remainingWidth > 0) result.push({
-    id: 'resource-spacer', header: '', cell: () => null,
-    size: remainingWidth, minSize: remainingWidth, maxSize: remainingWidth,
-    enableHiding: false, enableResizing: false,
+  result.push({
+    id: 'resource-spacer',
+    header: '',
+    cell: () => null,
+    size: 0,
+    minSize: 0,
+    maxSize: 0,
+    enableHiding: false,
+    enableResizing: false,
     meta: { class: { th: 'p-0', td: 'p-0' } }
   })
   result.push({
@@ -344,11 +373,47 @@ const columns = computed<TableColumn<T>[]>(() => {
     size: actionColumnWidth, minSize: actionColumnWidth, maxSize: actionColumnWidth, enableResizing: false,
     meta: { class: { th: 'px-0', td: 'px-0' } }
   })
-  return result.map(column => ({ ...column, meta: { ...column.meta, style: {
-    ...column.meta?.style,
-    th: context => ({ ...((typeof column.meta?.style?.th === 'function' ? column.meta.style.th(context) : column.meta?.style?.th) as Record<string, string> | undefined), width: `${context.column.getSize()}px`, minWidth: `${context.column.getSize()}px`, maxWidth: `${context.column.getSize()}px` }),
-    td: context => ({ ...((typeof column.meta?.style?.td === 'function' ? column.meta.style.td(context) : column.meta?.style?.td) as Record<string, string> | undefined), width: `${context.column.getSize()}px`, minWidth: `${context.column.getSize()}px`, maxWidth: `${context.column.getSize()}px` })
-  } } }))
+  return result.map((column, index): TableColumn<T> => {
+    const marker = `resource-width-column-${index}`
+    const cellClass = column.meta?.class
+    if (column.id === 'resource-spacer') {
+      const spacerStyle = (): Record<string, string> => {
+        const w = spacerWidth.value
+        return w > 0
+          ? { width: `${w}px`, minWidth: `${w}px`, maxWidth: `${w}px` }
+          : { width: '0px', minWidth: '0px', maxWidth: '0px', padding: '0', border: '0', overflow: 'hidden' }
+      }
+      return {
+        ...column,
+        meta: {
+          ...column.meta,
+          class: {
+            ...cellClass,
+            th: context => `${typeof cellClass?.th === 'function' ? cellClass.th(context) : cellClass?.th ?? ''} ${marker}`,
+            td: context => `${typeof cellClass?.td === 'function' ? cellClass.td(context) : cellClass?.td ?? ''} ${marker}`
+          },
+          style: {
+            ...column.meta?.style,
+            th: spacerStyle,
+            td: spacerStyle
+          }
+        }
+      }
+    }
+    return { ...column, meta: {
+      ...column.meta,
+      class: {
+        ...cellClass,
+        th: context => `${typeof cellClass?.th === 'function' ? cellClass.th(context) : cellClass?.th ?? ''} ${marker}`,
+        td: context => `${typeof cellClass?.td === 'function' ? cellClass.td(context) : cellClass?.td ?? ''} ${marker}`
+      },
+      style: {
+        ...column.meta?.style,
+        th: context => ({ ...((typeof column.meta?.style?.th === 'function' ? column.meta.style.th(context) : column.meta?.style?.th) as Record<string, string> | undefined), width: `${context.column.getSize()}px`, minWidth: `${context.column.getSize()}px`, maxWidth: `${context.column.getSize()}px` }),
+        td: context => ({ ...((typeof column.meta?.style?.td === 'function' ? column.meta.style.td(context) : column.meta?.style?.td) as Record<string, string> | undefined), width: `${context.column.getSize()}px`, minWidth: `${context.column.getSize()}px`, maxWidth: `${context.column.getSize()}px` })
+      }
+    } }
+  })
 })
 function resolvedWidth(column: TableColumn<T>) {
   const width = sizing.value[getColumnKey(column)] ?? column.size ?? 200
@@ -357,10 +422,13 @@ function resolvedWidth(column: TableColumn<T>) {
 function defaultWidth(key: string) {
   return props.defaultColumnWidth ?? ({ id: 110, email: 280, status: 130, createdAt: 200, updatedAt: 200 }[key] ?? 200)
 }
-const tableWidth = computed(() => {
-  const current = columns.value.filter(column => visibility.value[getColumnKey(column)] !== false)
-  return current.reduce((sum, column) => sum + resolvedWidth(column), 0)
-})
+const visibleContentWidth = computed<number>(() =>
+  columns.value
+    .filter(column => getColumnKey(column) !== 'resource-spacer' && visibility.value[getColumnKey(column)] !== false)
+    .reduce((sum, column) => sum + resolvedWidth(column), 0)
+)
+const spacerWidth = computed<number>(() => Math.max(0, viewportWidth.value - visibleContentWidth.value))
+const tableWidth = computed<number>(() => visibleContentWidth.value + spacerWidth.value)
 const columnsByKey = computed(() => new Map(columns.value.map(column => [getColumnKey(column), column])))
 const settingsColumnWidths = computed(() => Object.fromEntries(baseColumns.value.map((column) => {
   const key = getColumnKey(column)
@@ -372,20 +440,35 @@ function setColumnWidth(key: string, value: number) {
   if (!column || !Number.isFinite(value)) return
   sizing.value = { ...sizing.value, [key]: Math.min(column.maxSize ?? 600, Math.max(column.minSize ?? 60, Math.round(value))) }
 }
+function fitColumnWidth(key: string) {
+  const element = table.value?.tableRef
+  const index = columns.value.findIndex(column => getColumnKey(column) === key)
+  if (!element || index < 0) return
+  const width = measureTableColumn(element, `resource-width-column-${index}`)
+  if (width) setColumnWidth(key, width)
+}
+function resetColumnWidth(key: string) {
+  if (!Object.hasOwn(sizing.value, key)) return
+  sizing.value = Object.fromEntries(Object.entries(sizing.value).filter(([column]) => column !== key))
+}
 const tableRows = computed<TreeRow<T>[]>(() => {
   if (!props.tree) return items.value
   const parentKey = props.parentKey ?? 'parentId'
-  return buildRowTree(items.value, row => row.id, row => row[parentKey])
+  return buildRowTree(items.value, row => Number(rowIdOf(row)), row => row[parentKey])
 })
 const hiddenLeft = ref(false)
 const hiddenRight = ref(false)
 const verticalOverflow = ref(false)
+let edgesRafId: number | undefined
+let exportController: AbortController | undefined
+
 function updateEdges() {
   const el = scrollElement.value
   viewportWidth.value = el?.clientWidth ?? 0
   verticalOverflow.value = !!el && el.scrollHeight > el.clientHeight + 1
   hiddenLeft.value = !!el && el.scrollLeft > 1
   hiddenRight.value = !!el && el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+  const updates: { parent: HTMLElement, value: string, borderWidth: string }[] = []
   if (el && displaySettings.value.sticky) {
     const headerHeight = el.querySelector('thead')?.getBoundingClientRect().height ?? 0
     const viewportTop = el.getBoundingClientRect().top
@@ -395,18 +478,39 @@ function updateEdges() {
       const detailBottom = detail.getBoundingClientRect().bottom
       const rowHeight = parent.getBoundingClientRect().height
       const top = headerHeight + Math.min(0, detailBottom - viewportTop - headerHeight - rowHeight)
-      const value = `${top}px`
-      // Synchronous style updates avoid a Vue render between scrolling and push-off.
-      if (parent.style.getPropertyValue('--expanded-row-top') !== value) parent.style.setProperty('--expanded-row-top', value)
-      const borderWidth = top < headerHeight ? '0px' : '1px'
-      if (parent.style.getPropertyValue('--expanded-row-border-width') !== borderWidth) parent.style.setProperty('--expanded-row-border-width', borderWidth)
+      updates.push({
+        parent,
+        value: `${top}px`,
+        borderWidth: top < headerHeight ? '0px' : '1px'
+      })
     }
   }
+  for (const { parent, value, borderWidth } of updates) {
+    // Synchronous style updates avoid a Vue render between scrolling and push-off.
+    if (parent.style.getPropertyValue('--expanded-row-top') !== value) parent.style.setProperty('--expanded-row-top', value)
+    if (parent.style.getPropertyValue('--expanded-row-border-width') !== borderWidth) parent.style.setProperty('--expanded-row-border-width', borderWidth)
+  }
 }
+function scheduleEdgesUpdate() {
+  if (import.meta.server) return
+  if (edgesRafId !== undefined) return
+  edgesRafId = window.requestAnimationFrame(() => {
+    edgesRafId = undefined
+    updateEdges()
+  })
+}
+onBeforeUnmount(() => {
+  if (edgesRafId !== undefined) {
+    window.cancelAnimationFrame(edgesRafId)
+    edgesRafId = undefined
+  }
+  exportController?.abort()
+  exportController = undefined
+})
 watch(tableContainer, async (root) => {
   await nextTick()
   scrollElement.value = root ? findTableScrollContainer(root) ?? undefined : undefined
-  updateEdges()
+  scheduleEdgesUpdate()
 })
 const pinnedShadowClasses = computed(() => [
   PINNED_SHADOW_CLASSES.left.base,
@@ -416,12 +520,12 @@ const pinnedShadowClasses = computed(() => [
   verticalOverflow.value ? TABLE_HIDE_LAST_ROW_BORDER_CLASS : '',
   displaySettings.value.sticky ? 'resource-sticky-expanded' : ''
 ])
-useEventListener(scrollElement, 'scroll', updateEdges, { passive: true })
-useResizeObserver(scrollElement, updateEdges)
-useResizeObserver(() => table.value?.tableRef, updateEdges)
+useEventListener(scrollElement, 'scroll', scheduleEdgesUpdate, { passive: true })
+useResizeObserver(scrollElement, scheduleEdgesUpdate)
+useResizeObserver(() => table.value?.tableRef, scheduleEdgesUpdate)
 watch([tableWidth, items, expanded, displaySettings], async () => {
   await nextTick()
-  updateEdges()
+  scheduleEdgesUpdate()
 })
 const filterLabels = computed<Record<string, string>>(() => ({
   version: text('版本', 'Version'),
@@ -438,10 +542,10 @@ const filterMetadata = computed(() => {
     .toSorted((a, b) => position(a.key) - position(b.key))
   return { ...metadata.value, fields }
 })
-const filterFields = computed(() => filterFieldItems(filterMetadata.value?.fields ?? [], filterLabels.value, props.filterChoices))
 function openFilterField(key: string) {
   const field = filterMetadata.value?.fields.find(field => field.key === key)
   if (!field) return
+  filterSaveOpen.value = false
   if (!rules.value.some(rule => 'field' in rule && rule.field === key)) {
     const hasChoices = !!props.filterChoices?.[key]?.length || field.type === 'boolean'
     rules.value = [...rules.value, initialFilterCondition(field, hasChoices)]
@@ -449,58 +553,64 @@ function openFilterField(key: string) {
   if (filterOpen.value) {
     void nextTick(() => filterGroup.value?.focusField(key))
   } else {
-    pendingFilterField.value = key
+    pendingFilterFocus.value = { field: key }
     filterOpen.value = true
   }
   filterPickerOpen.value = false
   orderOpen.value = false
 }
-const savedFilterItems = computed<DropdownMenuItem[]>(() => savedFilterGroups.value.map(view => ({
-  label: view.name,
-  icon: 'i-lucide-bookmark',
-  children: [
-    {
-      label: text('载入条件', 'Load filters'),
-      icon: 'i-lucide-corner-down-left',
-      onSelect: (event: Event) => {
-        if (!filterOpen.value) event.preventDefault()
-        loadFilterGroup(view)
-        filterOpen.value = true
-        filterPickerOpen.value = false
-      }
-    },
-    {
-      label: text('删除保存的条件组', 'Remove saved group'),
-      icon: 'i-lucide-trash-2',
-      color: 'error',
-      onSelect: () => removeSavedFilterGroup(view.name)
+const savedFilterNames = computed(() => savedFilterGroups.value.map(group => group.name))
+const initialFilterItems = computed<DropdownMenuItem[]>(() => {
+  const fields = filterFieldItems(filterMetadata.value?.fields ?? [], filterLabels.value, props.filterChoices)
+  if (!fields.length) return [{ label: text('没有可查询的字段', 'No filterable fields'), disabled: true }]
+  return fields.map(field => ({
+    ...field,
+    onSelect: (event: Event) => {
+      event.preventDefault()
+      openFilterField(field.value)
     }
-  ]
-})))
-const initialFilterItems = computed<DropdownMenuItem[]>(() => [
-  ...(filterFields.value.length
-    ? filterFields.value.map(field => ({
-        ...field,
-        onSelect: (event: Event) => {
-          event.preventDefault()
-          openFilterField(field.value)
-        }
-      }))
-    : [{ label: text('没有可查询的字段', 'No filterable fields'), disabled: true }]),
-  ...(savedFilterItems.value.length
-    ? [
-        { type: 'separator' as const },
-        { label: text('已保存的条件组', 'Saved filter groups'), icon: 'i-lucide-folder-open', children: savedFilterItems.value }
-      ]
+  }))
+})
+const showFilterEditor = computed(() =>
+  filterOpen.value || rules.value.length > 0 || !!search.value.trim() || activeFilterCount.value > 0
+)
+const clearsActiveFilter = computed(() => !rules.value.length && !search.value.trim() && activeFilterCount.value > 0)
+const canApplyFilter = computed(() => draftFilterCount.value > 0 || !!search.value.trim() || clearsActiveFilter.value)
+function openFilterPanelFromMenu(event: Event) {
+  event.preventDefault()
+  filterOpen.value = true
+  filterPickerOpen.value = false
+}
+function openNewFilterGroup(event: Event) {
+  pendingFilterFocus.value = 'group'
+  openFilterPanelFromMenu(event)
+}
+const filterMenuActions = computed(() => [
+  ...(filterMetadata.value?.fields.length
+    ? [{
+        label: text('添加条件组', 'Add condition group'),
+        icon: 'i-lucide-copy-plus',
+        onSelect: openNewFilterGroup
+      }]
+    : []),
+  ...(savedFilterNames.value.length
+    ? [{
+        label: text('已保存的条件组', 'Saved queries'),
+        icon: 'i-lucide-bookmark',
+        onSelect: openFilterPanelFromMenu
+      }]
     : [])
 ])
-const showFilterEditor = computed(() => filterOpen.value || rules.value.length > 0 || activeFilterCount.value > 0)
-function saveNamedFilterGroup() {
-  const name = filterGroupName.value.trim()
-  if (!name) return
-  saveFilterGroup(name)
-  filterGroupName.value = ''
+function loadNamedFilterGroup(name: string) {
+  const group = savedFilterGroups.value.find(group => group.name === name)
+  if (!group) return
+  loadFilterGroup(group)
   filterSaveOpen.value = false
+}
+function saveNamedQuery(name: string) {
+  saveFilterGroup(name)
+  filterSaveOpen.value = false
+  toast.add({ title: text('查询已保存', 'Query saved'), icon: 'i-lucide-check' })
 }
 
 function clearFilters() {
@@ -508,13 +618,12 @@ function clearFilters() {
   applyFilters()
 }
 function applyFiltersOnEnter(event: KeyboardEvent) {
-  if (!event.isComposing && !event.defaultPrevented && event.target instanceof HTMLInputElement && event.target.hasAttribute('data-filter-value'))
+  if (canApplyFilter.value && !event.isComposing && !event.defaultPrevented && event.target instanceof HTMLInputElement && event.target.hasAttribute('data-filter-value'))
     applyFilters()
 }
 function applyFilters() {
   applyFilterDraft()
   filterOpen.value = false
-  selection.value = {}
   refreshFirstPage()
 }
 watch([page, pageSize], () => {
@@ -533,13 +642,15 @@ async function remove() {
   busy.value = true
   operationError.value = ''
   try {
-    if (deleteIds.value.length > 1 && props.source.batchDelete)
+    if (props.source.batchDelete && (deleteIds.value.length > 1 || !props.source.delete))
       await props.source.batchDelete(deleteIds.value)
     else if (props.source.delete)
       for (const id of deleteIds.value) await props.source.delete(id)
+    const deletedAllOnPage = page.value > 1 && deleteIds.value.length >= items.value.length
     selection.value = {}
     confirmOpen.value = false
-    await refresh()
+    if (deletedAllOnPage) page.value -= 1
+    else await refresh()
   } catch (e) {
     operationError.value = (e as Error).message
   } finally {
@@ -549,38 +660,85 @@ async function remove() {
 const exportColumns = computed(() => configurable.value.filter(({ key }) =>
   canColumn(key, 'export') && visibility.value[key] !== false
 ))
-async function exportData(format: 'xlsx' | 'csv') {
+const copyColumns = computed(() => configurable.value.filter(({ key }) =>
+  canColumn(key, 'view') && visibility.value[key] !== false
+))
+async function copySelectedRows() {
+  try {
+    const csv = rowsToCSV(selectedRows.value, copyColumns.value.map(({ key }) => key))
+    await navigator.clipboard.writeText(csv.replace(/^\uFEFF/, ''))
+    toast.add({ title: text('已复制所选记录', 'Selected rows copied'), color: 'success' })
+  } catch {
+    toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
+  }
+}
+async function exportData(format: 'xlsx' | 'csv', selected?: T[]) {
   const { source, title, settingsKey } = props
   const columns = exportColumns.value
-  if (busy.value || !can('export') || !source.exportAll || !columns.length) return
+  if (busy.value || !can('export') || !columns.length || (selected ? !selected.length : !source.exportAll)) return
+  exportController?.abort()
+  const controller = new AbortController()
+  exportController = controller
   busy.value = true
   operationError.value = ''
   try {
-    const rows: T[] = []
-    await source.exportAll(state.request.value, row => rows.push(row))
-    const filename = (title?.trim() || settingsKey).replace(/[\\/:*?"<>|]/g, '-')
+    const rows = selected ?? []
+    if (!selected) await source.exportAll?.(state.request.value, row => rows.push(row), controller.signal)
+    if (controller.signal.aborted) return
+    const suffix = selected ? text(' - 所选记录', ' - Selected rows') : ''
+    const filename = ((title?.trim() || settingsKey) + suffix).replace(/[\\/:*?"<>|]/g, '-')
     if (format === 'xlsx') await exportResourceExcel?.(columns, rows, filename)
     else triggerFileDownload(
-      new Blob([rowsToCSV(rows, columns.map(({ key }) => key))], { type: 'text/csv;charset=utf-8' }),
+      new Blob([rowsToCSV(rows, columns.map(({ key }) => key), columns.map(({ label }) => label))], { type: 'text/csv;charset=utf-8' }),
       `${filename}.csv`
     )
   } catch (e) {
+    if (controller.signal.aborted) return
     operationError.value = (e as Error).message
   } finally {
+    if (exportController === controller) exportController = undefined
     busy.value = false
   }
 }
+function menuGroups(items: DropdownMenuItem[] | DropdownMenuItem[][] | undefined): DropdownMenuItem[][] {
+  if (!items?.length) return []
+  return Array.isArray(items[0]) ? (items as DropdownMenuItem[][]).filter(group => group.length) : [items as DropdownMenuItem[]]
+}
+const bulkActions = computed<DropdownMenuItem[][]>(() => {
+  const rows = selectedRows.value
+  if (!rows.length) return []
+  const common: DropdownMenuItem[] = [
+    { label: text('复制所选', 'Copy selected'), icon: 'i-lucide-copy', disabled: !copyColumns.value.length, onSelect: copySelectedRows },
+    { label: text('取消选择', 'Clear selection'), icon: 'i-lucide-square-dashed', onSelect: () => {
+      selection.value = {}
+    } }
+  ]
+  if (can('export')) {
+    const disabled = busy.value || !exportColumns.value.length
+    common.splice(1, 0, {
+      label: text('导出所选', 'Export selected'),
+      icon: 'i-lucide-download',
+      disabled,
+      children: [
+        ...(typeof exportResourceExcel === 'function'
+          ? [{ label: text('导出 Excel', 'Export Excel'), icon: 'i-lucide-file-spreadsheet', onSelect: () => exportData('xlsx', rows) }]
+          : []),
+        { label: text('导出 CSV', 'Export CSV'), icon: 'i-lucide-file-text', onSelect: () => exportData('csv', rows) }
+      ]
+    })
+  }
+  const groups = [common, ...menuGroups(props.bulkMenuItems?.([...rows]))]
+  if (can('delete') && !props.readOnly && (props.source.delete || props.source.batchDelete)) {
+    groups.push([{ label: text('删除所选', 'Delete selected'), icon: 'i-lucide-trash-2', color: 'error', disabled: busy.value, onSelect: () => askDelete(rows.map(row => Number(rowIdOf(row)))) }])
+  }
+  return groups
+})
 function rowActions(row: T): DropdownMenuItem[][] {
   const basic: DropdownMenuItem[] = [{ label: text('查看详情', 'View details'), icon: 'i-lucide-eye', onSelect: () => emit('detail', row) }]
   if (can('edit') && !props.readOnly) basic.push({ label: text('编辑记录', 'Edit record'), icon: 'i-lucide-clipboard-pen-line', onSelect: () => emit('edit', row) })
-  const actions = [basic]
-  const custom = props.rowMenuItems?.(row)
-  if (custom?.length) {
-    if (Array.isArray(custom[0])) actions.push(...(custom as DropdownMenuItem[][]).filter(group => group.length))
-    else actions.push(custom as DropdownMenuItem[])
-  }
+  const actions = [basic, ...menuGroups(props.rowMenuItems?.(row))]
   if (can('delete') && props.source.delete && !props.readOnly) actions.push([
-    { label: text('删除记录', 'Delete record'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => askDelete([row.id]) }
+    { label: text('删除记录', 'Delete record'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => askDelete([Number(rowIdOf(row))]) }
   ])
   return actions
 }
@@ -592,10 +750,53 @@ function askDelete(ids: number[]) {
 const orderOptions = computed(() => (metadata.value?.fields ?? [])
   .filter(field => field.sortable && Object.hasOwn(fieldLabels.value, field.key) && canColumn(field.key, 'sort'))
   .map(field => ({ value: field.key, label: fieldLabels.value[field.key] ?? field.key, icon: queryFieldIcon(field) })))
-function refreshFirstPage() {
-  if (page.value !== 1) page.value = 1
-  else void refresh()
+function refreshFirstPage(): Promise<void> {
+  selection.value = {}
+  if (page.value !== 1) {
+    page.value = 1
+    return Promise.resolve()
+  }
+  return refresh()
 }
+function openToolbarOverlay(action: 'filter' | 'sort') {
+  if (action === 'sort') {
+    filterOpen.value = false
+    filterPickerOpen.value = false
+    orderOpen.value = true
+  } else {
+    orderOpen.value = false
+    if (showFilterEditor.value) filterOpen.value = true
+    else filterPickerOpen.value = true
+  }
+}
+function requestToolbarOverlay(action: 'filter' | 'sort') {
+  if (toolbarMenuOpen.value) pendingToolbarOverlay = action
+  else openToolbarOverlay(action)
+}
+function onToolbarMenuClose(event: Event) {
+  if (!pendingToolbarOverlay) return
+  const action = pendingToolbarOverlay
+  pendingToolbarOverlay = undefined
+  event.preventDefault()
+  openToolbarOverlay(action)
+}
+const overflowActions = computed<DropdownMenuItem[]>(() => {
+  const hidden = overflowed.value
+  return [
+    ...(hidden.has('create') && can('create') && !props.readOnly
+      ? [{ label: text('新建', 'Create'), icon: 'i-lucide-plus', onSelect: () => emit('create') }]
+      : []),
+    ...(hidden.has('refresh')
+      ? [{ label: text('刷新', 'Refresh'), icon: 'i-lucide-refresh-cw', disabled: loading.value, onSelect: () => refresh(true) }]
+      : []),
+    ...(hidden.has('filter')
+      ? [{ label: text('查询', 'Filters'), icon: 'i-lucide-list-filter', onSelect: () => requestToolbarOverlay('filter') }]
+      : []),
+    ...(hidden.has('sort')
+      ? [{ label: text('排序', 'Sort'), icon: 'i-lucide-arrow-up-down', onSelect: () => requestToolbarOverlay('sort') }]
+      : [])
+  ]
+})
 const moreActions = computed<DropdownMenuItem[][]>(() => {
   const groups: DropdownMenuItem[][] = [
     [
@@ -637,7 +838,7 @@ const moreActions = computed<DropdownMenuItem[][]>(() => {
       { label: text('导出 CSV', 'Export CSV'), icon: 'i-lucide-file-text', disabled, onSelect: () => exportData('csv') }
     ])
   }
-  return groups
+  return overflowActions.value.length ? [overflowActions.value, ...groups] : groups
 })
 const toolbarActions = computed(() => moreActions.value.flat().filter(item => item.type !== 'label'))
 defineExpose({ refresh, state, table, selectedIds })
@@ -657,87 +858,134 @@ defineExpose({ refresh, state, table, selectedIds })
     :style="{
       '--resource-action-column-width': `${actionColumnWidth}px`,
       '--resource-toolbar-control-height': `${tableControlHeight}px`,
+      '--resource-toolbar-inset': 'max(0px, calc((var(--resource-action-column-width) - var(--resource-toolbar-control-height)) / 2))',
       '--resource-row-height': `${displaySettings.rowHeight}px`,
       '--ui-table-header-height': `${tableAppearance.headerHeight}px`,
       '--ui-table-cell-inset': `${tableAppearance.cellInset}px`
     }"
   >
-    <div :style="{ paddingInlineEnd: 'max(0px, calc((var(--resource-action-column-width) - var(--resource-toolbar-control-height)) / 2))' }" class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 flex-wrap sm:h-(--ui-header-height) sm:flex-nowrap items-center gap-x-1 gap-y-2 border-b border-default px-4 py-1 sm:py-0">
-      <slot name="toolbar-start" />
-      <h2 v-if="title" class="min-w-0 flex-1 basis-28 truncate text-sm font-semibold text-highlighted" :class="{ 'ms-3': $slots['toolbar-start'] }">
-        {{ title }}
-      </h2>
-      <div v-else class="min-w-0 flex-1" />
-      <UButton
-        v-if="can('create') && !readOnly"
-        icon="i-lucide-plus"
-        size="sm"
-        :label="text('新建', 'Create')"
-        variant="soft"
-        @click="emit('create')"
-      />
-
-      <UButton
-        icon="i-lucide-refresh-cw"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        :loading="loading"
-        :label="text('刷新', 'Refresh')"
-        :aria-label="text('刷新数据', 'Refresh data')"
-        @click="refresh(true)"
-      />
-      <DefineFilterTrigger>
-        <UButton
-          icon="i-lucide-list-filter"
-          size="sm"
-          :color="activeFilterCount ? 'primary' : 'neutral'"
-          variant="ghost"
-          :label="text('查询', 'Filters')"
-          :aria-label="text('查询', 'Filters')"
+    <div
+      ref="toolbar"
+      class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 items-center gap-1 border-b border-default px-4 pe-(--resource-toolbar-inset)"
+    >
+      <div class="flex min-w-0 flex-1 items-center">
+        <div v-if="$slots['toolbar-start']" ref="toolbarStart" class="flex shrink-0 items-center">
+          <slot name="toolbar-start" />
+        </div>
+        <h2
+          v-if="title"
+          ref="toolbarTitle"
+          class="w-max min-w-0 truncate text-sm font-semibold text-highlighted"
+          :class="{ 'ms-3': $slots['toolbar-start'] }"
         >
-          <template #trailing>
-            <UBadge
-              v-if="activeFilterCount"
-              :label="String(activeFilterCount)"
-              size="xs"
-              variant="outline"
-              class="pointer-events-none"
+          {{ title }}
+        </h2>
+      </div>
+      <div
+        v-if="can('create') && !readOnly"
+        ref="toolbarCreate"
+        class="flex w-max shrink-0"
+        v-bind="actionAttrs('create')"
+      >
+        <UButton
+          icon="i-lucide-plus"
+          size="sm"
+          :label="text('新建', 'Create')"
+          variant="soft"
+          @click="emit('create')"
+        />
+      </div>
+      <div ref="toolbarRefresh" class="flex w-max shrink-0" v-bind="actionAttrs('refresh')">
+        <UButton
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :loading="loading"
+          :label="text('刷新', 'Refresh')"
+          :aria-label="text('刷新数据', 'Refresh data')"
+          @click="refresh(true)"
+        />
+      </div>
+      <div ref="toolbarFilter" class="flex w-max shrink-0" v-bind="actionAttrs('filter')">
+        <DefineFilterTrigger>
+          <UButton
+            icon="i-lucide-list-filter"
+            size="sm"
+            :color="activeFilterCount ? 'primary' : 'neutral'"
+            variant="ghost"
+            :label="text('查询', 'Filters')"
+            :aria-label="text('查询', 'Filters')"
+          >
+            <template #trailing>
+              <UBadge
+                v-if="activeFilterCount"
+                :label="String(activeFilterCount)"
+                size="xs"
+                variant="outline"
+                class="pointer-events-none"
+              />
+            </template>
+          </UButton>
+        </DefineFilterTrigger>
+        <QueryAdd
+          v-if="!showFilterEditor"
+          v-model:open="filterPickerOpen"
+          :items="initialFilterItems"
+          :footer-actions="filterMenuActions"
+          :modal="false"
+          :content="{ align: 'end', onCloseAutoFocus: undefined }"
+          @update:open="value => { if (value) orderOpen = false }"
+        >
+          <ReuseFilterTrigger />
+        </QueryAdd>
+        <QueryPanel
+          v-else
+          v-model:open="filterOpen"
+          :width="filterWidth"
+          :title="text('查询', 'Filters')"
+          :close-label="text('关闭查询', 'Close filters')"
+          :apply-label="clearsActiveFilter ? text('清除查询', 'Clear filters') : text('查询', 'Apply filters')"
+          :apply-icon="clearsActiveFilter ? undefined : 'i-lucide-search'"
+          :loading="loading"
+          :clear-disabled="!rules.length && !search"
+          :apply-disabled="!canApplyFilter"
+          :empty-state="!rules.length && !search.trim() ? {
+            icon: 'i-lucide-list-filter',
+            title: text('暂无查询条件', 'No filter rules'),
+            description: clearsActiveFilter
+              ? text('清除查询后将显示全部记录。', 'Clear the applied filters to see all records.')
+              : undefined
+          } : undefined"
+          @focus="onFilterAutoFocus"
+          @apply="applyFilters"
+          @clear="resetFilterDraft"
+          @update:open="value => { if (value) orderOpen = false }"
+        >
+          <template #trigger>
+            <ReuseFilterTrigger />
+          </template>
+          <template #above-footer>
+            <SavedGroupBadges
+              v-if="savedFilterNames.length"
+              :names="savedFilterNames"
+              @load="loadNamedFilterGroup"
+              @remove="removeSavedFilterGroup"
             />
           </template>
-        </UButton>
-      </DefineFilterTrigger>
-      <QueryAdd
-        v-if="!showFilterEditor"
-        v-model:open="filterPickerOpen"
-        :items="initialFilterItems"
-        :modal="false"
-        :content="{ align: 'end', onCloseAutoFocus: undefined }"
-        @update:open="value => { if (value) orderOpen = false }"
-      >
-        <ReuseFilterTrigger />
-      </QueryAdd>
-      <QueryPanel
-        v-else
-        v-model:open="filterOpen"
-        :width="filterWidth"
-        :title="text('查询', 'Filters')"
-        :close-label="text('关闭查询', 'Close filters')"
-        :apply-label="text('查询', 'Apply')"
-        apply-icon="i-lucide-search"
-        :count="draftFilterCount"
-        :loading="loading"
-        :clear-disabled="!rules.length && !search"
-        @focus="onFilterAutoFocus"
-        @apply="applyFilters"
-        @clear="resetFilterDraft"
-        @update:open="value => { if (value) orderOpen = false }"
-      >
-        <template #trigger>
-          <ReuseFilterTrigger />
-        </template>
-        <template #default="{ addTarget }">
-          <div class="space-y-3">
+          <template #footer-actions>
+            <UButton
+              v-if="draftFilterCount"
+              :size="effectiveButtonSize"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-bookmark-plus"
+              :label="text('保存查询', 'Save query')"
+              :aria-expanded="filterSaveOpen"
+              @click="filterSaveOpen = !filterSaveOpen"
+            />
+          </template>
+          <template #default="{ addTarget }">
             <FilterGroup
               v-if="filterMetadata"
               ref="filterGroup"
@@ -749,90 +997,42 @@ defineExpose({ refresh, state, table, selectedIds })
               :field-choices="filterChoices"
               @keydown.enter="applyFiltersOnEnter"
             />
-            <form v-if="filterSaveOpen" class="space-y-2 rounded-md border border-default p-3" @submit.prevent="saveNamedFilterGroup">
-              <label class="text-xs font-medium" :for="filterGroupNameId">{{ text('条件组名称', 'Filter group name') }}</label>
-              <div class="flex gap-2">
-                <UInput
-                  :id="filterGroupNameId"
-                  v-model="filterGroupName"
-                  autofocus
-                  :size="effectiveButtonSize"
-                  class="min-w-0 flex-1"
-                  :placeholder="text('例如：研发中心的正常用户', 'e.g. Active engineering members')"
-                />
-                <UButton
-                  :size="effectiveButtonSize"
-                  type="submit"
-                  :disabled="!filterGroupName.trim()"
-                  :label="text('保存', 'Save')"
-                />
-                <UButton
-                  :size="effectiveButtonSize"
-                  color="neutral"
-                  variant="ghost"
-                  :label="text('取消', 'Cancel')"
-                  @click="filterSaveOpen = false"
-                />
-              </div>
-              <p class="text-xs text-muted">
-                {{ text('保存在当前浏览器；同名保存会更新原条件组。', 'Saved in this browser. Saving an existing name replaces that group.') }}
-              </p>
-            </form>
-          </div>
-        </template>
-        <template #footer>
-          <UButton
-            :size="effectiveButtonSize"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-bookmark-plus"
-            :disabled="!draftFilterCount"
-            :label="text('保存条件组', 'Save filter group')"
-            @click="filterSaveOpen = !filterSaveOpen"
-          />
-          <UDropdownMenu
-            v-if="savedFilterGroups.length"
-            :size="effectiveButtonSize"
-            :items="savedFilterItems"
-          >
-            <UButton
-              :size="effectiveButtonSize"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-folder-open"
-              :label="`${text('已保存', 'Saved')} (${savedFilterGroups.length})`"
+            <SaveQueryForm
+              v-if="filterSaveOpen"
+              class="ms-auto mt-3 w-full max-w-xs"
+              :names="savedFilterNames"
+              @save="saveNamedQuery"
+              @cancel="filterSaveOpen = false"
             />
-          </UDropdownMenu>
-        </template>
-      </QueryPanel>
-      <SortEditor
-        v-model:open="orderOpen"
-        :model-value="sort"
-        :fields="orderOptions"
-        :loading="loading"
-        @update:open="value => { if (value) { filterOpen = false; filterPickerOpen = false } }"
-        @update:model-value="value => { sort = value; refreshFirstPage() }"
-      />
-      <UButton
-        v-if="selectedIds.length && can('delete') && !readOnly"
-        size="sm"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-trash-2"
-        :label="text('删除所选', 'Delete selected')"
-        @click="askDelete(selectedIds)"
-      >
-        <template #trailing>
-          <UBadge
-            :label="String(selectedIds.length)"
-            size="xs"
-            color="error"
-            variant="outline"
-            class="pointer-events-none"
+          </template>
+        </QueryPanel>
+      </div>
+      <div ref="toolbarSort" class="flex w-max shrink-0" v-bind="actionAttrs('sort')">
+        <SortEditor
+          v-model:open="orderOpen"
+          :model-value="sort"
+          :fields="orderOptions"
+          :loading="loading"
+          @update:open="value => { if (value) { filterOpen = false; filterPickerOpen = false } }"
+          @update:model-value="value => { sort = value; refreshFirstPage() }"
+        />
+      </div>
+      <div ref="toolbarEnd" class="flex shrink-0 items-center gap-1">
+        <UDropdownMenu
+          v-if="selectedIds.length"
+          :items="bulkActions"
+          :size="effectiveButtonSize"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="soft"
+            icon="i-lucide-list-checks"
+            :label="`${text('批量操作', 'Bulk actions')} · ${selectedIds.length}`"
+            class="whitespace-nowrap"
           />
-        </template>
-      </UButton>
-      <div class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 sm:shrink-0 sm:flex-nowrap">
+        </UDropdownMenu>
         <TableSettingsPanel
           v-model:open="settingsOpen"
           :title="text('表格设置', 'Table settings')"
@@ -855,6 +1055,8 @@ defineExpose({ refresh, state, table, selectedIds })
           @pin="fixColumn"
           @visibility="toggleColumn"
           @width="setColumnWidth"
+          @fit-width="fitColumnWidth"
+          @reset-width="resetColumnWidth"
         />
         <slot
           name="toolbar-end"
@@ -863,9 +1065,10 @@ defineExpose({ refresh, state, table, selectedIds })
           size="sm"
         >
           <UDropdownMenu
+            v-model:open="toolbarMenuOpen"
             :size="effectiveButtonSize"
             :items="moreActions"
-            :content="{ align: 'end' }"
+            :content="{ align: 'end', onCloseAutoFocus: onToolbarMenuClose }"
           >
             <UButton
               icon="i-lucide-ellipsis"
@@ -878,32 +1081,6 @@ defineExpose({ refresh, state, table, selectedIds })
           </UDropdownMenu>
         </slot>
       </div>
-    </div>
-    <div
-      v-if="savedFilterGroups.length"
-      class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-4 py-2.5"
-    >
-      <UIcon name="i-lucide-bookmark" class="size-4 text-muted" />
-      <span class="text-xs text-muted">{{
-        text("条件组", "Filter groups")
-      }}</span>
-      <UFieldGroup v-for="view in savedFilterGroups" :key="view.name">
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="soft"
-          :label="view.name"
-          @click="useFilterGroup(view)"
-        />
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="soft"
-          icon="i-lucide-x"
-          :aria-label="`${text('移除视图', 'Remove view')} ${view.name}`"
-          @click="removeSavedFilterGroup(view.name)"
-        />
-      </UFieldGroup>
     </div>
     <UAlert
       v-if="operationError && !confirmOpen"
@@ -954,7 +1131,7 @@ defineExpose({ refresh, state, table, selectedIds })
           :get-sub-rows="tree ? row => row.subRows : undefined"
           :columns="columns"
           :default-column="defaultColumn"
-          :get-row-id="(row) => String(row.id)"
+          :get-row-id="(row) => String(rowIdOf(row))"
           :loading="loading"
           :sorting-options="{ manualSorting: true }"
           :sticky="displaySettings.sticky"
@@ -978,7 +1155,7 @@ defineExpose({ refresh, state, table, selectedIds })
               class="resource-table-expansion sticky left-0 min-w-0 bg-default p-4"
               :style="{ width: `${viewportWidth}px` }"
             >
-              <div role="expand-row">
+              <div data-expand-row>
                 <slot name="expanded" :row="row" />
               </div>
             </div>
@@ -1037,7 +1214,7 @@ defineExpose({ refresh, state, table, selectedIds })
       :total="total ?? 0"
       :fetching="loading"
       :on-update-page="value => { page = value }"
-      :page-size-dropdown-menu-items="[10, 20, 50, 100].map(value => ({ label: `${value} / ${text('页', 'page')}`, type: 'checkbox' as const, checked: pageSize === value, onSelect: () => { page = 1; pageSize = value } }))"
+      :page-size-dropdown-menu-items="[10, 20, 50, 100].filter(value => value <= (metadata?.maxPageSize ?? 500)).map(value => ({ label: `${value} / ${text('页', 'page')}`, type: 'checkbox' as const, checked: pageSize === value, onSelect: () => { page = 1; pageSize = value } }))"
       class="shrink-0"
     />
     <UModal
@@ -1080,15 +1257,22 @@ defineExpose({ refresh, state, table, selectedIds })
 </template>
 
 <style scoped>
+.resource-overflow-anchor {
+  position: absolute;
+  inset-inline-end: var(--resource-toolbar-inset);
+  top: 50%;
+  transform: translateY(-50%);
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .resource-table :deep(td:has(> .resource-table-expansion)) {
   padding: 0;
   vertical-align: top;
   overflow: visible;
   transition: none;
 }
-</style>
 
-<style scoped>
 .resource-table :deep(tbody > tr > td[colspan]:empty) { display: none; }
 .resource-table :deep(thead) { z-index: 30; }
 .resource-table :deep(tr[data-expanded=true]), .resource-table :deep(tr[data-expanded=true] > td) { transition: none !important; animation: none !important; }

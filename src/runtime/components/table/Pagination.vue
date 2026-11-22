@@ -2,11 +2,21 @@
 import type { TablePaginationProps } from '#v/types'
 import { computed, ref, watch, useId } from 'vue'
 import { useApp } from '#v/composables/useApp'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import PaginationEllipsis from './PaginationEllipsis.vue'
 
 const props = withDefaults(defineProps<TablePaginationProps<T>>(), { size: 'xs' })
 const jumpId = `pagination-jump-${useId()}`
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
+const { text, number } = useLibraryLocale()
+const pageRange = computed(() => {
+  if (props.hidePagination || props.fetching || !props.data.length || !props.total) return ''
+  const start = (props.pageNum - 1) * props.pageSize + 1
+  const end = Math.min(props.total, start + props.data.length - 1, props.pageNum * props.pageSize)
+  if (start > end) return ''
+  const range = start === end ? number(start) : `${number(start)}–${number(end)}`
+  return text(`第 ${range} 条`, `Rows ${range}`)
+})
 const jumpPage = ref(String(props.pageNum))
 watch(() => props.pageNum, page => jumpPage.value = String(page))
 function jump() {
@@ -27,7 +37,11 @@ const isMobile = useApp().isMobile
   <div class="table-pagination flex items-center justify-between gap-4 h-(--ui-footer-height) px-4 bg-default" :class="size === 'xs' || size === 'sm' ? 'text-xs' : 'text-sm'">
     <div v-if="!isMobile" class="pagination-summary flex min-w-0 items-center gap-2 whitespace-nowrap">
       <UIcon name="i-lucide-rows-3" class="size-3.5 shrink-0 text-dimmed" />
-      <span class="text-muted">共 <span class="font-medium tabular-nums text-default">{{ total.toLocaleString() }}</span> 条</span>
+      <span class="text-muted" aria-live="polite">
+        {{ text(`共 ${number(total)} 条`, `${number(total)} total`) }}<template v-if="pageRange">
+          <span aria-hidden="true" class="mx-1 text-dimmed">·</span><span class="tabular-nums">{{ pageRange }}</span>
+        </template>
+      </span>
     </div>
 
     <div v-if="!hidePagination" class="pagination-controls flex items-center gap-2 ml-auto">

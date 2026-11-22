@@ -28,9 +28,11 @@ export interface ColumnActionProps {
 
   // hide
   onHideColumn?: (accessorKey: string) => void
+  onFitWidth?: () => void
+  onResetWidth?: () => void
 }
 
-export function useColumnActions(props: ColumnActionProps) {
+export function useColumnActions(props: ColumnActionProps, text: (zh: string, en: string) => string = zh => zh) {
   let pendingFilterField: string | undefined
   function onCloseAutoFocus(event: Event) {
     if (pendingFilterField === undefined) return
@@ -60,7 +62,7 @@ export function useColumnActions(props: ColumnActionProps) {
     if (!props.enableFilter || !props.onFilterClick) return []
     return [
       createActionItem({
-        label: '查询此列',
+        label: text('查询此列', 'Filter column'),
         icon: 'i-lucide-list-filter',
         onSelect: () => {
           pendingFilterField = props.accessorKey
@@ -73,14 +75,14 @@ export function useColumnActions(props: ColumnActionProps) {
     if (!props.enableOrder) return []
     return [
       createActionItem({
-        label: '升序',
+        label: text('升序', 'Sort ascending'),
         icon: 'i-lucide-arrow-up-narrow-wide',
         type: 'checkbox',
         checked: isOrderedAsc.value,
         onSelect: () => applyOrderOpr(isOrderedAsc.value ? null : 'asc')
       }),
       createActionItem({
-        label: '降序',
+        label: text('降序', 'Sort descending'),
         icon: 'i-lucide-arrow-down-wide-narrow',
         type: 'checkbox',
         checked: isOrderedDesc.value,
@@ -88,7 +90,7 @@ export function useColumnActions(props: ColumnActionProps) {
       }),
       ...(props.isOrdered
         ? [createActionItem({
-            label: '取消排序',
+            label: text('取消排序', 'Clear sort'),
             icon: 'i-lucide-arrow-up-down',
             type: 'checkbox',
             checked: !props.isOrdered,
@@ -101,21 +103,21 @@ export function useColumnActions(props: ColumnActionProps) {
 
   const pinItems = computed<DropdownMenuItem[]>(() => [
     createActionItem({
-      label: '固定在左侧',
+      label: text('固定在左侧', 'Pin left'),
       icon: 'i-lucide-arrow-left-to-line',
       type: 'checkbox',
       checked: isPinnedLeft.value,
       onSelect: () => props.onUpdatePinned(isPinnedLeft.value ? 'unfixed' : 'left')
     }),
     createActionItem({
-      label: '固定在右侧',
+      label: text('固定在右侧', 'Pin right'),
       icon: 'i-lucide-arrow-right-to-line',
       type: 'checkbox',
       checked: isPinnedRight.value,
       onSelect: () => props.onUpdatePinned(isPinnedRight.value ? 'unfixed' : 'right')
     }),
     createActionItem({
-      label: '不固定',
+      label: text('不固定', 'Unpin'),
       icon: 'i-lucide-pin-off',
       type: 'checkbox',
       checked: isUnpinned.value,
@@ -128,7 +130,7 @@ export function useColumnActions(props: ColumnActionProps) {
     if (!props.onHideColumn) return []
     return [
       createActionItem({
-        label: '隐藏列',
+        label: text('隐藏列', 'Hide column'),
         icon: 'i-lucide-eye-off',
         onSelect: () => props.onHideColumn?.(props.accessorKey)
       })
@@ -140,6 +142,10 @@ export function useColumnActions(props: ColumnActionProps) {
     filterItems.value,
     sortItems.value,
     pinItems.value,
+    [
+      ...(props.onFitWidth ? [createActionItem({ label: text('适应内容宽度', 'Fit to content'), icon: 'i-lucide-columns-2', onSelect: props.onFitWidth })] : []),
+      ...(props.onResetWidth ? [createActionItem({ label: text('重置此列宽度', 'Reset column width'), icon: 'i-lucide-rotate-ccw', onSelect: props.onResetWidth })] : [])
+    ],
     visibilityItems.value
   ].filter(group => group.length > 0))
 

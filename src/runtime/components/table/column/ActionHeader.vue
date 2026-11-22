@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { ref } from 'vue'
 import HeaderTrigger from './HeaderTrigger.vue'
 import { useColumnActions, type ColumnActionProps } from './useColumnActions'
 
 const props = defineProps<ColumnActionProps>()
 const open = ref(false)
-const { dropdownItems, onCloseAutoFocus } = useColumnActions(props)
+const { dropdownItems, onCloseAutoFocus } = useColumnActions(props, useLibraryLocale().text)
 const tableAppearance = useTableAppearance()
 </script>
 

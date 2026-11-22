@@ -43,6 +43,14 @@ function rowMenuItems(row: DemoRow): DropdownMenuItem[] {
     { label: text('复制信息', 'Copy information'), icon: 'i-lucide-copy', children: copyItems }
   ]
 }
+function bulkMenuItems(rows: DemoRow[]): DropdownMenuItem[] {
+  if (props.resource !== 'users') return []
+  return [{
+    label: text('复制所选用户 ID', 'Copy selected user IDs'),
+    icon: 'i-lucide-hash',
+    onSelect: () => copyUserValue(rows.map(row => row.id).join('\n'))
+  }]
+}
 async function copyUserValue(value: string) {
   try {
     await navigator.clipboard.writeText(value)
@@ -136,7 +144,8 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
                 : ['inactive', 'deny', 'denied'].includes(value)
                     ? 'neutral'
                     : 'warning',
-              variant: 'outline'
+              variant: 'outline',
+              size: props.resource === 'users' && field.key === 'status' ? 'md' : undefined
             },
             () => valueLabel(field.key, value)
           )
@@ -258,6 +267,7 @@ async function showDetail(row: DemoRow) {
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
       :row-menu-items="rowMenuItems"
+      :bulk-menu-items="bulkMenuItems"
       :expandable="!['menus', 'departments'].includes(resource)"
       :tree="['menus', 'departments'].includes(resource)"
       @create="edit()"

@@ -93,7 +93,7 @@ function focusField(field: string) {
   const rule = model.value.find(item => 'field' in item && item.field === field)
   if (rule) focusRule(rule)
 }
-defineExpose({ focusField })
+defineExpose({ focusField, startGroup })
 
 async function addField(field: string) {
   const rule = condition(field)
@@ -105,10 +105,16 @@ async function addField(field: string) {
 const addItems = computed<DropdownMenuItem[]>(() =>
   fieldItems.value.map(field => ({ ...field, onSelect: () => void addField(field.value) }))
 )
-function addGroup() {
+function appendGroup() {
   const group = { and: [] }
-  pendingGroupKey = keyFor(group)
   model.value = [...model.value, group]
+  return keyFor(group)
+}
+function startGroup() {
+  newGroupKey.value = appendGroup()
+}
+function addGroup() {
+  pendingGroupKey = appendGroup()
 }
 function onCloseAddAutoFocus(event: Event) {
   if (pendingGroupKey !== undefined) {
@@ -124,8 +130,8 @@ const tableAppearance = useTableAppearance()
 <template>
   <div
     ref="root"
-    class="@container min-w-0 space-y-2"
-    :class="depth ? 'rounded-lg bg-elevated/40 p-2 ring ring-inset ring-default sm:p-3' : ''"
+    class="@container min-w-0 space-y-3"
+    :class="depth ? 'rounded-lg border border-default bg-muted/60 px-3 pb-3 pt-2' : ''"
     :role="depth ? 'group' : undefined"
     :aria-label="depth ? text('条件组', 'Condition group') : undefined"
   >
@@ -134,12 +140,19 @@ const tableAppearance = useTableAppearance()
         :size="tableAppearance.size"
         color="neutral"
         :variant="group ? 'ghost' : 'outline'"
-        icon="i-lucide-x"
+        icon="i-lucide-trash-2"
         :aria-label="group ? text('移除条件组', 'Remove group') : text('移除条件', 'Remove condition')"
-        class="size-(--table-query-control-height) shrink-0 justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
+        class="min-h-(--table-query-control-height) w-(--table-query-control-height) shrink-0 self-stretch justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
         @click="remove(index)"
       />
     </DefineRemove>
+    <div v-if="depth" class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 text-xs font-medium text-muted">
+        <UIcon name="i-lucide-layers" class="size-4 shrink-0" />
+        {{ text('条件组', 'Condition group') }}
+      </div>
+      <slot name="group-actions" />
+    </div>
     <div class="space-y-2 empty:hidden" :class="!depth && model.length > 1 && '-ms-1'">
       <div
         v-for="(rule, index) in model"
@@ -173,7 +186,7 @@ const tableAppearance = useTableAppearance()
             :size="tableAppearance.size"
             color="neutral"
             value-key="value"
-            class="w-[min(38%,9rem)] min-w-0"
+            class="w-[min(34%,8.5rem)] min-w-0"
             :icon="fieldItems.find(field => field.value === rule.field)?.icon"
             :model-value="rule.field"
             :items="fieldItems"
@@ -183,7 +196,7 @@ const tableAppearance = useTableAppearance()
           <USelect
             :size="tableAppearance.size"
             color="neutral"
-            class="w-[min(33%,8rem)] min-w-0"
+            class="w-[min(29%,7.5rem)] min-w-0"
             :model-value="rule.op"
             :items="operators(rule.field, rule.op)"
             :aria-label="text('查询条件', 'Filter operator')"
@@ -199,24 +212,28 @@ const tableAppearance = useTableAppearance()
           />
           <ReuseRemove :index="index" />
         </UFieldGroup>
+        <FilterGroup
+          v-else-if="'or' in rule || 'and' in rule"
+          :model-value="'or' in rule ? rule.or : rule.and"
+          :logic="'or' in rule ? 'or' : 'and'"
+          :metadata="metadata"
+          :field-labels="fieldLabels"
+          :field-choices="fieldChoices"
+          :depth="depth + 1"
+          :auto-open-add="newGroupKey === keyFor(rule)"
+          class="flex-1"
+          @update:model-value="replace(index, 'or' in rule ? { or: $event } : { and: $event })"
+          @update:logic="replace(index, $event === 'or' ? { or: 'or' in rule ? rule.or : rule.and } : { and: 'or' in rule ? rule.or : rule.and })"
+        >
+          <template #group-actions>
+            <ReuseRemove :index="index" :group="true" />
+          </template>
+        </FilterGroup>
         <div v-else class="flex min-w-0 flex-1 items-start gap-1.5">
-          <FilterGroup
-            v-if="'or' in rule || 'and' in rule"
-            :model-value="'or' in rule ? rule.or : rule.and"
-            :logic="'or' in rule ? 'or' : 'and'"
-            :metadata="metadata"
-            :field-labels="fieldLabels"
-            :field-choices="fieldChoices"
-            :depth="depth + 1"
-            :auto-open-add="newGroupKey === keyFor(rule)"
-            class="flex-1"
-            @update:model-value="replace(index, 'or' in rule ? { or: $event } : { and: $event })"
-            @update:logic="replace(index, $event === 'or' ? { or: 'or' in rule ? rule.or : rule.and } : { and: 'or' in rule ? rule.or : rule.and })"
-          />
-          <div v-else class="flex min-h-(--table-query-control-height) min-w-0 flex-1 items-center rounded-md border border-default px-2">
+          <div class="flex min-h-(--table-query-control-height) min-w-0 flex-1 items-center rounded-md border border-default px-2">
             <span class="text-xs text-muted">{{ text('已保存的规则', 'Saved rule') }}</span>
           </div>
-          <ReuseRemove :index="index" :group="'and' in rule || 'or' in rule" />
+          <ReuseRemove :index="index" />
         </div>
       </div>
     </div>
@@ -224,7 +241,7 @@ const tableAppearance = useTableAppearance()
       <QueryAdd
         v-model:open="addOpen"
         :items="addItems"
-        :footer-action="depth < 3 ? { label: text('添加条件组', 'Add condition group'), icon: 'i-lucide-copy-plus', onSelect: addGroup } : undefined"
+        :footer-actions="depth < 3 ? [{ label: text('添加条件组', 'Add condition group'), icon: 'i-lucide-copy-plus', onSelect: addGroup }] : undefined"
         :modal="false"
         :content="{ onCloseAutoFocus: onCloseAddAutoFocus }"
       />

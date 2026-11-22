@@ -2,7 +2,6 @@
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { computed, ref } from 'vue'
 import type { DateRange, DateValue } from 'reka-ui'
-import VSelect from '#v/components/Select.vue'
 import InlineDatePicker from '#v/components/date-picker/Inline.vue'
 import { parseDate } from '@internationalized/date'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
@@ -38,6 +37,9 @@ const choiceValue = computed<string | string[] | undefined>({
     else update(value === undefined ? null : JSON.parse(value))
   }
 })
+const selectedChoices = computed(() => Array.isArray(choiceValue.value)
+  ? choiceValue.value.map(value => choiceItems.value.find(item => item.value === value)?.label ?? String(JSON.parse(value)))
+  : [])
 
 function readDate(value: unknown) {
   if (typeof value !== 'string' || !value) return undefined
@@ -82,8 +84,13 @@ function display(value: JsonValue | undefined): string {
   return String(value)
 }
 function parse(value: string): string | number {
-  if (!value) return ''
-  if (numeric.value || ['integer_array', 'unsigned_array'].includes(props.type ?? '')) return Number(value)
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  if (props.type === 'decimal') return trimmed
+  if (numeric.value || ['integer_array', 'unsigned_array'].includes(props.type ?? '')) {
+    const num = Number(trimmed)
+    return Number.isFinite(num) ? num : ''
+  }
   return value
 }
 function update(value: JsonValue) {
@@ -93,7 +100,7 @@ function updateInput(value: string | number) {
   const input = String(value ?? '')
   if (list.value) {
     listDraft.value = input
-    update(input.split(',').map(part => part.trim()).filter(Boolean).map(part => parse(part)).filter(part => typeof part !== 'number' || Number.isFinite(part)))
+    update(input.split(',').map(part => part.trim()).filter(Boolean).map(part => parse(part)).filter(part => part !== '' && (typeof part !== 'number' || Number.isFinite(part))))
   } else {
     update(parse(input))
   }
@@ -112,6 +119,7 @@ const tableAppearance = useTableAppearance()
     v-model="calendarValue"
     :range="model.op === 'between'"
     :multiple="list"
+    :clear="!list"
     join-on-start
   />
   <template v-else-if="model.op === 'between'">
@@ -140,16 +148,44 @@ const tableAppearance = useTableAppearance()
       @update:model-value="updateBound('end', $event)"
     />
   </template>
-  <VSelect
+  <USelectMenu
     v-else-if="choiceInput"
     v-model="choiceValue"
+    data-filter-value
     :size="tableAppearance.size"
+    color="neutral"
+    value-key="value"
     class="min-w-0 flex-1"
     :multiple="list"
     :items="choiceItems"
     :aria-label="text('查询值', 'Filter value')"
     :placeholder="text('选择值', 'Select value')"
-  />
+  >
+    <template v-if="list && selectedChoices.length" #default>
+      <span
+        class="flex min-w-0 items-center gap-1.5"
+        :title="selectedChoices.join('、')"
+        :aria-label="text(`已选 ${selectedChoices.length} 项`, `${selectedChoices.length} selected`)"
+      >
+        <span class="truncate">{{ selectedChoices[0] }}</span>
+        <span v-if="selectedChoices.length > 1" class="shrink-0 rounded-sm bg-elevated px-1 text-xs tabular-nums text-muted">
+          +{{ selectedChoices.length - 1 }}
+        </span>
+      </span>
+    </template>
+    <template v-if="list && selectedChoices.length" #content-bottom>
+      <div class="border-t border-default p-1">
+        <UButton
+          :size="tableAppearance.size"
+          color="neutral"
+          variant="ghost"
+          class="w-full justify-start"
+          :label="text('清空所选', 'Clear selection')"
+          @click="choiceValue = []"
+        />
+      </div>
+    </template>
+  </USelectMenu>
   <UInput
     v-else-if="!unary"
     data-filter-value

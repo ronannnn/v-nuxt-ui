@@ -8,7 +8,7 @@ withDefaults(defineProps<{
   items: DropdownMenuItem[]
   disabled?: boolean
   content?: DropdownMenuProps['content']
-  footerAction?: Pick<DropdownMenuItem, 'label' | 'icon' | 'onSelect'>
+  footerActions?: Pick<DropdownMenuItem, 'label' | 'icon' | 'onSelect'>[]
   modal?: boolean
 }>(), { modal: true })
 const open = defineModel<boolean>('open', { default: false })
@@ -38,16 +38,21 @@ const tableAppearance = useTableAppearance()
         :label="text('添加条件', 'Add condition')"
       />
     </slot>
-    <template v-if="footerAction" #content-bottom="{ sub }">
+    <template v-if="footerActions?.length" #content-bottom="{ sub }">
       <div v-if="!sub" class="shrink-0 border-t border-default p-1">
-        <MenuItem as-child @select="footerAction.onSelect">
+        <MenuItem
+          v-for="action in footerActions"
+          :key="action.label"
+          as-child
+          @select="action.onSelect"
+        >
           <UButton
             :size="tableAppearance.size"
             color="neutral"
             variant="ghost"
             class="w-full justify-start data-highlighted:bg-elevated"
-            :icon="footerAction.icon"
-            :label="footerAction.label"
+            :icon="action.icon"
+            :label="action.label"
           />
         </MenuItem>
       </div>
