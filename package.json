@@ -4,6 +4,9 @@
   "description": "Veken UI Component Library - Reusable Nuxt UI components, composables, and utilities for enterprise applications",
   "type": "module",
   "style": "./dist/runtime/index.css",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "exports": {
     ".": {
       "types": "./dist/types.d.mts",
@@ -49,33 +52,48 @@
     "diff": "^9.0.0",
     "maska": "^3.2.0",
     "ofetch": "^1.5.1",
-    "uuid": "^13.0.2"
+    "sortablejs": "^1.15.7",
+    "vue-draggable-plus": "^0.6.1"
   },
   "peerDependencies": {
     "@nuxt/ui": "^4.13.0",
     "@nuxtjs/i18n": "^10.2.3",
+    "@vue-flow/background": "^1.3.2",
+    "@vue-flow/core": "^1.48.2",
     "@vueuse/nuxt": "^14.2.1",
+    "exceljs": "^4.4.0",
+    "monaco-editor": "^0.55.1",
     "nuxt": "^4.5.0",
     "reka-ui": "^2.11.0",
+    "shiki": "^3.23.0",
+    "sql-formatter": "^15.8.2",
     "tailwindcss": "^4.0.0",
     "vue": "^3.5.0",
     "vue-router": "^4.5.0 || ^5.0.0",
     "zod": "^4.3.6"
   },
   "peerDependenciesMeta": {
+    "@vue-flow/background": {
+      "optional": true
+    },
+    "@vue-flow/core": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "monaco-editor": {
+      "optional": true
+    },
+    "shiki": {
+      "optional": true
+    },
+    "sql-formatter": {
+      "optional": true
+    },
     "tailwindcss": {
       "optional": true
     }
-  },
-  "optionalDependencies": {
-    "@vue-flow/background": "^1.3.2",
-    "@vue-flow/core": "^1.48.2",
-    "exceljs": "^4.4.0",
-    "monaco-editor": "^0.55.1",
-    "shiki": "^3.23.0",
-    "sortablejs": "^1.15.7",
-    "sql-formatter": "^15.8.2",
-    "vue-draggable-plus": "^0.6.1"
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.120",
@@ -91,6 +109,7 @@
     "@vueuse/nuxt": "^14.3.0",
     "better-sqlite3": "^12.11.1",
     "eslint": "^9.39.5",
+    "eslint-plugin-better-tailwindcss": "^4.10.0",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.3",
     "json5": "^2.2.3",
@@ -100,7 +119,6 @@
     "reka-ui": "^2.11.0",
     "scule": "^1.3.0",
     "shiki": "^3.23.0",
-    "sortablejs": "^1.15.7",
     "sql-formatter": "^15.7.2",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",

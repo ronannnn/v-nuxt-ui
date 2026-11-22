@@ -1,10 +1,21 @@
 import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 
+let nuxtUIConfigs = []
+try {
+  await import('eslint-plugin-better-tailwindcss')
+  const { default: nuxtUI } = await import('@nuxt/ui/eslint')
+  nuxtUIConfigs = nuxtUI({
+    entryPoint: './playground/app/assets/css/main.css'
+  })
+} catch {
+  // Optional until eslint-plugin-better-tailwindcss is installed.
+}
+
 export default createConfigForNuxt({
   features: {
     stylistic: true
   }
-}).append({
+}).append(...nuxtUIConfigs, {
   rules: {
     '@typescript-eslint/no-explicit-any': 'off',
     '@stylistic/comma-dangle': ['error', 'never'],
