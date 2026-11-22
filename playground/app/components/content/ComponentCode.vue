@@ -4,7 +4,6 @@ import json5 from 'json5'
 import { upperFirst, camelCase, kebabCase } from 'scule'
 import { hash } from 'ohash'
 import {
-  ProEmpty,
   ProSpin,
   ProWatermark,
   ProCircleProgress,
@@ -16,8 +15,7 @@ import {
   ProDatePickerInput,
   ProForm,
   ProSimpleTable,
-  ProTable,
-  ProTablePage,
+  ProResourceTable,
   ProButtonDropdown,
   ProButtonConfirm,
   ProButtonTheme,
@@ -27,7 +25,6 @@ import {
 
 // Map of component names to their resolved imports
 const componentMap: Record<string, any> = {
-  ProEmpty,
   ProSpin,
   ProWatermark,
   ProCircleProgress,
@@ -39,8 +36,7 @@ const componentMap: Record<string, any> = {
   ProDatePickerInput,
   ProForm,
   ProSimpleTable,
-  ProTable,
-  ProTablePage,
+  ProResourceTable,
   ProButtonDropdown,
   ProButtonConfirm,
   ProButtonTheme,

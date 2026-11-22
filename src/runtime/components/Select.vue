@@ -1,17 +1,19 @@
 <script setup lang="ts" generic="T">
 import type { SelectFocusOptions, VSelectProps } from '#v/types'
 import { focusElement } from '#v/utils/focus'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { computed, ref, useTemplateRef } from 'vue'
 import TruncateTooltip from '#v/components/TruncateTooltip.vue'
 
 const props = defineProps<VSelectProps<T>>()
+const { text } = useLibraryLocale()
 
 const modelValue = defineModel<string | number | string[] | number[] | undefined>('modelValue', { required: true })
 
 const searchTerm = ref('')
 const dropdownOpen = ref(false)
 const items = computed(() => props.enableEmptyOption && !props.items.some(item => typeof item === 'object' ? item?.value === 0 : item === 0)
-  ? [{ label: '无', value: 0 }, ...props.items]
+  ? [{ label: text('无', 'None'), value: 0 }, ...props.items]
   : props.items)
 function onSelect(value: unknown) {
   const selected = (raw: unknown) => items.value.find(item => typeof item === 'object' ? item?.value === raw : item === raw) as T | undefined

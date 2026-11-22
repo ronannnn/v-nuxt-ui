@@ -4,12 +4,7 @@ import VAsyncSelect from '#v/components/AsyncSelect.vue'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<VFormFieldAsyncSelectProps<T>>(), {
-  extraQuery: () => ({
-    pagination: { pageNum: 1, pageSize: 10 },
-    orderQuery: [
-      { field: 'createdAt', order: 'desc' }
-    ]
-  })
+  extraQuery: () => ({})
 })
 
 const modelValue = defineModel<AsyncSelectValue>('modelValue', { required: true })

@@ -1,20 +1,25 @@
 <script setup lang="ts">
-import { useAuth } from '#v/composables/useAuth'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import { useRoute } from 'nuxt/app'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { getEmojiFlag } from '#v/utils/emoji'
 import { computed } from 'vue'
 
 type UserMenuItems = DropdownMenuItem[] | DropdownMenuItem[][]
 
+export interface LayoutUserInfo {
+  nickname?: string | null
+  username?: string | null
+}
+
 const props = defineProps<{
   collapsed?: boolean
   headerMode?: boolean
+  user?: LayoutUserInfo | null
   items?: UserMenuItems
+  onLogout?: () => void | Promise<void>
 }>()
 
-const auth = useAuth()
-const route = useRoute()
+const { text } = useLibraryLocale()
 
 function normalizeItems(items?: UserMenuItems): DropdownMenuItem[][] {
   if (!items?.length) {
@@ -26,25 +31,32 @@ function normalizeItems(items?: UserMenuItems): DropdownMenuItem[][] {
     : [items as DropdownMenuItem[]]
 }
 
-const items = computed<DropdownMenuItem[][]>(() => (
-  [
+const displayName = computed(() =>
+  props.user?.nickname || props.user?.username || text('账户', 'Account')
+)
+
+const items = computed<DropdownMenuItem[][]>(() => {
+  const groups: DropdownMenuItem[][] = [
     [
       {
         type: 'label',
-        label: auth.loginUser.value?.nickname,
+        label: displayName.value,
         icon: 'i-lucide-user-circle'
       }
     ],
-    ...normalizeItems(props.items),
-    [
-      {
-        label: '退出登录',
-        icon: 'i-lucide-log-out',
-        onSelect: () => auth.logout(route)
-      }
-    ]
+    ...normalizeItems(props.items)
   ]
-))
+  if (props.onLogout) {
+    groups.push([
+      {
+        label: text('退出登录', 'Sign out'),
+        icon: 'i-lucide-log-out',
+        onSelect: () => props.onLogout?.()
+      }
+    ])
+  }
+  return groups
+})
 </script>
 
 <template>
@@ -54,7 +66,8 @@ const items = computed<DropdownMenuItem[][]>(() => (
     :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-48' }"
   >
     <UButton
-      :label="auth.loginUser.value?.nickname ?? 'Hello'"
+      :label="collapsed ? undefined : displayName"
+      :aria-label="collapsed ? displayName : undefined"
       leading-icon="i-lucide-user-circle"
       size="sm"
       :trailing-icon="(collapsed || headerMode) ? undefined : 'i-lucide-chevrons-up-down'"

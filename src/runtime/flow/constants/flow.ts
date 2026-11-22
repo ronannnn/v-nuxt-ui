@@ -34,6 +34,11 @@ export const FLOW_MOUSE_POSITION_KEY: InjectionKey<Ref<FlowMousePosition>> = Sym
  */
 export const FLOW_EDITABLE_KEY: InjectionKey<Ref<boolean>> = Symbol('flow-editable')
 
+/**
+ * Flow 样式状态注入 Key
+ */
+export const FLOW_STYLES_KEY: InjectionKey<ReturnType<typeof import('#v/flow/composables/useFlowStyles')['useFlowStyles']>> = Symbol('flow-styles')
+
 // 定义16个固定连接点位置
 export const FLOW_HANDLES: FlowHandle[] = [
   // 4个角 - 可以双向调整
@@ -130,36 +135,6 @@ export const FLOW_COLORS: FlowColorOption[] = [
   { color: 'primary', chip: 'primary' },
   ...FLOW_COLOR_NAMES.map(name => ({ color: name, chip: name }))
 ]
-
-/**
- * Light / Dark 模式下各用途的色阶映射
- *
- * | 用途         | light | dark |
- * |-------------|-------|------|
- * | bg (节点背景) |  50   | 950  |
- * | border/edge/handle | 500 | 400 |
- * | font/label  | 600   | 400  |
- */
-export const FLOW_SHADE_MAP = {
-  bg: { light: 50, dark: 950 },
-  border: { light: 500, dark: 400 },
-  font: { light: 600, dark: 400 }
-} as const
-
-export type FlowColorRole = keyof typeof FLOW_SHADE_MAP
-
-/**
- * 根据颜色名、用途角色和 dark/light 模式生成 CSS var
- * 空名称返回空字符串，供兼容旧数据时回退使用
- */
-export function resolveFlowColor(name: string, role: FlowColorRole, isDark: boolean): string {
-  if (!name) return ''
-  const shade = FLOW_SHADE_MAP[role][isDark ? 'dark' : 'light']
-  if (name === 'primary' || name === 'neutral') {
-    return `var(--ui-color-${name}-${shade})`
-  }
-  return `var(--color-${name}-${shade})`
-}
 
 /**
  * 箭头类型

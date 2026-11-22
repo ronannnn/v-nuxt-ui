@@ -1,9 +1,10 @@
 import { computed, ref } from 'vue'
 import type { WritableComputedRef } from 'vue'
 import { StorageKey } from '#v/types/storage'
-import { useLocalStorage, useColorMode } from '@vueuse/core'
+import { useLocalStorage } from '@vueuse/core'
+import { useColorMode } from '#imports'
 import type { FlowEdgeStrokeType, FlowEdgePathType, FlowArrowType } from '#v/constants/index'
-import { resolveFlowColor } from '#v/flow/constants/flow'
+import { resolvePaletteColor } from '#v/constants/colors'
 
 /** 连接线样式存储结构 */
 export interface FlowEdgeStylesState {
@@ -168,13 +169,13 @@ export function useFlowStyles() {
     }
   })
 
-  // ---- 有效颜色（统一模式优先，否则回退到自定义值；均通过 resolveFlowColor 动态适配 dark 模式） ----
-  const effectiveNodeBorderColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : nodeBorderColor.value, 'border', isDark.value))
-  const effectiveNodeBgColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : nodeBgColor.value, 'bg', isDark.value))
-  const effectiveNodeFontColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : nodeFontColor.value, 'font', isDark.value))
-  const effectiveNodeHandleColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : nodeHandleColor.value, 'border', isDark.value))
-  const effectiveEdgeColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : edgeColor.value, 'border', isDark.value))
-  const effectiveEdgeLabelColor = computed(() => resolveFlowColor(isUnifiedMode.value ? unifiedColor.value : edgeLabelColor.value, 'font', isDark.value))
+  // ---- 有效颜色（统一模式优先，否则回退到自定义值；均通过 resolvePaletteColor 动态适配 dark 模式） ----
+  const effectiveNodeBorderColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : nodeBorderColor.value, 'border', isDark.value))
+  const effectiveNodeBgColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : nodeBgColor.value, 'bg', isDark.value))
+  const effectiveNodeFontColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : nodeFontColor.value, 'font', isDark.value))
+  const effectiveNodeHandleColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : nodeHandleColor.value, 'border', isDark.value))
+  const effectiveEdgeColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : edgeColor.value, 'border', isDark.value))
+  const effectiveEdgeLabelColor = computed(() => resolvePaletteColor(isUnifiedMode.value ? unifiedColor.value : edgeLabelColor.value, 'font', isDark.value))
 
   return {
     // 颜色模式

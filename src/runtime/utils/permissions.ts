@@ -1,4 +1,6 @@
-import type { PolicyAction, ResourcePermission, ColumnCapability } from '../types/models/table'
+import type { ResourcePermission, ColumnCapability } from '../infra/contracts'
+
+export type PolicyAction = string
 
 export function canAccess(permission: ResourcePermission | null | undefined, action: PolicyAction): boolean {
   return permission?.actions[action] === true

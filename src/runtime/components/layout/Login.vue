@@ -1,9 +1,11 @@
 <script setup lang="ts">
 defineProps<{
   title: string
-  backgroundImage: string
+  backgroundImage?: string
   backgroundImageClass?: string
-  logo: string
+  backgroundAlt?: string
+  logo?: string
+  logoAlt?: string
   logoClass?: string
 }>()
 </script>
@@ -11,21 +13,23 @@ defineProps<{
 <template>
   <div class="fixed inset-0 flex flex-col items-center justify-center px-3">
     <img
+      v-if="backgroundImage"
       :src="backgroundImage"
-      alt="Veken Building"
-      class="absolute w-screen h-screen object-cover object-left opacity-8"
+      :alt="backgroundAlt ?? title"
+      class="absolute h-screen w-screen object-cover object-left opacity-8"
       :class="backgroundImageClass"
     >
-    <UCard class="w-full max-w-md z-10">
+    <UCard class="z-10 w-full max-w-md">
       <template #header>
-        <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <img
+            v-if="logo"
             :src="logo"
-            alt="Veken Logo"
+            :alt="logoAlt ?? title"
             class="h-9"
             :class="logoClass"
           >
-          <div class="font-bold text-lg">
+          <div class="text-lg font-bold">
             {{ title }}
           </div>
         </div>

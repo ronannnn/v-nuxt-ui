@@ -3,6 +3,7 @@ import type { VFormFieldProps } from '#v/types'
 import { isEmptyString } from '#v/utils/string'
 import { diffEligibleTypes } from '#v/utils/form/display'
 import { useConfirmDiff } from '#v/composables/form/useForm'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 export interface ConfirmDiffItem {
   fieldName: string
@@ -21,6 +22,8 @@ const emit = defineEmits<{
   close: [boolean]
 }>()
 
+const { text } = useLibraryLocale()
+
 const { diffedItems } = useConfirmDiff(
   () => props.fields,
   () => props.diffItems,
@@ -31,14 +34,14 @@ const { diffedItems } = useConfirmDiff(
 
 <template>
   <UModal
-    title="确认修改"
+    :title="text('确认修改', 'Confirm changes')"
     :close="{ onClick: () => emit('close', false) }"
     :dismissible="false"
   >
     <template #description>
-      <div class="flex items-center gap-3 w-full">
+      <div class="flex w-full items-center gap-3">
         <span>
-          请确认以下 {{ diffedItems.length }} 处修改内容
+          {{ text(`请确认以下 ${diffedItems.length} 处修改内容`, `Review the ${diffedItems.length} change(s) below`) }}
         </span>
       </div>
     </template>
@@ -106,14 +109,14 @@ const { diffedItems } = useConfirmDiff(
     </template>
     <template #footer>
       <UButton
-        label="取消"
+        :label="text('取消', 'Cancel')"
         color="neutral"
         variant="subtle"
         icon="i-lucide-x"
         @click="emit('close', false)"
       />
       <UButton
-        :label="`确认 ${diffedItems.length} 处修改`"
+        :label="text(`确认 ${diffedItems.length} 处修改`, `Confirm ${diffedItems.length} change(s)`)"
         color="primary"
         variant="solid"
         icon="i-lucide-check"

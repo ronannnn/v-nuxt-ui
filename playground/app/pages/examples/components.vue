@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import * as z from 'zod'
-import { ref as vueRef } from 'vue'
 import type {
   AsyncSelectCombinedValue,
   DateShortcut,
@@ -172,43 +171,6 @@ const selectedTree = ref<AsyncSelectCombinedValue>({
   extraModels: []
 })
 const workspace = useWorkspace()
-const listAdapter = (resource: string) => async (query: any) => {
-  try {
-    const search
-      = query.whereQuery?.groups?.[0]?.items ?? query.whereQuery?.items ?? []
-    const result = await workspace
-      .resource(resource)
-      .query({
-        filter: search.length
-          ? {
-              or: search
-                .filter((f: any) => f.value != null && f.value !== '')
-                .map((f: any) => ({
-                  field: f.field,
-                  op: 'contains',
-                  value: f.value
-                }))
-            }
-          : undefined,
-        page: { size: 100 }
-      })
-    return {
-      data: vueRef({
-        error: null,
-        data: {
-          list: result.items,
-          total: result.total ?? result.items.length,
-          pageNum: 1,
-          pageSize: 100
-        }
-      })
-    }
-  } catch (error) {
-    return { data: vueRef({ error: error as Error, data: null }) }
-  }
-}
-const usersList = listAdapter('users')
-const departmentsList = listAdapter('departments')
 const date = ref<DateValue>()
 const range = ref<any>({
   start: today(getLocalTimeZone()),
@@ -268,7 +230,7 @@ async function runTool() {
 
 <template>
   <div class="dashboard-page">
-    <ProPageHeader
+    <UPageHeader
       :title="text('表单与组件', 'Forms & components')"
       :description="
         text(
@@ -277,14 +239,16 @@ async function runTool() {
         )
       "
     >
-      <UButton
-        to="/docs/components"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-book-open"
-        :label="text('全部组件文档', 'Component reference')"
-      />
-    </ProPageHeader>
+      <template #links>
+        <UButton
+          to="/docs/components"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-book-open"
+          :label="text('全部组件文档', 'Component reference')"
+        />
+      </template>
+    </UPageHeader>
     <UTabs
       v-model="tab"
       :items="tabs"
@@ -324,7 +288,7 @@ async function runTool() {
           v-if="submitted"
           class="max-h-[600px] overflow-auto p-5 pt-0 text-xs leading-6"
         >{{ JSON.stringify(submitted, null, 2) }}</pre>
-        <ProEmpty
+        <UEmpty
           v-else
           :title="text('等待提交', 'Awaiting submission')"
           :description="
@@ -349,8 +313,8 @@ async function runTool() {
         <div class="space-y-4 px-6 pb-6">
           <ProAsyncSelect
             v-model="selected"
-            :list-api="usersList"
-            :like-search-fields="['nickname', 'username']"
+            :source="workspace.resource('users')"
+            :search-fields="['nickname', 'username']"
             label-field="nickname"
             value-field="id"
             multiple
@@ -370,8 +334,8 @@ async function runTool() {
         <div class="space-y-4 px-6 pb-6">
           <ProAsyncTreeSelect
             v-model="selectedTree"
-            :list-api="departmentsList"
-            :like-search-fields="['name']"
+            :source="workspace.resource('departments')"
+            :search-fields="['name']"
             label-field="name"
             value-field="id"
             multiple
@@ -522,9 +486,9 @@ async function runTool() {
       </ProAnalyticsPanel>
       <ProAnalyticsPanel
         :title="text('空状态', 'Empty state')"
-        description="ProEmpty"
+        description="UEmpty"
       >
-        <ProEmpty
+        <UEmpty
           :title="text('还没有项目', 'No projects yet')"
           :description="
             text(

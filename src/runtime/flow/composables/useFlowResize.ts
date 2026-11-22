@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, onBeforeUnmount } from 'vue'
 import type { ShallowRef } from 'vue'
 import type { Node } from '@vue-flow/core'
 import type { FlowNode, UseFlowResizeDimensions } from '#v/types/index'
@@ -98,7 +98,9 @@ export function useFlowResize(options: UseFlowResizeOptions) {
       if (node) {
         onResizeEnd(resizingNodeId.value, {
           width: node.data.width ?? 120,
-          height: node.data.height ?? 40
+          height: node.data.height ?? 40,
+          x: node.position.x,
+          y: node.position.y
         })
       }
     }
@@ -108,6 +110,10 @@ export function useFlowResize(options: UseFlowResizeOptions) {
     resizeEdge.value = null
     document.body.style.userSelect = ''
   }
+
+  onBeforeUnmount(() => {
+    document.body.style.userSelect = ''
+  })
 
   return {
     isResizing,

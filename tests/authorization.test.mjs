@@ -2,7 +2,7 @@ import { getColumnKey, normalizeColumnPreferences } from '../src/runtime/utils/c
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { canAccess, canAccessColumn, permissionSettingsKey } from '../src/runtime/utils/permissions.ts'
-import { pruneQueryTemplate, pruneWritePayload } from '../src/runtime/utils/transport.ts'
+import { pruneWritePayload } from '../src/runtime/utils/transport.ts'
 
 test('unavailable, missing and revoked grants deny', () => {
   assert.equal(canAccess(null, 'view'), false)
@@ -28,9 +28,6 @@ test('transport strips UI/audit fields and preserves null, false and zero patche
   const original = { id: 7, version: 2, amount: 0, enabled: false, name: null, createdBy: 99, creator: { id: 99 }, _isDirty: true }
   assert.deepEqual(pruneWritePayload(original), { id: 7, version: 2, amount: 0, enabled: false, name: null })
   assert.equal(original.createdBy, 99)
-  const query = { whereQuery: { groups: [{ items: [{ field: 'name', opr: 'eq', value: '', extraData: { label: 'UI' }, whereQuerySection: 'advanced' }] }] } }
-  assert.deepEqual(pruneQueryTemplate(query), { whereQuery: { groups: [{ items: [{ field: 'name', opr: 'eq', value: '' }] }] } })
-  assert.equal(query.whereQuery.groups[0].items[0].extraData.label, 'UI')
 })
 
 test('preference storage is separated by identity and capabilities', () => {

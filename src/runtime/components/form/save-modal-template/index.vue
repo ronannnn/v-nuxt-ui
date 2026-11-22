@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends BaseModel">
-import { computed, ref, useTemplateRef } from 'vue'
-import { useOverlay } from '@nuxt/ui/composables'
+import { computed, useTemplateRef } from 'vue'
+import { useOverlay } from '#imports'
 import { canAccess, canAccessColumn } from '#v/utils/permissions'
 import { useSubmitting } from '#v/composables/useBoolean'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { BaseModel, SaveModalFormTemplateProps } from '#v/types'
 import Form from '../index.vue'
 import ConfirmUpdateModal from './ConfirmUpdateModal.vue'
@@ -12,19 +13,25 @@ const props = withDefaults(defineProps<SaveModalFormTemplateProps<T>>(), {
   rowKey: 'id'
 })
 
+const { text } = useLibraryLocale()
 const form = useTemplateRef('form')
-const operation = computed(() => props.modelValue[props.rowKey] === 0 ? 'create' : 'edit')
-const permittedFields = computed(() => props.resourcePermission === undefined ? props.fields : props.fields.filter(field => field.name && canAccessColumn(props.resourcePermission, field.name, operation.value)))
+const isCreate = computed(() => {
+  const value = props.modelValue[props.rowKey]
+  return value === undefined || value === null || value === 0 || value === ''
+})
+const operation = computed(() => isCreate.value ? 'create' : 'edit')
+const permittedFields = computed(() =>
+  props.resourcePermission === undefined
+    ? props.fields
+    : props.fields.filter(field => !field.name || canAccessColumn(props.resourcePermission, field.name, operation.value))
+)
 const maySubmit = computed(() => props.resourcePermission === undefined || canAccess(props.resourcePermission, operation.value))
 
-const action = computed(() => props.modelValue[props.rowKey] === 0 ? '创建' : '更新')
-const isUpdate = computed(() => props.modelValue[props.rowKey] !== 0)
-const titleWithAction = computed(() => `${action.value}${props.title}`)
-const descWithAction = computed(() => props.description ?? `请${action.value}${props.title}`)
-const submitIcon = computed(() => props.modelValue[props.rowKey] === 0 ? 'i-lucide-clipboard-plus' : 'i-lucide-clipboard-pen-line')
-
-// Capture initial model value for diff comparison on update
-const initialModelValue = ref<Partial<T>>(JSON.parse(JSON.stringify(props.modelValue)))
+const action = computed(() => isCreate.value ? text('创建', 'Create') : text('更新', 'Update'))
+const isUpdate = computed(() => !isCreate.value)
+const titleWithAction = computed(() => `${action.value} · ${props.title}`)
+const descWithAction = computed(() => props.description ?? `${action.value}${props.title}`)
+const submitIcon = computed(() => isCreate.value ? 'i-lucide-clipboard-plus' : 'i-lucide-clipboard-pen-line')
 
 const overlay = useOverlay()
 const confirmModal = overlay.create(ConfirmUpdateModal)
@@ -34,7 +41,7 @@ function computeDiff(): ConfirmDiffItem[] {
   for (const field of permittedFields.value) {
     if (!field.name || field.hidden) continue
     const name = field.name
-    const oldVal = (initialModelValue.value as Record<string, unknown>)[name]
+    const oldVal = (props.oldModelValue as Record<string, unknown>)[name]
     const newVal = (props.modelValue as Record<string, unknown>)[name]
 
     // Both empty
@@ -57,7 +64,6 @@ function computeDiff(): ConfirmDiffItem[] {
 
 const { submitting, startSubmitting, endSubmitting } = useSubmitting()
 
-// 暴露内层表单的校验方法，供父组件在需要时主动触发（如自定义提交按钮）
 defineExpose({
   validate: () => form.value?.validate?.()
 })
@@ -70,24 +76,13 @@ async function onSubmitWithValidation(e: Event) {
   try {
     await form.value?.validate?.()
   } catch {
-    // Validation failed, do not proceed
     return
   }
 
   startSubmitting()
-
-  // 区分两种结束
-  // 提交失败 / 校验失败 / 用户取消确认
-  // modal 还留在页面上，所以必须 endSubmitting()，让按钮恢复。
-
-  // 提交成功，并且即将关闭 modal
-  // modal 还没立刻卸载，中间有一小段时间。如果这时候执行 endSubmitting()，按钮会从 loading 恢复成可点击，用户就能在关闭动画/卸载前再点一次。
-
-  // keepSubmitting 的作用就是标记第 2 种情况：
   let keepSubmitting = false
 
   try {
-    // Update mode: show confirmation modal with diff
     if (isUpdate.value) {
       const items = computeDiff()
       if (items.length > 0) {
@@ -127,7 +122,6 @@ async function onSubmitWithValidation(e: Event) {
       <Form
         ref="form"
         :fields="permittedFields"
-        :loading="submitting"
         :model-value="modelValue"
         @trigger-submit="onSubmitWithValidation"
         @update-model-value="onUpdateModelValue"
@@ -136,7 +130,7 @@ async function onSubmitWithValidation(e: Event) {
     </template>
     <template #footer>
       <UButton
-        label="取消"
+        :label="text('取消', 'Cancel')"
         color="neutral"
         variant="subtle"
         icon="i-lucide-x"

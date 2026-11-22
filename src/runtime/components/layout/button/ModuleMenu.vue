@@ -1,35 +1,49 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
-import { ref, computed } from 'vue'
+import type { AvatarProps, DropdownMenuItem } from '@nuxt/ui'
+import { ref, computed, watch } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
-defineProps<{
+export interface LayoutBrandItem {
+  label: string
+  icon?: string
+  avatar?: AvatarProps
+  to?: string
+}
+
+const props = withDefaults(defineProps<{
   collapsed?: boolean
-}>()
+  brand?: LayoutBrandItem
+  modules?: LayoutBrandItem[]
+}>(), {
+  brand: undefined,
+  modules: undefined
+})
 
-const teams = ref([{
-  label: '维科',
-  avatar: {
-    src: '/img/logo.png',
-    alt: '维科'
+const { text } = useLibraryLocale()
+
+const moduleList = computed<LayoutBrandItem[]>(() => {
+  if (props.modules?.length) return props.modules
+  if (props.brand) return [props.brand]
+  return [{
+    label: text('工作台', 'Workspace'),
+    icon: 'i-lucide-layers'
+  }]
+})
+
+const selectedModule = ref<LayoutBrandItem>(moduleList.value[0]!)
+watch(moduleList, (list) => {
+  if (!list.some(item => item.label === selectedModule.value?.label)) {
+    selectedModule.value = list[0]!
   }
-}])
-const selectedModule = ref(teams.value[0])
+})
 
 const items = computed<DropdownMenuItem[][]>(() => {
-  return [teams.value.map(team => ({
-    ...team,
+  return [moduleList.value.map(entry => ({
+    ...entry,
     onSelect() {
-      selectedModule.value = team
+      selectedModule.value = entry
     }
-  })), [{
-    label: '新增模块',
-    icon: 'i-lucide-circle-plus',
-    disabled: true
-  }, {
-    label: '管理模块',
-    icon: 'i-lucide-cog',
-    disabled: true
-  }]]
+  }))]
 })
 </script>
 
@@ -40,10 +54,10 @@ const items = computed<DropdownMenuItem[][]>(() => {
     :ui="{ content: collapsed ? 'w-40' : 'w-(--reka-dropdown-menu-trigger-width)' }"
   >
     <UButton
-      v-bind="{
-        ...selectedModule,
-        label: collapsed ? undefined : selectedModule?.label
-      }"
+      :label="collapsed ? undefined : selectedModule?.label"
+      :aria-label="collapsed ? selectedModule?.label : undefined"
+      :icon="!selectedModule?.avatar ? (selectedModule?.icon ?? 'i-lucide-layers') : undefined"
+      :avatar="selectedModule?.avatar"
       color="neutral"
       variant="ghost"
       square

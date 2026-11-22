@@ -1,9 +1,14 @@
 import { shallowRef, ref, onScopeDispose } from 'vue'
-import { defu } from 'defu'
-import type { QueryTemplate } from '../types/query'
+import type { Filter, QueryRequest } from '../infra/contracts'
 import type { VAsyncSelectProps } from '../types/components/async-select'
 import { createRequestGate } from '../utils/requestGate'
-import { fetchAllPages } from './api/useApi'
+
+const MAX_BOUNDED_OPTION_ROWS = 10000
+
+function combineFilters(base?: Filter, search?: Filter): Filter | undefined {
+  if (base && search) return { and: [base, search] }
+  return base ?? search
+}
 
 export function useAsyncOptions<T>(props: VAsyncSelectProps<T>) {
   const models = shallowRef<T[]>([])
@@ -11,11 +16,54 @@ export function useAsyncOptions<T>(props: VAsyncSelectProps<T>) {
   const error = shallowRef<Error>()
   const gate = createRequestGate()
   let controller: AbortController | undefined
+
   function invalidate() {
     gate.invalidate()
     controller?.abort()
     loading.value = false
   }
+
+  async function fetchFromSource(keyword: string, signal: AbortSignal): Promise<T[]> {
+    const source = props.source!
+    const trimmed = keyword.trim()
+    const searchFilter: Filter | undefined = trimmed && props.searchFields?.length
+      ? {
+          or: props.searchFields.map(field => ({
+            field,
+            op: 'contains' as const,
+            value: trimmed
+          }))
+        }
+      : undefined
+    const filter = combineFilters(props.extraQuery?.filter, searchFilter)
+    const size = Math.min(500, Math.max(1, props.pageSize ?? (props.fetchAll ? 100 : 20)))
+
+    if (!props.fetchAll) {
+      const request: QueryRequest = {
+        ...props.extraQuery,
+        ...(filter ? { filter } : {}),
+        page: { mode: 'offset', number: 1, size }
+      }
+      const result = await source.query(request, signal)
+      return result.items
+    }
+
+    const collected: T[] = []
+    let page = 1
+    while (collected.length < MAX_BOUNDED_OPTION_ROWS) {
+      const request: QueryRequest = {
+        ...props.extraQuery,
+        ...(filter ? { filter } : {}),
+        page: { mode: 'offset', number: page, size }
+      }
+      const result = await source.query(request, signal)
+      collected.push(...result.items)
+      if (!result.pageInfo?.hasMore || result.items.length < size) break
+      page += 1
+    }
+    return collected.slice(0, MAX_BOUNDED_OPTION_ROWS)
+  }
+
   async function load(keyword = '') {
     controller?.abort()
     controller = new AbortController()
@@ -23,26 +71,22 @@ export function useAsyncOptions<T>(props: VAsyncSelectProps<T>) {
     loading.value = true
     error.value = undefined
     try {
-      const items = keyword.trim()
-        ? [
-            ...(props.likeSearchFields ?? []).map(field => ({ field, opr: 'like' as const, value: keyword, andOr: 'or' as const })),
-            ...(props.searchFields?.(keyword) ?? [])
-          ]
-        : []
-      const query = defu({ whereQuery: { items } }, props.extraQuery, { pagination: { pageNum: 1, pageSize: 10 } }) as QueryTemplate<T>
-      const options = { signal: controller.signal }
-      const response = props.fetchAll
-        ? await fetchAllPages(props.listApi, query, 10000, options)
-        : await props.listApi(query, options)
+      const items = props.fetcher
+        ? await props.fetcher(keyword.trim(), controller.signal)
+        : props.source
+          ? await fetchFromSource(keyword, controller.signal)
+          : []
       if (!gate.isCurrent(token)) return
-      if (response.data.value.error) throw response.data.value.error
-      models.value = response.data.value.data.list
+      models.value = items
     } catch (cause) {
-      if (gate.isCurrent(token)) error.value = cause instanceof Error ? cause : new Error(String(cause))
+      if (gate.isCurrent(token) && !controller.signal.aborted) {
+        error.value = cause instanceof Error ? cause : new Error(String(cause))
+      }
     } finally {
       if (gate.isCurrent(token)) loading.value = false
     }
   }
+
   onScopeDispose(invalidate)
   return { models, loading, error, load, invalidate }
 }

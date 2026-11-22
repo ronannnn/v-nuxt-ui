@@ -20,13 +20,26 @@ const props = defineProps<{
   onTriggerSubmit?: (e: Event) => void
 }>()
 
+const emit = defineEmits<{
+  'update:modelValue': [value: Partial<T>]
+  'triggerSubmit': [event: Event]
+}>()
+
 const modelValue = defineModel<Partial<T>>('modelValue', { required: true })
 
 const fieldModelValue = computed({
   get: () => (modelValue.value as any)[props.field.name ?? ''],
   set: (newValue) => {
-    (modelValue.value as any)[props.field.name ?? ''] = newValue
+    const name = props.field.name ?? ''
+    if (!name) return
+    ;(modelValue.value as any)[name] = newValue
+    emit('update:modelValue', modelValue.value)
   }
+})
+
+const selectBindProps = computed(() => {
+  const { zodType: _zod, colSpan: _span, annotation: _ann, diffable: _diff, hidden: _hidden, enterKeydownSubmit: _enter, help: _help, error: _err, required: _req, label: _lbl, name: _name, type: _type, ...rest } = props.field as Record<string, any>
+  return rest
 })
 </script>
 
@@ -103,6 +116,7 @@ const fieldModelValue = computed({
     v-model="fieldModelValue"
     class="w-full"
     autoresize
+    :placeholder="field.placeholder"
     :disabled="field.disabled"
   />
   <FormFieldDatePicker
@@ -114,7 +128,7 @@ const fieldModelValue = computed({
   <FormFieldSelect
     v-else-if="field.type === 'select'"
     v-model="fieldModelValue"
-    v-bind="field"
+    v-bind="(selectBindProps as any)"
   />
   <USelectMenu
     v-else-if="field.type === 'multiple-select-string'"
@@ -132,17 +146,17 @@ const fieldModelValue = computed({
   <FormFieldAsyncSelect
     v-else-if="field.type === 'async-select'"
     v-model="fieldModelValue"
-    v-bind="field"
+    v-bind="(selectBindProps as any)"
   />
   <FormFieldAsyncObjectSelect
     v-else-if="field.type === 'async-object-select'"
     v-model="fieldModelValue"
-    v-bind="field"
+    v-bind="(selectBindProps as any)"
   />
   <FormFieldAsyncTreeSelect
     v-else-if="field.type === 'async-tree-select'"
     v-model="fieldModelValue"
-    v-bind="field"
+    v-bind="(selectBindProps as any)"
   />
   <FormFieldTreeSelectTransfer
     v-else-if="field.type === 'tree-select-transfer'"
@@ -164,6 +178,7 @@ const fieldModelValue = computed({
   <FormFieldSqlEditor
     v-else-if="field.type === 'sql-editor'"
     v-model="fieldModelValue"
+    :disabled="field.disabled"
   />
   <component
     :is="field.component"

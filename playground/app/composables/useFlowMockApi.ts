@@ -1,5 +1,4 @@
-import { ref } from 'vue'
-import type { FlowApi, FlowNode, FlowEdge, RequestResult } from '#v/types'
+import type { FlowApi, FlowNode, FlowEdge } from '#v/types'
 
 /**
  * Mock FlowApi 实现，用于 playground 演示
@@ -10,12 +9,6 @@ export function useFlowMockApi(): FlowApi {
   let nextLinkId = 100
 
   const delay = (ms = 200) => new Promise<void>(resolve => setTimeout(resolve, ms))
-  const success = <T>(payload: T) => ({
-    data: ref<RequestResult<T>>({
-      error: null,
-      data: payload
-    })
-  })
 
   const createNode: FlowApi['createNode'] = async (node) => {
     await delay()
@@ -30,19 +23,18 @@ export function useFlowMockApi(): FlowApi {
       height: node.height ?? 40
     }
     console.log('[FlowApi] createNode:', created)
-    return success({ id: created.id, version: 1 })
+    return { id: created.id!, version: 1 }
   }
 
   const updateNode: FlowApi['updateNode'] = async (node) => {
     await delay()
     console.log('[FlowApi] updateNode:', node)
-    return success({ id: node.id, version: (node.version ?? 0) + 1 })
+    return { id: node.id!, version: (node.version ?? 0) + 1 }
   }
 
   const deleteNode: FlowApi['deleteNode'] = async (nodeId) => {
     await delay()
     console.log('[FlowApi] deleteNode:', nodeId)
-    return success(undefined)
   }
 
   const createEdge: FlowApi['createEdge'] = async (edge) => {
@@ -58,19 +50,18 @@ export function useFlowMockApi(): FlowApi {
       label: edge.label
     }
     console.log('[FlowApi] createEdge:', created)
-    return success({ id: created.id, version: 1 })
+    return { id: created.id!, version: 1 }
   }
 
   const updateEdge: FlowApi['updateEdge'] = async (edge) => {
     await delay()
     console.log('[FlowApi] updateEdge:', edge)
-    return success({ id: edge.id, version: (edge.version ?? 0) + 1 })
+    return { id: edge.id!, version: (edge.version ?? 0) + 1 }
   }
 
   const deleteEdge: FlowApi['deleteEdge'] = async (edgeId) => {
     await delay()
     console.log('[FlowApi] deleteEdge:', edgeId)
-    return success(undefined)
   }
 
   return {

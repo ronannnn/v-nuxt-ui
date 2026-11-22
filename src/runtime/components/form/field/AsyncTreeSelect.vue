@@ -4,11 +4,8 @@ import VAsyncTreeSelect from '#v/components/AsyncTreeSelect.vue'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<VFormFieldAsyncTreeSelectProps<T>>(), {
-  extraQuery: () => ({
-    orderQuery: [
-      { field: 'createdAt', order: 'desc' }
-    ]
-  })
+  extraQuery: () => ({}),
+  fetchAll: true
 })
 
 const modelValue = defineModel<number | undefined>('modelValue', { required: true })

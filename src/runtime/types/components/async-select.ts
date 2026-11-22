@@ -1,26 +1,32 @@
-import type { ApiGroup, QueryTemplate, WhereQueryItem } from '#v/types'
 import type { Component } from 'vue'
 import type { InputMenuProps } from '@nuxt/ui'
+import type { QueryRequest, QueryResult } from '#v/infra/contracts'
+
+export interface AsyncOptionsSource<T> {
+  query: (query: QueryRequest, signal?: AbortSignal) => Promise<QueryResult<T>>
+}
 
 export type VAsyncSelectProps<T> = {
   // meta
-  label?: string // 用于floating label显示
+  label?: string
   floatingPlaceholder?: boolean
   disabled?: InputMenuProps['disabled']
   placeholder?: InputMenuProps['placeholder']
   size?: InputMenuProps['size']
   icon?: InputMenuProps['icon']
 
-  // query
-  listApi: ApiGroup<T>['list']
-  searchFields?(keyword: string): WhereQueryItem<T>[] // 查询字段设置
-  likeSearchFields?: string[] // 模糊查询字段，会自动转换成 { field, opr: 'like', value: searchTerm, andOr: 'or' } 的字段设置
-  extraQuery?: QueryTemplate<T> // 额外的查询参数，会和组件内部生成的查询参数合并
-  fetchAll?: boolean // query中是否获取全部数据
+  // query (infra resource client or generic async fetcher)
+  source?: AsyncOptionsSource<T>
+  fetcher?: (keyword: string, signal: AbortSignal) => Promise<T[]>
+  searchFields?: string[]
+  extraQuery?: Partial<QueryRequest>
+  pageSize?: number
+  fetchAll?: boolean
 
   // options related
   labelField: keyof T
   valueField: keyof T
+  parentField?: keyof T
   labelRenderFn?(model: T): string | undefined
   enableEmptyOption?: boolean
 
@@ -32,7 +38,7 @@ export type VAsyncSelectProps<T> = {
   createModalComponent?: Component
   createModalOpenProps?: Record<string, any>
 
-  roundedNone?: boolean // TODO:
+  roundedNone?: boolean
 }
 
 export type AsyncSelectValue = string[] | number[] | string | number | undefined

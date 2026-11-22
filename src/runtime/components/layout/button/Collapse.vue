@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useApp } from '#v/composables/useApp'
 import { useTheme } from '#v/composables/useTheme'
-import type { ButtonProps } from '@nuxt/ui/runtime/components/Button.vue.js'
+import type { ButtonProps } from '@nuxt/ui'
 
 defineProps<{
   label?: ButtonProps['label']
@@ -19,6 +19,7 @@ const theme = useTheme()
     color="neutral"
     variant="ghost"
     aria-label="Toggle sidebar"
+    :ui="{ leadingIcon: 'size-4.5' }"
     @click="app.sidebarCollapsed.value = !app.sidebarCollapsed.value"
   />
 </template>

@@ -1,9 +1,14 @@
 import type { ModalProps, FormProps } from '@nuxt/ui'
-import type { ResourcePermission } from '../../models/table'
-import type { ApiGroup } from '../table'
+import type { MutationReceipt, ResourcePermission } from '#v/infra/contracts'
 import type { VFormFieldProps } from './field'
 
 export * from './field'
+
+export interface FormResourceSource {
+  create?: (input: any) => Promise<MutationReceipt>
+  update?: (input: any) => Promise<MutationReceipt>
+  permissions?: (signal?: AbortSignal) => Promise<ResourcePermission>
+}
 
 export type FormTemplateProps<T> = {
   fields: VFormFieldProps[]
@@ -28,8 +33,11 @@ export type SaveModalFormTemplateProps<T> = {
 }
 
 export type SaveModalFormTemplatePropsWithApi<T> = {
-  apiGroup: () => ApiGroup<T>
+  source: FormResourceSource
+  editableFields?: readonly string[]
   valuePruneFn?: (value: T) => T
   defaultModelValue?: Partial<T>
-  onSave: (model: T) => void
-} & Pick<SaveModalFormTemplateProps<T>, 'title' | 'description' | 'fields' | 'onClose' | 'modelValue' | 'onUpdateModelValue'>
+  rowKey?: keyof T
+  versionKey?: keyof T
+  onSave: (model: T) => void | Promise<void>
+} & Pick<SaveModalFormTemplateProps<T>, 'title' | 'description' | 'fields' | 'onClose' | 'modelValue' | 'onUpdateModelValue' | 'fullscreen'>

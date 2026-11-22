@@ -1,41 +1,30 @@
 import { flattenTree } from '#v/utils/tree'
-import { createSharedComposable } from '@vueuse/core'
-import { useAuth } from './useAuth'
 import type { ComputedRef, Ref } from 'vue'
-import { ref, computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useState } from 'nuxt/app'
-import type { Menu, Role } from '#v/types'
+import type { MenuNode } from '#v/infra/contracts'
+import {
+  filterPermittedMenus,
+  withStableMenuValues,
+  type ShallowBreadcrumbItem,
+  type ShallowNavigationMenuItem
+} from '#v/utils/menu'
 
-// Lightweight local types to avoid deep external type instantiation
-type ShallowNavigationMenuItem = {
-  type?: 'label' | 'link' | 'trigger'
-  to?: string
-  triggerTo?: string
-  children?: ShallowNavigationMenuItem[]
-  label?: string
-  icon?: string
-  disabled?: boolean
-  open?: boolean
-  defaultOpen?: boolean
-  value?: string
-  staticRouteKeys?: string[]
+export {
+  filterPermittedMenus,
+  withStableMenuValues,
+  type ShallowBreadcrumbItem,
+  type ShallowNavigationMenuItem
 }
 
-type ShallowBreadcrumbItem = {
-  label?: string
-  icon?: string
-  to?: string
-  children?: ShallowBreadcrumbItem[]
-}
-
-// Global defaults for sidebar menus. Library consumers can call
-// `setGlobalSidebarMenus` once (e.g. in layout or plugin) to initialize
-// these values, then call `useSidebarMenus()` without args everywhere.
 function useMenuState() {
   return {
     constantMenus: useState<ShallowNavigationMenuItem[]>('v-nuxt-ui:constant-menus', () => []),
     bizMenus: useState<ShallowNavigationMenuItem[]>('v-nuxt-ui:biz-menus', () => []),
-    menuMode: useState<'static' | 'dynamic'>('v-nuxt-ui:menu-mode', () => 'static')
+    menuMode: useState<'static' | 'dynamic'>('v-nuxt-ui:menu-mode', () => 'static'),
+    allowedRouteKeys: useState<string[]>('v-nuxt-ui:allowed-route-keys', () => []),
+    userNavigationMenus: useState<MenuNode[]>('v-nuxt-ui:user-nav-menus', () => []),
+    breadcrumbs: useState<ShallowBreadcrumbItem[]>('v-nuxt-ui:breadcrumbs', () => [])
   }
 }
 
@@ -43,32 +32,47 @@ export function setGlobalSidebarMenus(opts: {
   constantMenus?: ShallowNavigationMenuItem[]
   bizMenus?: ShallowNavigationMenuItem[]
   menuMode?: 'static' | 'dynamic'
+  allowedRouteKeys?: Iterable<string>
 }) {
-  const { constantMenus, bizMenus, menuMode } = useMenuState()
+  const { constantMenus, bizMenus, menuMode, allowedRouteKeys } = useMenuState()
   if (opts.constantMenus) constantMenus.value = opts.constantMenus
   if (opts.bizMenus) bizMenus.value = opts.bizMenus
   if (opts.menuMode) menuMode.value = opts.menuMode
+  if (opts.allowedRouteKeys) allowedRouteKeys.value = [...new Set(opts.allowedRouteKeys)]
 }
 
-export const _useSidebarMenus = (): {
+function collectNavRoutes(nodes: readonly MenuNode[], target: Set<string>, disabled: Set<string>) {
+  for (const node of nodes) {
+    if (node.type !== 'btn') {
+      for (const key of node.staticRouteKeys ?? []) {
+        target.add(key)
+        if (node.disabled) disabled.add(key)
+      }
+    }
+    if (node.children?.length) {
+      collectNavRoutes(node.children, target, disabled)
+    }
+  }
+}
+
+export function useSidebarMenus(): {
   constantMenus: Ref<ShallowNavigationMenuItem[]>
   constantMenuPathSet: ComputedRef<Set<string>>
   bizMenus: Ref<ShallowNavigationMenuItem[]>
   flattenBizMenus: ComputedRef<ShallowNavigationMenuItem[]>
   bizMenuPathSet: ComputedRef<Set<string>>
-  menusFromUser: Ref<Menu[]>
-  sidebarMenus: Ref<ShallowNavigationMenuItem[]>
-  sidebarMenuPathSet: Ref<Set<string>>
+  userNavigationMenus: Ref<MenuNode[]>
+  sidebarMenus: ComputedRef<ShallowNavigationMenuItem[]>
+  sidebarMenuPathSet: ComputedRef<Set<string>>
   expandSidebarMenu: (path: string) => string[]
-  setUserDynamicMenus: (newRolesFromUser: Role[], newMenusFromUser: Menu[]) => void
+  setUserNavigationMenus: (nodes: MenuNode[]) => void
+  setAllowedRouteKeys: (keys: Iterable<string>) => void
   disabledMenuPathSet: ComputedRef<Set<string>>
   breadcrumbs: Ref<ShallowBreadcrumbItem[]>
   getBreadcrumbs: (current: string, menus?: ShallowNavigationMenuItem[]) => ShallowBreadcrumbItem[]
-} => {
-  const { constantMenus, bizMenus, menuMode } = useMenuState()
-  const { loginUserRoles, loginUserMenus } = useAuth()
-  // constant menu
-  // 这些菜单无需添加到数据库以及用户权限中
+} {
+  const { constantMenus, bizMenus, menuMode, allowedRouteKeys, userNavigationMenus, breadcrumbs } = useMenuState()
+
   const constantMenuPathSet = computed<Set<string>>(() => {
     const set = new Set<string>()
     flattenTree(constantMenus.value).forEach((menu) => {
@@ -77,7 +81,6 @@ export const _useSidebarMenus = (): {
     return set
   })
 
-  // biz menus
   const flattenBizMenus = computed<ShallowNavigationMenuItem[]>(() => flattenTree(bizMenus.value) as ShallowNavigationMenuItem[])
   const bizMenuPathSet = computed<Set<string>>(() => {
     const set = new Set<string>()
@@ -87,65 +90,40 @@ export const _useSidebarMenus = (): {
     return set
   })
 
-  // hide menus except from specific keys
-  const hideNoPermissionMenus = (menuItems: ShallowNavigationMenuItem[], paths: Set<string>): ShallowNavigationMenuItem[] => {
-    return menuItems
-      .filter(menuItem => paths.has(menuItem.to as string) || paths.has(menuItem.triggerTo as string))
-      .map((menuItem) => {
-        if (menuItem.children) {
-          // Create a shallow copy to avoid mutating the original object and prevent deep type recursion
-          return {
-            ...menuItem,
-            children: hideNoPermissionMenus(menuItem.children as ShallowNavigationMenuItem[], paths)
-          }
-        }
-        return { ...menuItem }
-      })
-  }
+  const navRouteInfo = computed(() => {
+    const allowed = new Set<string>(allowedRouteKeys.value)
+    const disabled = new Set<string>()
+    collectNavRoutes(userNavigationMenus.value, allowed, disabled)
+    return { allowed, disabled }
+  })
 
-  // NavigationMenu uses item.value as its accordion model value.  Make that
-  // value stable across permission/menu refreshes instead of relying on the
-  // component's array index fallback.
-  const withStableValues = (menuItems: ShallowNavigationMenuItem[]): ShallowNavigationMenuItem[] => {
-    return menuItems.map((menuItem, index) => ({
-      ...menuItem,
-      value: menuItem.value ?? menuItem.triggerTo ?? menuItem.to ?? `menu-${index}`,
-      children: menuItem.children ? withStableValues(menuItem.children) : undefined
-    }))
-  }
+  const sidebarMenuPathSet = computed<Set<string>>(() => navRouteInfo.value.allowed)
 
-  // user menus
-  const menusFromUser = ref<Menu[]>([]) // including menus from roles
-  const sidebarMenus = ref<ShallowNavigationMenuItem[]>([])
-  const sidebarMenuPathSet = ref<Set<string>>(new Set())
-  const setUserDynamicMenus = (
-    newRolesFromUser: Role[],
-    newMenusFromUser: Menu[]
-  ) => {
-    // including menus and menus from roles
-    menusFromUser.value = [...newMenusFromUser, ...newRolesFromUser.map(role => role.menus ?? []).flat()]
-    const routeKeys = new Set<string>()
-    menusFromUser.value.forEach(menu => menu.staticRouteKeys?.forEach(key => routeKeys.add(key)))
-    sidebarMenuPathSet.value = routeKeys
-
+  const sidebarMenus = computed<ShallowNavigationMenuItem[]>(() => {
     const menuItems = menuMode.value === 'static'
       ? bizMenus.value
-      : hideNoPermissionMenus(bizMenus.value, routeKeys)
+      : filterPermittedMenus(bizMenus.value, sidebarMenuPathSet.value)
+    return withStableMenuValues(menuItems)
+  })
 
-    // Never write open/defaultOpen state into the global menu configuration.
-    sidebarMenus.value = withStableValues(menuItems)
+  const setUserNavigationMenus = (nodes: MenuNode[]) => {
+    userNavigationMenus.value = nodes
   }
-  watch([loginUserRoles, loginUserMenus, bizMenus], ([newRoles, newMenus]) => {
-    setUserDynamicMenus(newRoles, newMenus)
-  }, { immediate: true })
 
-  // 根据当前路由同步所有分支的展开状态，并返回顶层 Accordion 的受控值。
-  // `defaultOpen` 只在 NavigationMenu 挂载时生效；调用方应把返回值绑定到
-  // NavigationMenu 的 v-model，才能在程序化跳转后立即更新。
+  const setAllowedRouteKeys = (keys: Iterable<string>) => {
+    allowedRouteKeys.value = [...new Set(keys)]
+  }
+
   const expandSidebarMenu = (path: string) => {
+    const normalizedPath = path.split(/[?#]/)[0] ?? path
     const syncBranch = (menu: ShallowNavigationMenuItem): boolean => {
-      const matchesCurrentRoute = menu.to === path || menu.triggerTo === path
-      const containsCurrentRoute = menu.children?.some(syncBranch) ?? false
+      const matchesCurrentRoute = menu.to === normalizedPath || menu.triggerTo === normalizedPath
+      let containsCurrentRoute = false
+      if (menu.children?.length) {
+        for (const child of menu.children) {
+          if (syncBranch(child)) containsCurrentRoute = true
+        }
+      }
       const isOpen = Boolean(menu.children?.length && (matchesCurrentRoute || containsCurrentRoute))
 
       menu.open = isOpen
@@ -163,49 +141,19 @@ export const _useSidebarMenus = (): {
   }
 
   const disabledMenuPathSet = computed<Set<string>>(() => {
-    const set = new Set<string>()
-    // 菜单禁用的，代码写死的
+    const set = new Set<string>(navRouteInfo.value.disabled)
     flattenBizMenus.value.forEach((menu) => {
-      if (menu.disabled)
-        set.add(menu.to as string)
-    })
-
-    // 用户菜单列表禁用的
-    menusFromUser.value.forEach((menu) => {
-      if (menu.disabled && menu.staticRouteKeys)
-        menu.staticRouteKeys.forEach(key => set.add(key))
+      if (menu.disabled && typeof menu.to === 'string') {
+        set.add(menu.to)
+      }
     })
     return set
   })
 
-  // breadcrumb
-  const sidebarMenusAndConstantMenus = computed<ShallowNavigationMenuItem[]>(() => {
-    const result: ShallowNavigationMenuItem[] = []
-
-    result.push(...(constantMenus.value as any[]))
-
-    result.push(...(sidebarMenus.value as any[]))
-    return result
-  })
-  const breadcrumbs = ref<ShallowBreadcrumbItem[]>([])
-  function getBreadcrumbs(
-    current: string,
-    menus: ShallowNavigationMenuItem[] = sidebarMenusAndConstantMenus.value
-  ): ShallowBreadcrumbItem[] {
-    for (const menu of menus) {
-      if (menu.to === current) {
-        return [transformMenuToBreadcrumb(menu)]
-      }
-
-      if (menu.children) {
-        const result = getBreadcrumbs(current, menu.children)
-        if (result.length > 0) {
-          return [transformMenuToBreadcrumb(menu), ...result]
-        }
-      }
-    }
-    return []
-  }
+  const sidebarMenusAndConstantMenus = computed<ShallowNavigationMenuItem[]>(() => [
+    ...constantMenus.value,
+    ...sidebarMenus.value
+  ])
 
   function transformMenuToBreadcrumb(menu: ShallowNavigationMenuItem): ShallowBreadcrumbItem {
     const { children, label, icon, to } = menu
@@ -217,22 +165,40 @@ export const _useSidebarMenus = (): {
     return breadcrumb
   }
 
+  function getBreadcrumbs(
+    current: string,
+    menus: ShallowNavigationMenuItem[] = sidebarMenusAndConstantMenus.value
+  ): ShallowBreadcrumbItem[] {
+    const normalizedPath = current.split(/[?#]/)[0] ?? current
+    for (const menu of menus) {
+      if (menu.to === normalizedPath || menu.triggerTo === normalizedPath) {
+        return [transformMenuToBreadcrumb(menu)]
+      }
+
+      if (menu.children) {
+        const result = getBreadcrumbs(normalizedPath, menu.children)
+        if (result.length > 0) {
+          return [transformMenuToBreadcrumb(menu), ...result]
+        }
+      }
+    }
+    return []
+  }
+
   return {
     constantMenus,
     constantMenuPathSet,
     bizMenus,
     flattenBizMenus,
     bizMenuPathSet,
-    menusFromUser,
+    userNavigationMenus,
     sidebarMenus,
     sidebarMenuPathSet,
     expandSidebarMenu,
-    setUserDynamicMenus,
+    setUserNavigationMenus,
+    setAllowedRouteKeys,
     disabledMenuPathSet,
-    // breadcrumb
     breadcrumbs,
     getBreadcrumbs
   }
 }
-
-export const useSidebarMenus = createSharedComposable(_useSidebarMenus)

@@ -85,8 +85,8 @@ const onlyContentType = ['separator']
   >
     <div class="grid grid-cols-24 gap-3 sm:gap-4">
       <UFormField
-        v-for="field in normFields"
-        :key="field.name"
+        v-for="(field, index) in normFields"
+        :key="field.name ?? `${field.type}-${index}`"
         :name="field.name"
         :label="field.label"
         :help="field.help"
@@ -112,7 +112,7 @@ const onlyContentType = ['separator']
           :field="field"
           :model-value="modelValue"
           @trigger-submit="onTriggerSubmit"
-          @update:model-value="onUpdateModelValue"
+          @update:model-value="val => onUpdateModelValue?.(val)"
         />
       </UFormField>
     </div>

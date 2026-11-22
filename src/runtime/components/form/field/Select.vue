@@ -1,14 +1,16 @@
 <script setup lang="ts" generic="T">
 import { computed } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { VFormFieldSelectProps } from '#v/types'
 import VSelect from '#v/components/Select.vue'
 
 const props = defineProps<VFormFieldSelectProps<T>>()
+const { text } = useLibraryLocale()
 
 const modelValue = defineModel<string | number | string[] | number[] | undefined>('modelValue', { required: true })
 
 const selectItems = computed(() => props.enableEmptyOption
-  ? [{ label: '无', value: 0 }, ...(props.items ?? [])]
+  ? [{ label: text('无', 'None'), value: 0 }, ...(props.items ?? [])]
   : props.items ?? []
 )
 </script>

@@ -1,12 +1,9 @@
 import type { BadgeProps } from '@nuxt/ui'
 
-export * from './cmds/index'
 export * from './models/index'
 export * from './components/index'
 export * from './app'
 export * from './locale'
-export * from './request'
-export * from './query'
 export * from './storage'
 export * from './time'
 

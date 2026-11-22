@@ -2,9 +2,11 @@
 import { computed, ref } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useTheme } from '#v/composables/useTheme'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ThemeEditor from './ThemeEditor.vue'
 
 const theme = useTheme()
+const { text } = useLibraryLocale()
 const open = ref(false)
 const editorOpen = ref(false)
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
@@ -23,17 +25,17 @@ const items = computed<DropdownMenuItem[][]>(() => [[{
   ui: { itemLabel: 'font-semibold' },
   children: theme.presets.map(preset => choice(preset.label, theme.preset.value.id === preset.id, () => theme.applyPreset(preset.id), { icon: 'i-lucide-palette' }))
 }], [
-  setting('主色调', 'i-lucide-paintbrush', theme.blackAsPrimary.value ? 'Black' : titleCase(theme.primary.value), [
+  setting(text('主色调', 'Primary'), 'i-lucide-paintbrush', theme.blackAsPrimary.value ? 'Black' : titleCase(theme.primary.value), [
     choice('Black', theme.blackAsPrimary.value, () => theme.blackAsPrimary.value = true),
     ...theme.primaryColors.map(color => choice(titleCase(color), !theme.blackAsPrimary.value && theme.primary.value === color, () => theme.primary.value = color, { slot: 'color', dot: `var(--color-${color}-500)` }))
   ], 'var(--ui-primary)'),
-  setting('中性色', 'i-lucide-contrast', titleCase(theme.neutral.value), theme.neutralColors.map(color => choice(titleCase(color), theme.neutral.value === color, () => theme.neutral.value = color, { slot: 'color', dot: `var(--color-${color}-500)` })), `var(--color-${theme.neutral.value}-500)`),
-  setting('字体', 'i-lucide-type', theme.font.value, theme.fonts.map(font => choice(font, theme.font.value === font, () => theme.font.value = font))),
-  setting('图标', 'i-lucide-shapes', theme.icons.find(pack => pack.value === theme.icon.value)?.label ?? 'Lucide', theme.icons.map(pack => choice(pack.label, theme.icon.value === pack.value, () => theme.icon.value = pack.value, { icon: pack.icon }))),
-  setting('圆角', 'i-lucide-square', `${theme.radius.value}rem`, theme.radiuses.map(radius => choice(`${radius}rem`, theme.radius.value === radius, () => theme.radius.value = radius)))
-], [{ type: 'label', slot: 'color-mode', label: theme.modes.value.find(mode => mode.value === theme.mode.value)?.label ?? '系统', icon: theme.modes.value.find(mode => mode.value === theme.mode.value)?.icon }], [
-  setting('侧边栏', 'i-lucide-panel-left', theme.sidebarVariantOptions.value.find(item => item.value === theme.sidebarVariant.value)?.label ?? '', theme.sidebarVariantOptions.value.map(item => choice(item.label, theme.sidebarVariant.value === item.value, () => theme.sidebarVariant.value = item.value))),
-  { label: '编辑主题', icon: 'i-lucide-settings-2', slot: 'edit', onSelect: () => {
+  setting(text('中性色', 'Neutral'), 'i-lucide-contrast', titleCase(theme.neutral.value), theme.neutralColors.map(color => choice(titleCase(color), theme.neutral.value === color, () => theme.neutral.value = color, { slot: 'color', dot: `var(--color-${color}-500)` })), `var(--color-${theme.neutral.value}-500)`),
+  setting(text('字体', 'Font'), 'i-lucide-type', theme.font.value, theme.fonts.map(font => choice(font, theme.font.value === font, () => theme.font.value = font))),
+  setting(text('图标', 'Icons'), 'i-lucide-shapes', theme.icons.find(pack => pack.value === theme.icon.value)?.label ?? 'Lucide', theme.icons.map(pack => choice(pack.label, theme.icon.value === pack.value, () => theme.icon.value = pack.value, { icon: pack.icon }))),
+  setting(text('圆角', 'Radius'), 'i-lucide-square', `${theme.radius.value}rem`, theme.radiuses.map(radius => choice(`${radius}rem`, theme.radius.value === radius, () => theme.radius.value = radius)))
+], [{ type: 'label', slot: 'color-mode', label: theme.modes.value.find(mode => mode.value === theme.mode.value)?.label ?? text('系统', 'System'), icon: theme.modes.value.find(mode => mode.value === theme.mode.value)?.icon }], [
+  setting(text('侧边栏', 'Sidebar'), 'i-lucide-panel-left', theme.sidebarVariantOptions.value.find(item => item.value === theme.sidebarVariant.value)?.label ?? '', theme.sidebarVariantOptions.value.map(item => choice(item.label, theme.sidebarVariant.value === item.value, () => theme.sidebarVariant.value = item.value))),
+  { label: text('编辑主题', 'Customize theme'), icon: 'i-lucide-settings-2', slot: 'edit', onSelect: () => {
     open.value = false
     editorOpen.value = true
   } }
@@ -57,7 +59,7 @@ function asRow(item: unknown) {
       variant="ghost"
       square
       class="size-8 justify-center"
-      aria-label="主题设置"
+      :aria-label="text('主题设置', 'Theme settings')"
       :ui="{ leadingIcon: 'size-4.5 text-primary' }"
     />
     <template #setting-trailing="{ item }">
@@ -80,7 +82,7 @@ function asRow(item: unknown) {
         color="neutral"
         size="xs"
         class="ms-auto"
-        aria-label="明暗模式"
+        :aria-label="text('明暗模式', 'Color mode')"
         :ui="{ label: 'sr-only', list: 'p-0.5 bg-elevated/50', trigger: 'p-1.5' }"
       />
     </template>

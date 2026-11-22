@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useSubmitting } from '#v/composables/useBoolean'
-import type { RequestResult } from '#v/types'
-import type { Ref } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 const props = withDefaults(defineProps<{
-  ids?: number[]
+  ids?: (string | number)[]
   models?: any[]
   displayFn?: ((model: any) => string | undefined)
-  onDelete?: ((ids: number[]) => Promise<{ data: Ref<RequestResult<any>> }> | undefined)
+  onDelete?: ((ids: (string | number)[]) => Promise<void> | void)
 }>(), {
   ids: () => [],
   models: () => []
@@ -18,9 +17,12 @@ const emit = defineEmits<{
   close: [boolean]
 }>()
 
-const effectiveIds = computed<number[]>(() => {
+const { text } = useLibraryLocale()
+const errorMessage = ref('')
+
+const effectiveIds = computed<(string | number)[]>(() => {
   if (props.models && props.models.length > 0) {
-    return props.models.map(m => m.id as number)
+    return props.models.map(m => m.id)
   }
   return props.ids ?? []
 })
@@ -39,12 +41,13 @@ const { submitting, startSubmitting, endSubmitting } = useSubmitting()
 async function onSubmit(e: MouseEvent) {
   if (!props.onDelete) return
   e.preventDefault()
+  errorMessage.value = ''
   try {
     startSubmitting()
-    const { data } = await props.onDelete(effectiveIds.value)!
-    if (!data.value.error) {
-      emit('close', true)
-    }
+    await props.onDelete(effectiveIds.value)
+    emit('close', true)
+  } catch (cause) {
+    errorMessage.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     endSubmitting()
   }
@@ -53,45 +56,46 @@ async function onSubmit(e: MouseEvent) {
 
 <template>
   <UModal
-    title="请确认是否删除已选数据"
-    description="删除后数据将无法恢复，请谨慎操作"
+    :title="text('确认删除所选数据', 'Confirm deletion')"
+    :description="text('删除后数据将无法恢复，请谨慎操作。', 'This action cannot be undone.')"
     :close="{ onClick: () => emit('close', false) }"
     :dismissible="false"
   >
-    <UButton
-      color="error"
-      variant="soft"
-      icon="i-lucide-trash-2"
-    >
-      删除
-    </UButton>
     <template #body>
       <div v-if="effectiveIds.length > 0" class="mb-4">
-        <p class="text-sm text-(--ui-text-muted) mb-2">
-          以下数据将被删除：
+        <p class="mb-2 text-sm text-muted">
+          {{ text('以下数据将被删除：', 'The following records will be deleted:') }}
         </p>
-        <ul class="list-disc list-inside space-y-1">
+        <ul class="list-inside list-disc space-y-1">
           <li
             v-for="(label, index) in displayLabels"
-            :key="effectiveIds[index]"
+            :key="effectiveIds[index] ?? index"
             class="text-sm"
           >
             {{ label }}
           </li>
         </ul>
       </div>
+      <UAlert
+        v-if="errorMessage"
+        color="error"
+        variant="soft"
+        :title="errorMessage"
+        class="mb-4"
+      />
       <slot />
     </template>
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton
-          label="取消"
+          :label="text('取消', 'Cancel')"
           color="neutral"
           variant="subtle"
+          :disabled="submitting"
           @click="emit('close', false)"
         />
         <UButton
-          :label="`删除 ${effectiveIds.length} 条数据`"
+          :label="text(`删除 ${effectiveIds.length} 条数据`, `Delete ${effectiveIds.length} records`)"
           color="error"
           variant="solid"
           icon="i-lucide-trash"

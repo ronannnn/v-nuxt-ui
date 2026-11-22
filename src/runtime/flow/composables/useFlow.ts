@@ -1,7 +1,7 @@
 import { shallowRef, ref, watch } from 'vue'
 import type { Node, Edge, Connection } from '@vue-flow/core'
 import type { ComputedRef, ShallowRef, Ref } from 'vue'
-import type { Flow, FlowNode, FlowEdge, FlowApi, UseFlowResizeDimensions, RequestResult } from '#v/types/index'
+import type { Flow, FlowNode, FlowEdge, FlowApi, UseFlowResizeDimensions } from '#v/types/index'
 import { GRID_SIZE } from '#v/flow/constants/flow'
 
 export interface UseFlowOptions {
@@ -40,14 +40,15 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
 
   const nodeVersions = new Map<number, number>()
   const edgeVersions = new Map<number, number>()
-  async function checked<T>(operation: Promise<{ data: Ref<RequestResult<T>> }>, kind: 'node' | 'edge') {
+  async function checked(operation: Promise<unknown>, kind: 'node' | 'edge'): Promise<Record<string, any> | undefined> {
     const result = await operation
-    if (result.data.value.error) throw result.data.value.error
-    const receipt = result.data.value.data
-    if (receipt && typeof receipt === 'object' && 'id' in receipt && 'version' in receipt && typeof receipt.id === 'number' && typeof receipt.version === 'number') {
-      (kind === 'node' ? nodeVersions : edgeVersions).set(receipt.id, receipt.version)
+    if (result && typeof result === 'object') {
+      if ('id' in result && 'version' in result && typeof result.id === 'number' && typeof result.version === 'number') {
+        (kind === 'node' ? nodeVersions : edgeVersions).set(result.id, result.version)
+      }
+      return result as Record<string, any>
     }
-    return result
+    return undefined
   }
 
   // VueFlow 的节点和边数据（使用 shallowRef 避免 @vue-flow/core 深层类型的 TS2589 错误）
@@ -135,18 +136,20 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
     label: edge.label
   })
 
+  let lastEmittedFlow: Flow | undefined
+
   // 从 Flow 数据初始化
   watch(
     () => flow.value,
     (newFlow) => {
-      if (!newFlow) return
+      if (!newFlow || newFlow === lastEmittedFlow) return
       nodeVersions.clear()
       edgeVersions.clear()
       for (const node of newFlow.nodes ?? []) {
-        if (node.version) nodeVersions.set(node.id, node.version)
+        if (node.id !== undefined && node.version !== undefined) nodeVersions.set(node.id, node.version)
       }
       for (const edge of newFlow.edges ?? []) {
-        if (edge.version) edgeVersions.set(edge.id, edge.version)
+        if (edge.id !== undefined && edge.version !== undefined) edgeVersions.set(edge.id, edge.version)
       }
       nodes.value = (newFlow.nodes ?? []).map(toVueFlowNode)
       edges.value = (newFlow.edges ?? []).map(toVueFlowEdge)
@@ -161,25 +164,36 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
     const updatedFlow: Flow = {
       id: flow.value?.id ?? 0,
       ...flow.value,
-      nodes: nodes.value.map(n => ({
-        id: n.data.id ?? Number(n.id),
-        version: nodeVersions.get(n.data.id ?? Number(n.id)),
-        name: n.data.name ?? '',
-        positionX: n.position.x,
-        positionY: n.position.y,
-        width: n.data.width,
-        height: n.data.height
-      } as FlowNode)),
-      edges: edges.value.map(e => ({
-        id: Number(e.id) || undefined,
-        version: edgeVersions.get(Number(e.id)),
-        sourceNodeId: Number(e.source),
-        targetNodeId: Number(e.target),
-        sourceNodeHandlePos: e.sourceHandle ?? undefined,
-        targetNodeHandlePos: e.targetHandle ?? undefined,
-        label: typeof e.label === 'string' ? e.label : undefined
-      } as FlowEdge))
+      nodes: nodes.value.map((n) => {
+        const baseNode = flow.value?.nodes?.find(item => String(item.id) === n.id)
+        const id = n.data.id ?? Number(n.id)
+        return {
+          ...baseNode,
+          id,
+          version: nodeVersions.get(id) ?? baseNode?.version,
+          name: n.data.name ?? '',
+          positionX: n.position.x,
+          positionY: n.position.y,
+          width: n.data.width,
+          height: n.data.height
+        } as FlowNode
+      }),
+      edges: edges.value.map((e) => {
+        const baseEdge = flow.value?.edges?.find(item => String(item.id) === e.id)
+        const id = Number(e.id) || undefined
+        return {
+          ...baseEdge,
+          id,
+          version: id !== undefined ? (edgeVersions.get(id) ?? baseEdge?.version) : baseEdge?.version,
+          sourceNodeId: Number(e.source),
+          targetNodeId: Number(e.target),
+          sourceNodeHandlePos: e.sourceHandle ?? undefined,
+          targetNodeHandlePos: e.targetHandle ?? undefined,
+          label: typeof e.label === 'string' ? e.label : undefined
+        } as FlowEdge
+      })
     }
+    lastEmittedFlow = updatedFlow
     onUpdateModel.value(updatedFlow)
   }
 
@@ -230,7 +244,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const label: string | undefined = undefined
 
       if (api?.value?.createEdge) {
-        const { data } = await checked(api.value.createEdge({
+        const created = await checked(api.value.createEdge({
           id: 0,
           flowId: flow.value?.id,
           sourceNodeId: Number(params.source),
@@ -238,9 +252,8 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
           sourceNodeHandlePos: params.sourceHandle ?? undefined,
           targetNodeHandlePos: params.targetHandle ?? undefined
         }), 'edge')
-        if (data.value.error) throw data.value.error
-        if (data.value.data) {
-          edgeId = String(data.value.data.id)
+        if (created && typeof created === 'object' && 'id' in created && created.id !== undefined) {
+          edgeId = String(created.id)
         }
       }
 
@@ -312,17 +325,17 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
         const label: string | undefined = typeof pendingEdge.label === 'string' ? pendingEdge.label : undefined
 
         if (api.value?.createEdge) {
-          const { data } = await checked(api.value.createEdge({
+          const created = await checked(api.value.createEdge({
             id: 0,
             flowId: flow.value?.id,
             sourceNodeId: Number(connection.source),
             targetNodeId: Number(connection.target),
             sourceNodeHandlePos: connection.sourceHandle ?? undefined,
-            targetNodeHandlePos: connection.targetHandle ?? undefined
+            targetNodeHandlePos: connection.targetHandle ?? undefined,
+            label
           }), 'edge')
-          if (data.value.error) throw data.value.error
-          if (data.value.data) {
-            finalId = String(data.value.data.id)
+          if (created && typeof created === 'object' && 'id' in created && created.id !== undefined) {
+            finalId = String(created.id)
           }
         }
 
@@ -381,8 +394,16 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
             id: node.data.id ?? Number(nodeId),
             version: nodeVersions.get(Number(nodeId)),
             width: dimensions.width,
-            height: dimensions.height
+            height: dimensions.height,
+            ...(dimensions.x !== undefined ? { positionX: dimensions.x } : {}),
+            ...(dimensions.y !== undefined ? { positionY: dimensions.y } : {})
           } as FlowNode), 'node')
+        }
+        if (dimensions.x !== undefined || dimensions.y !== undefined) {
+          node.position = {
+            x: dimensions.x ?? node.position.x,
+            y: dimensions.y ?? node.position.y
+          }
         }
         node.data = {
           ...node.data,
@@ -456,7 +477,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       const nodeHeight = 40
 
       if (api?.value?.createNode) {
-        const { data } = await checked(api.value.createNode({
+        const created = await checked(api.value.createNode({
           id: 0,
           flowId: flow.value?.id,
           name: defaultName,
@@ -465,9 +486,8 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
           width: 120,
           height: 40
         }), 'node')
-        if (data.value.error) throw data.value.error
-        if (data.value.data) {
-          nodeId = data.value.data.id
+        if (created && typeof created === 'object' && 'id' in created && typeof created.id === 'number') {
+          nodeId = created.id
         }
       }
 

@@ -6,13 +6,19 @@ import FormSaveModalTemplate from './index.vue'
 
 const props = defineProps<SaveModalFormTemplatePropsWithApi<T>>()
 
-const { oldValues, newValues } = useFormValues(toRef(props.modelValue), props.defaultModelValue)
+const { oldValues, newValues } = useFormValues(toRef(props, 'modelValue'), props.defaultModelValue)
 
 const { onSubmit, resourcePermission } = useFormSubmission(
-  toRef(oldValues) as any,
-  toRef(newValues) as any,
+  oldValues,
+  newValues,
   props.onSave,
-  props.apiGroup
+  () => props.source,
+  {
+    editableFields: () => props.editableFields,
+    valuePruneFn: props.valuePruneFn,
+    rowKey: props.rowKey,
+    versionKey: props.versionKey
+  }
 )
 </script>
 
@@ -23,8 +29,11 @@ const { onSubmit, resourcePermission } = useFormSubmission(
     :old-model-value="oldValues"
     :title="title"
     :description="description"
+    :row-key="rowKey"
+    :fullscreen="fullscreen"
     :on-close="onClose"
     :fields="fields"
+    :on-update-model-value="onUpdateModelValue"
     @submit="onSubmit"
   />
 </template>

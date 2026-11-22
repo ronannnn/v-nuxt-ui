@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import * as z from 'zod'
-import { useUserApi } from '#v/composables/api/sys/useUserApi'
-import TableFilter from '#v/components/table/query/where/index.vue'
-import TableSort from '#v/components/table/query/order/index.vue'
-import TableSortAdd from '#v/components/table/query/order/newer.vue'
 import type { FormTemplateProps } from 'v-nuxt-ui/types'
 import { createInfraClient, createDirtyPatch } from 'v-nuxt-ui/infra'
 import type { QueryRequest } from 'v-nuxt-ui/infra'
@@ -17,18 +13,12 @@ void patch
 
 const model = ref({ title: '' })
 const fields: FormTemplateProps<typeof model.value>['fields'] = [{ name: 'title', label: '标题', type: 'input', zodType: z.string().min(1) }]
-// Existing deep imports remain available after moving the admin and query files.
-const apiFactory = useUserApi
-void apiFactory
-void TableFilter
-void TableSort
-void TableSortAdd
 </script>
 
 <template>
   <UApp>
     <div class="p-6">
-      <VPageHeader title="Consumer dashboard" description="Public infra exports and components" />
+      <UPageHeader title="Consumer dashboard" description="Public infra exports and components" />
       <VAnalyticsPanel title="Metrics">
         <VStatCard
           label="Records"
@@ -42,6 +32,7 @@ void TableSortAdd
       <VResourceTable
         :source="source"
         :columns="[{ accessorKey: 'title', header: 'Title' }]"
+        :bulk-menu-items="rows => [{ label: `Selected: ${rows.map(row => row.title).join(', ')}` }]"
         settings-key="items"
         title="Items"
       >
@@ -55,7 +46,7 @@ void TableSortAdd
           <VLayoutButtonThemePicker />
         </VSettingsRow>
       </VSettingsSection>
-      <VEmpty description="消费者可以收到上游属性和插槽。" />
+      <UEmpty description="消费者可以收到上游属性和插槽。" />
       <VForm :model-value="model" :fields="fields" />
     </div>
   </UApp>

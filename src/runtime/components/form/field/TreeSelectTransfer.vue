@@ -13,7 +13,7 @@ const expandedTreeItems = ref<string[]>()
 
 watch(() => props.sourceTreeItems, () => {
   expandedTreeItems.value = flattenTree(props.sourceTreeItems).map(item => item.value ?? '')
-})
+}, { immediate: true })
 
 // 获取某个节点的所有祖先节点
 function getAncestors(items: TreeItem[], targetValue: string, ancestors: TreeItem[] = []): TreeItem[] {
@@ -66,6 +66,7 @@ function handleUpdateModelValue(selectedItems: TreeItem[]) {
         v-model:expanded="expandedTreeItems"
         :model-value="flattenTree(targetTreeItems)"
         :items="sourceTreeItems"
+        :disabled="disabled"
         :get-key="i => i.value"
         :as="{ link: 'div' }"
         size="sm"
@@ -77,6 +78,7 @@ function handleUpdateModelValue(selectedItems: TreeItem[]) {
         <template #item-leading="{ selected, indeterminate, handleSelect }">
           <UCheckbox
             :model-value="indeterminate ? 'indeterminate' : selected"
+            :disabled="disabled"
             tabindex="-1"
             size="sm"
             @click.stop="handleSelect"

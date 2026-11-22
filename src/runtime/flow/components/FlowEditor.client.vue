@@ -3,7 +3,7 @@ import { ref, computed, provide, watchEffect, watch, nextTick, onMounted, onBefo
 import { VueFlow, useVueFlow, Panel } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import type { Flow, FlowNode as FlowNodeType, FlowMousePosition, FlowApi, UseFlowResizeDimensions } from '#v/types/index'
-import { FLOW_MOUSE_POSITION_KEY, FLOW_EDITABLE_KEY, FLOW_EDGE_STROKE_TYPES } from '#v/flow/constants/flow'
+import { FLOW_MOUSE_POSITION_KEY, FLOW_EDITABLE_KEY, FLOW_EDGE_STROKE_TYPES, FLOW_STYLES_KEY } from '#v/flow/constants/flow'
 import type { ResizeEdge } from '#v/constants/index'
 import FlowNode from './FlowNode.client.vue'
 import FlowEdge from './FlowEdge.client.vue'
@@ -92,6 +92,9 @@ const {
 } = flowLogic
 
 // 样式设置
+const flowStyles = useFlowStyles()
+provide(FLOW_STYLES_KEY, flowStyles)
+
 const {
   edgeStrokeWidth,
   edgeMarkerStart,
@@ -119,7 +122,7 @@ const {
   effectiveNodeFontColor,
   effectiveNodeHandleColor,
   effectiveEdgeColor
-} = useFlowStyles()
+} = flowStyles
 
 // VueFlow 实例
 const { onConnect, onNodeDragStop, onEdgeUpdate, getSelectedNodes, getSelectedEdges, getViewport, fitView: vueFlowFitView, onNodesInitialized } = useVueFlow()
@@ -239,14 +242,14 @@ const handleKeyDown = async (event: KeyboardEvent) => {
   if (!isDeleteKey(event)) return
   if (isEditableTarget(event.target)) return
 
-  event.preventDefault()
-  event.stopPropagation()
-  event.stopImmediatePropagation()
-
   const selectedNodes = getSelectedNodes.value
   const selectedEdges = getSelectedEdges.value
 
   if (selectedNodes.length === 0 && selectedEdges.length === 0) return
+
+  event.preventDefault()
+  event.stopPropagation()
+  event.stopImmediatePropagation()
 
   await Promise.all([
     ...selectedNodes.map(node => deleteNode(node.id)),
@@ -254,23 +257,23 @@ const handleKeyDown = async (event: KeyboardEvent) => {
   ])
 }
 
+// 合并鼠标移动处理：更新共享位置 + 处理 resize 逻辑
+const handleGlobalMouseMove = (event: MouseEvent) => {
+  mousePosition.value = { x: event.clientX, y: event.clientY }
+  handleMouseMove(event)
+}
+
 // 生命周期钩子
 onMounted(() => {
-  // 合并鼠标移动处理：更新共享位置 + 处理 resize 逻辑
-  const handleGlobalMouseMove = (event: MouseEvent) => {
-    mousePosition.value = { x: event.clientX, y: event.clientY }
-    handleMouseMove(event)
-  }
-
   document.addEventListener('keydown', handleKeyDown, true)
   window.addEventListener('mousemove', handleGlobalMouseMove)
   window.addEventListener('mouseup', handleMouseUp)
+})
 
-  onBeforeUnmount(() => {
-    document.removeEventListener('keydown', handleKeyDown, true)
-    window.removeEventListener('mousemove', handleGlobalMouseMove)
-    window.removeEventListener('mouseup', handleMouseUp)
-  })
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleKeyDown, true)
+  window.removeEventListener('mousemove', handleGlobalMouseMove)
+  window.removeEventListener('mouseup', handleMouseUp)
 })
 
 // 节点拖动结束
@@ -332,6 +335,7 @@ onMounted(() => {
   onNodesInitialized(() => {
     const el = (flowContainer.value as any)?.$el ?? flowContainer.value
     if (!el) return
+    resizeObserver?.disconnect()
     prevWidth = el.clientWidth
     resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
@@ -339,7 +343,9 @@ onMounted(() => {
       const newWidth = entry.contentRect.width
       if (newWidth !== prevWidth) {
         prevWidth = newWidth
-        nextTick(() => vueFlowFitView({ padding: props.fitViewPadding }))
+        if (props.fitView) {
+          nextTick(() => vueFlowFitView({ padding: props.fitViewPadding }))
+        }
       }
     })
     resizeObserver.observe(el)

@@ -8,9 +8,8 @@ const showDemo = () => {
   overlay.create(ProDeleteModal, {
     props: {
       ids: [1, 2, 3],
-      onDelete: async (_ids: number[]) => {
+      onDelete: async (_ids: (string | number)[]) => {
         await new Promise(resolve => setTimeout(resolve, 800))
-        return { data: toRef({ error: null, data: null }) }
       }
     }
   }).open().result.then((ok) => {

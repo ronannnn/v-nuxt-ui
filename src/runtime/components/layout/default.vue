@@ -1,45 +1,61 @@
 <script setup lang="ts">
 import { useSidebarMenus } from '#v/composables/useSidebarMenu'
-import { useAuth } from '#v/composables/useAuth'
 import { useTheme } from '#v/composables/useTheme'
 import { useApp } from '#v/composables/useApp'
 import type { DropdownMenuItem, SplitterItem } from '@nuxt/ui'
 import { useRoute } from 'nuxt/app'
-import { stringsJoin } from '#v/utils/string'
 import UNavigationMenu from '@nuxt/ui/components/NavigationMenu.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
-import LayoutModuleMenu from '#v/components/layout/button/ModuleMenu.vue'
+import LayoutModuleMenu, { type LayoutBrandItem } from '#v/components/layout/button/ModuleMenu.vue'
 import LayoutThemePicker from '#v/components/layout/button/ThemePicker.vue'
-import LayoutUserMenu from '#v/components/layout/button/UserMenu.vue'
+import LayoutUserMenu, { type LayoutUserInfo } from '#v/components/layout/button/UserMenu.vue'
 import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
 import Watermark from '#v/components/Watermark.vue'
 import { watch, computed, ref, nextTick, useTemplateRef, onMounted } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
 import USplitter from '@nuxt/ui/components/Splitter.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 type UserMenuItems = DropdownMenuItem[] | DropdownMenuItem[][]
 
-defineProps<{
+const props = defineProps<{
+  user?: LayoutUserInfo | null
   userMenuItems?: UserMenuItems
+  onLogout?: () => void | Promise<void>
+  brand?: LayoutBrandItem
+  modules?: LayoutBrandItem[]
+  watermarkText?: string | string[]
 }>()
 
 const app = useApp()
 const { text } = useLibraryLocale()
 const theme = useTheme()
 
-const loginUser = useAuth().loginUser
-
 const route = useRoute()
-// initialize global sidebar menus (library consumers can set real menus here)
 const { sidebarMenus, expandSidebarMenu, breadcrumbs, getBreadcrumbs } = useSidebarMenus()
 const navigationMenuKey = ref(0)
 const layoutReady = ref(false)
+const sidebarWidth = ref(240)
 onMounted(async () => {
+  try {
+    const savedWidth = Number(window.localStorage.getItem('v:sidebar-width'))
+    if (Number.isFinite(savedWidth) && savedWidth >= 192 && savedWidth <= 384) {
+      sidebarWidth.value = savedWidth
+    }
+  } catch {
+    // Ignore storage failures.
+  }
   await nextTick()
   requestAnimationFrame(() => {
     layoutReady.value = true
   })
+})
+watch(sidebarWidth, (value) => {
+  if (!import.meta.client) return
+  try {
+    window.localStorage.setItem('v:sidebar-width', String(value))
+  } catch {
+    // Ignore storage failures.
+  }
 })
 
 // sidebarCollapsed 与 USidebar 的 open 语义相反，取反
@@ -63,14 +79,19 @@ watch([() => route.path, sidebarMenus], ([path], [prevPath]) => {
   }
 }, { immediate: true })
 
-const sidebarWidth = useLocalStorage('v:sidebar-width', 240)
 const splitter = useTemplateRef('sidebarSplitter')
 const restoringWidth = ref(false)
 const resizingSidebar = ref(false)
 const sidebarHitAreaMargins = { fine: 12, coarse: 20 }
 let pendingSidebarWidth = sidebarWidth.value
 const sidebarCollapsed = computed(() => app.sidebarCollapsed.value && theme.sidebarCollapsible.value !== 'none')
-const sidebarPanelWidth = computed(() => app.isSidebarMobile.value ? 0 : sidebarCollapsed.value ? (theme.sidebarCollapsible.value === 'icon' ? 64 : 0) : Math.min(384, Math.max(192, sidebarWidth.value)))
+const collapsedToIcons = computed(() => sidebarCollapsed.value && theme.sidebarCollapsible.value === 'icon' && !app.isSidebarMobile.value)
+const collapsedWidth = computed(() => collapsedToIcons.value ? (theme.sidebarVariant.value === 'floating' ? 96 : 64) : 0)
+const sidebarPanelWidth = computed(() => {
+  if (app.isSidebarMobile.value) return 0
+  if (!sidebarCollapsed.value) return Math.min(384, Math.max(192, sidebarWidth.value))
+  return collapsedWidth.value
+})
 const splitItems = computed<SplitterItem[]>(() => {
   const width = sidebarPanelWidth.value
   const sidebar = { order: theme.sidebarSide.value === 'right' ? 1 : 0, id: 'v-layout-sidebar', slot: 'sidebar', sizeUnit: 'px' as const, defaultSize: width, minSize: sidebarCollapsed.value || app.isSidebarMobile.value ? width : 192, maxSize: sidebarCollapsed.value || app.isSidebarMobile.value ? width : 384 }
@@ -101,8 +122,9 @@ async function onSidebarDragging(_index: number, dragging: boolean) {
   sidebarWidth.value = Math.min(384, Math.max(192, Math.round(size)))
   if (document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-resize-handle]')) document.activeElement.blur()
 }
-watch([sidebarCollapsed, () => app.isSidebarMobile.value, () => theme.sidebarSide.value], async () => {
+watch([sidebarCollapsed, app.isSidebarMobile, theme.sidebarSide, collapsedWidth], async () => {
   const width = sidebarPanelWidth.value
+  // Keep the panel transition active while skipping preference writes from this resize.
   restoringWidth.value = true
   await nextTick()
   splitter.value?.panelsRef[sidebarIndex.value]?.resize(width)
@@ -120,6 +142,11 @@ watch(
   },
   { immediate: true, deep: true }
 )
+
+const resolvedWatermarkText = computed(() => {
+  if (props.watermarkText !== undefined) return props.watermarkText
+  return props.user?.nickname ?? props.user?.username ?? ''
+})
 </script>
 
 <template>
@@ -139,7 +166,7 @@ watch(
       :keyboard-resize-by="1"
       class="size-full"
       :ui="{
-        panel: ['min-w-0 overflow-hidden', !layoutReady || restoringWidth || resizingSidebar || app.isSidebarMobile.value ? 'transition-none' : 'transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none'],
+        panel: ['min-w-0 overflow-hidden', layoutReady && !resizingSidebar && !app.isSidebarMobile.value && 'motion-safe:transition-[flex-grow] motion-safe:duration-200 motion-safe:ease-in-out'],
         handle: app.isSidebarMobile.value ? 'hidden' : 'w-0 z-30 outline-none focus-visible:outline-none after:absolute after:inset-y-0 after:-start-px after:w-px after:bg-accented after:opacity-0 hover:after:opacity-100 data-[state=drag]:after:opacity-100'
       }"
       @resize="onPanelResize"
@@ -162,37 +189,46 @@ watch(
           :variant="theme.sidebarVariant.value"
           :collapsible="theme.sidebarCollapsible.value"
           :side="theme.sidebarSide.value"
+          :transition="false"
+          :inert="!app.isSidebarMobile.value && sidebarCollapsed && theme.sidebarCollapsible.value === 'offcanvas'"
           :ui="{
             root: 'h-full w-full',
             body: '!p-0',
-            header: 'h-(--ui-header-height) min-h-0 shrink-0 ps-4 pe-2',
-            footer: 'h-(--ui-footer-height) shrink-0 ps-4 pe-2 py-0',
-            container: 'relative inset-auto !w-full h-full transition-none',
+            header: 'h-(--ui-header-height) min-h-0 shrink-0 ps-4 pe-2 group-data-[collapsible=icon]/sidebar:px-0',
+            footer: 'h-(--ui-footer-height) shrink-0 ps-4 pe-2 py-0 group-data-[collapsible=icon]/sidebar:px-0',
+            container: 'relative inset-auto !w-full h-full data-[state=collapsed]:start-auto data-[state=collapsed]:end-auto',
             gap: 'hidden',
             inner: ['sidebar', 'floating'].includes(theme.sidebarVariant.value as string) && 'bg-default'
           }"
         >
           <template #header="{ state }">
-            <LayoutModuleMenu :collapsed="state === 'collapsed'" class="flex-1" />
-            <div class="ml-auto flex items-center">
-              <LayoutThemePicker v-if="state !== 'collapsed'" />
-              <LayoutButtonCollapse v-if="state !== 'collapsed' && app.isSidebarMobile.value" />
+            <LayoutModuleMenu
+              :collapsed="collapsedToIcons"
+              :brand="brand"
+              :modules="modules"
+              :class="collapsedToIcons ? 'w-16 max-w-full shrink-0 justify-center' : 'min-w-0 flex-1'"
+            />
+            <div v-if="state !== 'collapsed'" class="ml-auto flex items-center">
+              <LayoutThemePicker />
+              <LayoutButtonCollapse v-if="app.isSidebarMobile.value" />
             </div>
           </template>
 
-          <template #default="{ state }">
+          <template #default>
             <ScrollArea>
               <div class="p-3 flex flex-col gap-2">
                 <UNavigationMenu
                   :key="navigationMenuKey"
                   :items="sidebarMenus"
-                  :collapsed="state === 'collapsed'"
+                  :collapsed="collapsedToIcons"
                   trailing-icon="i-lucide-chevron-down"
                   orientation="vertical"
                   tooltip
                   popover
                   :ui="{
-                    link: 'overflow-hidden py-2'
+                    root: collapsedToIcons ? 'max-w-10' : '',
+                    link: ['overflow-hidden py-2', collapsedToIcons && 'justify-center'],
+                    content: collapsedToIcons ? '' : 'overflow-hidden motion-reduce:animate-none'
                   }"
                 />
               </div>
@@ -202,9 +238,11 @@ watch(
           <template #footer="{ state }">
             <slot name="footer" :state="state">
               <LayoutUserMenu
-                :collapsed="state === 'collapsed'"
+                :collapsed="collapsedToIcons"
+                :user="user"
                 :items="userMenuItems"
-                class="flex-1"
+                :on-logout="onLogout"
+                :class="collapsedToIcons ? 'max-w-16 justify-center' : 'flex-1'"
               />
             </slot>
           </template>
@@ -214,13 +252,11 @@ watch(
         <!-- main content -->
         <div
           :class="[theme.sidebarVariant.value === 'inset' && 'm-4 rounded-xl shadow-sm ring ring-default', theme.sidebarVariant.value === 'floating' && 'my-4 rounded-lg border border-default']"
-          class="flex-1 flex flex-col min-w-0 w-full overflow-hidden lg:peer-data-[variant=floating]:my-4 lg:peer-data-[variant=floating]:rounded-l-lg lg:peer-data-[variant=floating]:border lg:peer-data-[variant=floating]:border-r-0 lg:peer-data-[variant=floating]:border-default peer-data-[variant=inset]:m-4 lg:peer-data-[variant=inset]:not-peer-data-[collapsible=offcanvas]:ms-0 peer-data-[variant=inset]:rounded-xl peer-data-[variant=inset]:shadow-sm peer-data-[variant=inset]:ring peer-data-[variant=inset]:ring-default bg-default"
+          class="flex flex-1 flex-col min-w-0 w-full overflow-hidden bg-default"
         >
           <Watermark
-            :text="stringsJoin([
-              loginUser?.nickname ?? loginUser?.username,
-              loginUser?.department?.company?.nickname ?? loginUser?.department?.name
-            ], '@')"
+            :text="resolvedWatermarkText"
+            :disabled="!resolvedWatermarkText"
           >
             <slot />
           </Watermark>

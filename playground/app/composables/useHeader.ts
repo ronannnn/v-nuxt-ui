@@ -7,7 +7,7 @@ export function useHeader() {
     active: route.path.startsWith('/docs/')
   }, {
     label: 'Examples',
-    to: '/examples/users',
+    to: '/examples/manage/users',
     active: route.path.startsWith('/examples/')
   }, {
     label: 'Login',
@@ -33,7 +33,7 @@ export function useHeader() {
   }, {
     label: 'Examples',
     icon: 'i-lucide-panels-top-left',
-    to: '/examples/users'
+    to: '/examples/manage/users'
   }])
 
   return {

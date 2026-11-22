@@ -1,4 +1,4 @@
-import type { ApiGroup } from '../components'
+import type { MutationReceipt } from '#v/infra/contracts'
 import type { BaseModel } from './base'
 
 export type Flow = {
@@ -48,6 +48,8 @@ export interface FlowMousePosition {
 export interface UseFlowResizeDimensions {
   width: number
   height: number
+  x?: number
+  y?: number
 }
 
 /**
@@ -56,16 +58,16 @@ export interface UseFlowResizeDimensions {
  * 所有方法都是可选的，未提供时执行纯本地操作
  */
 export interface FlowApi {
-  /** 创建节点，返回创建后的节点（含服务端生成的 id 等字段） */
-  createNode?: ApiGroup<FlowNode>['create']
+  /** 创建节点，返回创建后的节点或回执（含服务端生成的 id 等字段） */
+  createNode?: (node: FlowNode) => Promise<MutationReceipt | FlowNode> | Promise<void>
   /** 更新节点（位置、尺寸、名称等） */
-  updateNode?: ApiGroup<FlowNode>['update']
+  updateNode?: (node: FlowNode) => Promise<MutationReceipt | FlowNode> | Promise<void>
   /** 删除节点 */
-  deleteNode?: ApiGroup<FlowNode>['deleteById']
-  /** 创建边/连接，返回创建后的边 */
-  createEdge?: ApiGroup<FlowEdge>['create']
+  deleteNode?: (id: number) => Promise<MutationReceipt> | Promise<void>
+  /** 创建边/连接，返回创建后的边或回执 */
+  createEdge?: (edge: FlowEdge) => Promise<MutationReceipt | FlowEdge> | Promise<void>
   /** 更新边（label 等） */
-  updateEdge?: ApiGroup<FlowEdge>['update']
+  updateEdge?: (edge: FlowEdge) => Promise<MutationReceipt | FlowEdge> | Promise<void>
   /** 删除边 */
-  deleteEdge?: ApiGroup<FlowEdge>['deleteById']
+  deleteEdge?: (id: number) => Promise<MutationReceipt> | Promise<void>
 }

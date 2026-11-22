@@ -15,17 +15,10 @@ const departments = ref<Department[]>([
   { id: 5, name: '销售部' }
 ])
 
-function mockListApi(params: { pagination?: { pageNum: number, pageSize: number }, whereQuery?: any }) {
-  const query = params.whereQuery?.items?.[0]?.value ?? ''
-  const filtered = departments.value.filter(d =>
-    !query || d.name.includes(String(query))
+async function mockFetcher(keyword: string) {
+  return departments.value.filter(d =>
+    !keyword || d.name.includes(keyword)
   )
-  return Promise.resolve({
-    data: ref({
-      error: null,
-      data: { list: filtered, total: filtered.length }
-    })
-  })
 }
 
 const formData = ref({
@@ -43,8 +36,8 @@ const fields = computed<VFormFieldProps[]>(() => [
     type: 'async-select',
     labelField: 'name',
     valueField: 'id',
-    likeSearchFields: ['name'],
-    listApi: mockListApi as any,
+    searchFields: ['name'],
+    fetcher: mockFetcher,
     enableEmptyOption: true,
     initModel: selectedDepartment.value,
     onUpdateInitModel: (model: any) => {
@@ -59,8 +52,8 @@ const fields = computed<VFormFieldProps[]>(() => [
     multiple: true,
     labelField: 'name',
     valueField: 'id',
-    likeSearchFields: ['name'],
-    listApi: mockListApi as any,
+    searchFields: ['name'],
+    fetcher: mockFetcher,
     colSpan: '12'
   }
 ] satisfies VFormFieldProps[])

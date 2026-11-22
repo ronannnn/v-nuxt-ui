@@ -5,5 +5,5 @@ export default defineNuxtConfig({
   ui: { fonts: false },
   compatibilityDate: '2026-11-06',
   i18n: { locales: ['en', 'zh-CN'], defaultLocale: 'zh-CN' },
-  vNuxtUI: { api: false, legacyComponents: false, features: { admin: false, flow: false, code: false } }
+  vNuxtUI: { features: { flow: false, code: false, excel: false } }
 })

@@ -10,13 +10,13 @@ defineProps<{
 
 const modelValue = defineModel<string | null | undefined>('modelValue', { required: true })
 const numberModelValue = computed<number | null>({
-  get: () => modelValue.value ? Number(modelValue.value) : null,
+  get: () => (modelValue.value !== null && modelValue.value !== undefined && modelValue.value !== '') ? Number(modelValue.value) : null,
   set(newValue) {
-    if (isEmptyString(newValue?.toString()) || isNaN(Number(newValue))) {
-      modelValue.value = '0'
+    if (newValue === null || newValue === undefined || isEmptyString(newValue.toString()) || Number.isNaN(Number(newValue))) {
+      modelValue.value = ''
       return
     }
-    modelValue.value = newValue?.toString()
+    modelValue.value = newValue.toString()
   }
 })
 const input = useTemplateRef('input')
@@ -45,7 +45,7 @@ const input = useTemplateRef('input')
           }"
           aria-label="Clear input"
           @click="() => {
-            numberModelValue = 0
+            modelValue = ''
             input?.inputRef?.focus()
           }"
         />

@@ -46,7 +46,7 @@ const chartTypes = computed(() => [
 
 <template>
   <div class="dashboard-page">
-    <ProPageHeader
+    <UPageHeader
       :title="text('数据图表', 'Charts')"
       :description="
         text(
@@ -55,10 +55,12 @@ const chartTypes = computed(() => [
         )
       "
     >
-      <UBadge variant="subtle">
-        UChart · Nuxt UI 4.12
-      </UBadge>
-    </ProPageHeader>
+      <template #links>
+        <UBadge variant="subtle">
+          UChart · Nuxt UI 4.13
+        </UBadge>
+      </template>
+    </UPageHeader>
     <ProAnalyticsPanel
       :title="text('收入与成本', 'Revenue & costs')"
       :description="text('切换图表类型，体验相同数据的不同表达。', 'Explore the same dataset across different chart types.')"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, inject } from 'vue'
 import { useFlowStyles } from '#v/flow/composables/useFlowStyles'
-import { FLOW_EDGE_STROKE_TYPES, FLOW_EDITABLE_KEY } from '#v/flow/constants/flow'
+import { FLOW_EDGE_STROKE_TYPES, FLOW_EDITABLE_KEY, FLOW_STYLES_KEY } from '#v/flow/constants/flow'
 import type { FlowArrowType } from '#v/constants/index'
 import { EdgeLabelRenderer, getSmoothStepPath, getBezierPath, getStraightPath, BaseEdge } from '@vue-flow/core'
 import type { EdgeProps } from '@vue-flow/core'
@@ -20,7 +20,7 @@ const {
   effectiveEdgeColor,
   effectiveEdgeLabelColor,
   effectiveNodeBorderColor
-} = useFlowStyles()
+} = inject(FLOW_STYLES_KEY) ?? useFlowStyles()
 
 const path = computed(() => {
   switch (edgePathType.value) {

@@ -1,61 +1,42 @@
-import { createSharedComposable } from '@vueuse/core'
-import { useAuth } from './useAuth'
-import { ref, watch } from 'vue'
-import type { Role, Menu } from '#v/types'
+import { computed } from 'vue'
+import { useState } from 'nuxt/app'
 
-export const _usePermission = () => {
-  const { loginUserRoles, loginUserMenus } = useAuth()
-  const permissions = ref<Set<string>>(new Set())
-
-  const setUserDynamicPermissions = (
-    userRoles: Role[] = [],
-    userMenus: Menu[] = []
-  ) => {
-    const allMenus: Menu[] = []
-
-    // 收集角色菜单
-    userRoles.forEach((role) => {
-      if (role.menus?.length) {
-        allMenus.push(...role.menus)
-      }
-    })
-
-    // 收集用户菜单
-    if (userMenus.length) {
-      allMenus.push(...userMenus)
+function normalizePermissions(perms: Iterable<string>): string[] {
+  const result = new Set<string>()
+  for (const perm of perms) {
+    if (typeof perm === 'string') {
+      const trimmed = perm.trim()
+      if (trimmed) result.add(trimmed)
     }
-
-    // 去重并收集权限
-    const permSet = new Set<string>()
-    const processedMenus = new Set<number>()
-
-    allMenus.forEach((menu) => {
-      if (!processedMenus.has(menu.id)) {
-        processedMenus.add(menu.id)
-        if (menu.permission?.trim()) {
-          permSet.add(menu.permission.trim())
-        }
-      }
-    })
-
-    permissions.value = permSet
   }
-  watch([loginUserRoles, loginUserMenus], ([newRoles, newMenus]) => {
-    setUserDynamicPermissions(newRoles, newMenus)
-  }, { immediate: true })
+  return [...result]
+}
+
+export function usePermission() {
+  const granted = useState<string[]>('v-nuxt-ui:permissions', () => [])
+  const permissions = computed<ReadonlySet<string>>(() => new Set(granted.value))
+
+  const setPermissions = (perms: Iterable<string>) => {
+    granted.value = normalizePermissions(perms)
+  }
+
+  const clearPermissions = () => {
+    granted.value = []
+  }
 
   const hasPermissions = (perms: string[] | string): boolean => {
     if (!perms) return false
 
     if (typeof perms === 'string') {
-      return permissions.value.has(perms.trim())
+      const trimmed = perms.trim()
+      return !!trimmed && permissions.value.has(trimmed)
     }
 
     if (!Array.isArray(perms) || perms.length === 0) return false
 
     return perms.every(perm =>
       typeof perm === 'string'
-      && perm.trim()
+      && !!perm.trim()
       && permissions.value.has(perm.trim())
     )
   }
@@ -65,16 +46,16 @@ export const _usePermission = () => {
 
     return perms.some(perm =>
       typeof perm === 'string'
-      && perm.trim()
+      && !!perm.trim()
       && permissions.value.has(perm.trim())
     )
   }
 
   return {
-    setUserDynamicPermissions,
+    permissions,
+    setPermissions,
+    clearPermissions,
     hasPermissions,
     hasAnyPermission
   }
 }
-
-export const usePermission = createSharedComposable(_usePermission)

@@ -8,7 +8,7 @@ import { useAsyncOptions } from '#v/composables/useAsyncOptions'
 import { focusElement } from '#v/utils/focus'
 import { isEmptyString } from '#v/utils/string'
 import type { SelectFocusOptions, AsyncSelectCombinedValue, AsyncSelectValue, VAsyncSelectProps } from '#v/types'
-import { useOverlay } from '@nuxt/ui/composables'
+import { useOverlay } from '#imports'
 import TruncateTooltip from '#v/components/TruncateTooltip.vue'
 
 const { text: translate } = useLibraryLocale()
@@ -51,13 +51,18 @@ const items = computed<InputMenuItem[]>(() => {
       label: String(props.labelRenderFn ? props.labelRenderFn(p) : p[props.labelField] ?? ''),
       value: p[props.valueField]
     }))
-    .filter(p => p.label && !isEmptyString(String(p.value)))
+    .filter(p => p.label && p.value != null && !isEmptyString(String(p.value)))
 })
 
+let createdModalComponent: unknown
+let createModal: ReturnType<typeof overlay.create> | undefined
 const onCreateNew = async () => {
   if (!props.createModalComponent) return
-  const modal = overlay.create(props.createModalComponent)
-  modal.open({
+  if (!createModal || createdModalComponent !== props.createModalComponent) {
+    createdModalComponent = props.createModalComponent
+    createModal = overlay.create(props.createModalComponent)
+  }
+  createModal.open({
     model: { id: 0 },
     ...props.createModalOpenProps,
     onSave: (newModel: T) => {

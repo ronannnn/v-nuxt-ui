@@ -10,11 +10,8 @@ import type { TreeItem } from '@nuxt/ui'
 const { text: translate } = useLibraryLocale()
 
 const props = withDefaults(defineProps<VAsyncSelectProps<T>>(), {
-  extraQuery: () => ({
-    orderQuery: [
-      { field: 'createdAt', order: 'desc' }
-    ]
-  })
+  extraQuery: () => ({}),
+  fetchAll: true
 })
 
 const modelValue = defineModel<AsyncSelectCombinedValue>('modelValue', { required: true })
@@ -28,6 +25,7 @@ const treeSelectedItems = computed(() => {
 })
 
 const open = ref(false)
+const expandedKeys = ref<string[]>([])
 const { models: searchedModel, loading: fetching, error, load: onFetchItems, invalidate } = useAsyncOptions(props)
 
 // models
@@ -66,24 +64,36 @@ const onSelect = (values: AsyncSelectValue) => {
   props.afterSelect?.(props.multiple ? modelValue.value.extraModels as T[] : modelValue.value.extraModels?.[0])
 }
 const items = computed<TreeItem[]>(() => {
+  const parentField = (props.parentField ?? 'parentId') as keyof T
   const options = treeifyOptions(
     allModels.value,
     () => {},
     props.labelField,
     props.valueField,
-    'parentId' as any
+    parentField
   )
-  if (props.enableEmptyOption) options.unshift({
-    label: translate('无', 'None'),
-    value: 0 as any,
-    onSelect: () => onSelect(0)
-  })
-  function selectable(nodes: TreeItem[]): TreeItem[] {
-    return nodes.map(({ onSelect: _onSelect, children, ...item }) => ({ ...item, ...children && { children: selectable(children) } }))
+  function stripOnSelect(nodes: TreeItem[]): TreeItem[] {
+    return nodes.map(({ onSelect: _onSelect, children, ...item }) => ({
+      ...item,
+      ...children && { children: stripOnSelect(children) }
+    }))
   }
-  return selectable(options)
+  const tree = stripOnSelect(options)
+  if (props.enableEmptyOption) {
+    tree.unshift({
+      label: translate('无', 'None'),
+      value: 0 as any
+    })
+  }
+  return tree
 })
-const expandedItemValues = computed<string[]>(() => flattenTree(items.value).filter(item => item !== undefined).map(item => item.value ?? ''))
+watch(items, (nextItems) => {
+  if (!expandedKeys.value.length && nextItems.length) {
+    expandedKeys.value = flattenTree(nextItems)
+      .filter(item => item.value !== undefined)
+      .map(item => String(item.value))
+  }
+}, { immediate: true })
 
 watch(() => props.extraQuery, () => {
   invalidate()
@@ -133,12 +143,12 @@ const displayLabel = computed(() => {
       </p>
       <UTree
         v-else
+        v-model:expanded="expandedKeys"
         :model-value="treeSelectedItems"
         :items="items"
         :disabled="fetching"
-        :expanded="expandedItemValues"
         :multiple="multiple"
-        :get-key="item => item.value"
+        :get-key="item => String(item.value ?? '')"
         class="p-1 max-h-80 overflow-auto"
         @update:model-value="selected => onSelect(Array.isArray(selected) ? selected.map(item => item.value) as AsyncSelectValue : selected?.value as AsyncSelectValue)"
       />

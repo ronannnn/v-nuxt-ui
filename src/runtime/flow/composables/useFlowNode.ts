@@ -42,7 +42,10 @@ export function useFlowNode(options: UseFlowNodeOptions) {
     return distance <= FLOW_NODE_PROXIMITY_THRESHOLD
   })
 
-  const showHandles = computed(() => isHoveredLocal.value || isNearby.value || handleSizePreview.value)
+  const showHandles = computed(() => {
+    if (isHoveredLocal.value || handleSizePreview.value) return true
+    return isNearby.value
+  })
 
   // 根据节点宽高独立判断各轴 handle 层级
   // tier: 0 = small (仅中心), 1 = medium (+ 角), 2 = full (+ 25%/75%)
@@ -61,7 +64,7 @@ export function useFlowNode(options: UseFlowNodeOptions) {
       // 垂直边中心 (r2/l2) — 始终显示
       if (id === 'r2' || id === 'l2') return true
       // 4 角 — 两轴都 >= medium
-      if (id === 'tl' || id === 'tr' || id === 'bl' || id === 'br') return true
+      if (id === 'tl' || id === 'tr' || id === 'bl' || id === 'br') return hTier >= 1 && vTier >= 1
       // 水平边 25%/75% (t1/t3/b1/b3) — 需要 hTier = full
       if (id === 't1' || id === 't3' || id === 'b1' || id === 'b3') return hTier >= 2
       // 垂直边 25%/75% (r1/r3/l1/l3) — 需要 vTier = full

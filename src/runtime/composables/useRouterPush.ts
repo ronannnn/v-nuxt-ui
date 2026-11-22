@@ -1,37 +1,33 @@
-import { LoginType } from '#v/constants/user'
-import { StorageKey } from '#v/types/storage'
-import { createSharedComposable, useLocalStorage } from '@vueuse/core'
 import { navigateTo } from 'nuxt/app'
 import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
+import { isSafeRelativeRedirect } from '#v/utils/redirect'
 
-export function _useRouterPush() {
+export { isSafeRelativeRedirect }
+
+export function useRouterPush() {
   const toHome = async () => await navigateTo('/')
 
   const toSecuritySettings = async () => await navigateTo('/settings/security')
 
-  const toLogin = async (route: RouteLocationNormalizedLoadedGeneric, redirectUrl?: string) => {
-    useLocalStorage(StorageKey.ACCESS_TOKEN, '').value = undefined
-    useLocalStorage(StorageKey.REFRESH_TOKEN, '').value = undefined
-    let toLoginPage: string
-    const localLoginType = useLocalStorage(StorageKey.LOGIN_TYPE, LoginType.USERNAME_PASSWORD)
-    switch (localLoginType.value) {
-      case LoginType.USERNAME_PASSWORD:
-        toLoginPage = '/login/pwd'
-        break
-      default:
-        toLoginPage = '/login/pwd'
-    }
-    const redirect = redirectUrl || route.fullPath
-    await navigateTo({ path: toLoginPage, query: { redirect } })
+  const toLogin = async (
+    route: RouteLocationNormalizedLoadedGeneric,
+    redirectUrl?: string,
+    loginPath = '/login/pwd'
+  ) => {
+    const candidate = redirectUrl || route.fullPath
+    const redirect = isSafeRelativeRedirect(candidate) ? candidate : '/'
+    await navigateTo({ path: loginPath, query: { redirect } })
   }
 
   const redirectFromLogin = async (route: RouteLocationNormalizedLoadedGeneric) => {
-    const redirect = route.query?.redirect as string
+    const raw = route.query?.redirect
+    const redirect = Array.isArray(raw) ? raw[0] : raw
 
-    if (redirect)
+    if (isSafeRelativeRedirect(redirect)) {
       await navigateTo(redirect)
-    else
-      toHome()
+    } else {
+      await toHome()
+    }
   }
 
   return {
@@ -41,5 +37,3 @@ export function _useRouterPush() {
     redirectFromLogin
   }
 }
-
-export const useRouterPush = createSharedComposable(_useRouterPush)
