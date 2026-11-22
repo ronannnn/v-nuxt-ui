@@ -14,6 +14,13 @@ interface BrowserSession {
   user?: CurrentUser
 }
 
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
 /** Create one shared instance per Nuxt app/backend. This is a browser-session adapter. */
 export function useInfraSession(
   options: Omit<InfraClientOptions, 'session'> & { storageKey: string }
@@ -78,7 +85,7 @@ export function useInfraSession(
       )
       if (current !== generation) return
       session.value = {
-        id: crypto.randomUUID(),
+        id: createSessionId(),
         tokens: {
           accessToken: result.accessToken,
           refreshToken: result.refreshToken
@@ -91,7 +98,7 @@ export function useInfraSession(
   }
   async function logout() {
     const request = session.value
-      ? client.request<undefined>('/auth/logout', 'POST')
+      ? client.request<undefined>('/auth/logout', 'POST').catch(() => undefined)
       : Promise.resolve()
     ++loginAttempt
     clear()

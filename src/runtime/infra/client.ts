@@ -136,15 +136,13 @@ export function createInfraClient(options: InfraClientOptions = {}) {
     return refreshing
   }
 
-  async function request<T>(
+  async function executeWithAuthRetry<T>(
     path: string,
-    method = 'GET',
-    body?: unknown,
-    signal?: AbortSignal
+    work: (token: string | undefined) => Promise<T>
   ): Promise<T> {
     const token = options.session?.get()?.accessToken
     try {
-      return await decode<T>(await raw(path, method, body, signal, token))
+      return await work(token)
     } catch (error) {
       if (
         error instanceof InfraError
@@ -156,10 +154,31 @@ export function createInfraClient(options: InfraClientOptions = {}) {
       ) {
         await refresh(token)
         if (!options.session.get()) throw error
-        return decode<T>(await raw(path, method, body, signal))
+        return work(options.session.get()?.accessToken)
       }
       throw error
     }
+  }
+
+  async function request<T>(
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    signal?: AbortSignal
+  ): Promise<T> {
+    return executeWithAuthRetry(path, async token =>
+      decode<T>(await raw(path, method, body, signal, token))
+    )
+  }
+
+  function assertMutationReceipt(input: MutationReceipt, label: string) {
+    if (
+      !Number.isSafeInteger(input.id)
+      || input.id <= 0
+      || !Number.isSafeInteger(input.version)
+      || input.version <= 0
+    )
+      throw new Error(`${label} requires a positive id and version`)
   }
 
   function resource<
@@ -198,13 +217,7 @@ export function createInfraClient(options: InfraClientOptions = {}) {
       create: (input: Create) =>
         request<MutationReceipt>(basePath, 'POST', input),
       update: (input: Patch & MutationReceipt) => {
-        if (
-          !Number.isSafeInteger(input.id)
-          || input.id <= 0
-          || !Number.isSafeInteger(input.version)
-          || input.version <= 0
-        )
-          throw new Error('Update requires a positive id and version')
+        assertMutationReceipt(input, 'Update')
         return request<MutationReceipt>(basePath, 'PUT', input)
       },
       delete: (id: number) => request<undefined>(`${basePath}/${id}`, 'DELETE'),
@@ -212,8 +225,10 @@ export function createInfraClient(options: InfraClientOptions = {}) {
         request<undefined>(`${basePath}/batch-delete`, 'POST', { ids }),
       batchCreate: (items: Create[]) =>
         request<MutationReceipt[]>(`${basePath}/batch`, 'POST', { items }),
-      batchUpdate: (items: (Patch & MutationReceipt)[]) =>
-        request<MutationReceipt[]>(`${basePath}/batch`, 'PUT', { items }),
+      batchUpdate: (items: (Patch & MutationReceipt)[]) => {
+        for (const item of items) assertMutationReceipt(item, 'Batch update item')
+        return request<MutationReceipt[]>(`${basePath}/batch`, 'PUT', { items })
+      },
       exportPage: (query: QueryRequest, signal?: AbortSignal) =>
         request<QueryResult<Row>>(`${basePath}/export`, 'POST', query, signal),
       async exportAll(
@@ -221,21 +236,18 @@ export function createInfraClient(options: InfraClientOptions = {}) {
         onItem: (item: Row) => void,
         signal?: AbortSignal
       ) {
-        const response = await raw(
-          `${basePath}/export/all`,
-          'POST',
-          query,
-          signal
-        )
-        if (
-          !response.ok
-          || !response.headers
-            .get('content-type')
-            ?.includes('application/x-ndjson')
-        ) {
-          await decode(response)
-          throw new Error('Expected NDJSON export')
-        }
+        const exportPath = `${basePath}/export/all`
+        const response = await executeWithAuthRetry(exportPath, async (token) => {
+          const res = await raw(exportPath, 'POST', query, signal, token)
+          if (
+            !res.ok
+            || !res.headers.get('content-type')?.includes('application/x-ndjson')
+          ) {
+            await decode(res)
+            throw new Error('Expected NDJSON export')
+          }
+          return res
+        })
         return consumeInfraExport<Row>(response.body, onItem, signal)
       }
     }

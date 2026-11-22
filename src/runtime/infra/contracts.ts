@@ -384,25 +384,6 @@ export interface DelegationBoundary extends MutationReceipt {
   expiresAt: string | null
 }
 
-/** example 专用事务，不是通用 CRUD 的 create 输入。 */
-export interface OrderLineInput {
-  title: string
-  quantity: number
-}
-export interface CreateOrderWithLinesInput {
-  title: string
-  ownerId: number
-  amount: number // 必须显式发送，允许 0，不允许 null
-  lines: OrderLineInput[] // 1–200 项，数量 1–100000
-}
-export interface OrderReceipts {
-  order: MutationReceipt
-  lines: MutationReceipt[]
-}
-export interface DisableOrderInput {
-  version: number
-}
-
 /** 管理诊断需 inspect_permissions；不能用于普通用户能力加载。 */
 export interface EvaluateAPIInput {
   userId: number
