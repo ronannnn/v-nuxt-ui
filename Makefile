@@ -1,4 +1,4 @@
-.PHONY: install dev dev-build dev-prepare build lint lint-fix typecheck \
+.PHONY: install dev dev-build dev-prepare build lint lint-fix typecheck test \
         publish publish-dry publish-patch publish-minor publish-major \
         version-patch version-minor version-major \
         clean help
@@ -22,6 +22,7 @@ help:
 	@echo "  make lint            Run linter"
 	@echo "  make lint-fix        Run linter with auto-fix"
 	@echo "  make typecheck       Run type checking"
+	@echo "  make test            Run unit tests"
 	@echo ""
 	@echo "Publishing:"
 	@echo "  make publish-dry     Dry-run pack (preview what will be published)"
@@ -63,6 +64,9 @@ lint-fix:
 typecheck:
 	pnpm typecheck
 
+test:
+	pnpm test
+
 # ─── Version bumping (no publish) ─────────────────────────────────────────────
 
 version-patch:
@@ -87,50 +91,50 @@ publish-dry: build
 	@echo "Run 'make publish' to publish v$(VERSION)"
 
 # Publish the current version as-is
-publish: _check-npm-auth build
+publish: _check-npm-auth lint test typecheck build
 	@NEW_VERSION=$$(node -p "require('./package.json').version"); \
 	echo "Publishing $(PACKAGE_NAME)@$$NEW_VERSION ..."; \
 	npm publish; \
 	echo ""; \
 	echo "Published $(PACKAGE_NAME)@$$NEW_VERSION"; \
 	git add package.json; \
-	git commit -m "chore(release): 发布 v$$NEW_VERSION" --no-verify; \
+	git commit -m "chore(release): 发布 v$$NEW_VERSION"; \
 	git tag "v$$NEW_VERSION"; \
 	echo "Tagged v$$NEW_VERSION — run 'git push && git push --tags' to push"
 
 # Bump patch (x.x.X), then build and publish
-publish-patch: _check-npm-auth version-patch build
+publish-patch: _check-npm-auth lint test typecheck version-patch build
 	@NEW_VERSION=$$(node -p "require('./package.json').version"); \
 	echo "Publishing $(PACKAGE_NAME)@$$NEW_VERSION ..."; \
 	npm publish; \
 	echo ""; \
 	echo "Published $(PACKAGE_NAME)@$$NEW_VERSION"; \
 	git add package.json; \
-	git commit -m "chore(release): 发布 v$$NEW_VERSION" --no-verify; \
+	git commit -m "chore(release): 发布 v$$NEW_VERSION"; \
 	git tag "v$$NEW_VERSION"; \
 	echo "Tagged v$$NEW_VERSION — run 'git push && git push --tags' to push"
 
 # Bump minor (x.X.0), then build and publish
-publish-minor: _check-npm-auth version-minor build
+publish-minor: _check-npm-auth lint test typecheck version-minor build
 	@NEW_VERSION=$$(node -p "require('./package.json').version"); \
 	echo "Publishing $(PACKAGE_NAME)@$$NEW_VERSION ..."; \
 	npm publish; \
 	echo ""; \
 	echo "Published $(PACKAGE_NAME)@$$NEW_VERSION"; \
 	git add package.json; \
-	git commit -m "chore(release): 发布 v$$NEW_VERSION" --no-verify; \
+	git commit -m "chore(release): 发布 v$$NEW_VERSION"; \
 	git tag "v$$NEW_VERSION"; \
 	echo "Tagged v$$NEW_VERSION — run 'git push && git push --tags' to push"
 
 # Bump major (X.0.0), then build and publish
-publish-major: _check-npm-auth version-major build
+publish-major: _check-npm-auth lint test typecheck version-major build
 	@NEW_VERSION=$$(node -p "require('./package.json').version"); \
 	echo "Publishing $(PACKAGE_NAME)@$$NEW_VERSION ..."; \
 	npm publish; \
 	echo ""; \
 	echo "Published $(PACKAGE_NAME)@$$NEW_VERSION"; \
 	git add package.json; \
-	git commit -m "chore(release): 发布 v$$NEW_VERSION" --no-verify; \
+	git commit -m "chore(release): 发布 v$$NEW_VERSION"; \
 	git tag "v$$NEW_VERSION"; \
 	echo "Tagged v$$NEW_VERSION — run 'git push && git push --tags' to push"
 

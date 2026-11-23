@@ -24,7 +24,8 @@
   },
   "main": "./dist/module.mjs",
   "files": [
-    "dist"
+    "dist",
+    "skills/v-nuxt-ui-consumer"
   ],
   "scripts": {
     "prepack": "nuxt-module-build build",

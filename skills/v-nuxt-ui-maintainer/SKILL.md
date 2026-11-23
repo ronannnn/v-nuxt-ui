@@ -5,11 +5,24 @@ description: 维护 v-nuxt-ui 仓库的组件、composable、示例或依赖时�
 
 # 维护 v-nuxt-ui
 
-1. 从仓库说明、模块入口、组件与导入注册表、包清单和工作区状态确定范围。区分通用运行时、功能模块、Mock 示例和仓库维护文件。定位实际调用方，包括模板自动导入、深层别名、动态导入和发布类型。
-2. 先改共享行为所在的定义。至少有多个真实调用方或明确的通用消费场景时，将 UI 或状态处理提取到运行时。组件由 props、events、slots 接收数据和交互，业务字段、Mock 端点和页面导航留在示例中。
-3. 删除代码前确认它不是公开入口。发现过时用法时，先在当前示例替换并更新文档。只有任务授权改变公开契约时，才同时更新注册、类型、兼容边界和迁移说明。
-4. 核对依赖归属。示例与文档工具留在开发依赖；运行时依赖覆盖真实导入、类型和功能开关。用 pnpm 同步锁文件并审阅差异，保留项目的安装策略。
-5. 用示例验证组件正常入口和边界状态。提交前运行 `pnpm lint`、`pnpm test`、`pnpm typecheck`、`pnpm build`。涉及文档或页面时验证 `pnpm dev:build`，涉及注册、依赖或发布类型时验证 `pnpm test:consumer`。测试失败时记录实际命令和阻塞原因。
-6. 用户要求提交时，按能独立构建和审阅的批次提交。提交后检查范围和提交信息。
+## 1. 架构与目录边界
+- 运行时源码位于 `src/runtime/`：
+  - `src/runtime/infra/`：纯协议层（`contracts.ts`、`client.ts`、`query.ts`、`useResourceQuery.ts`、`useResourceAggregate.ts`、`useInfraForm.ts`、`useInfraSession.ts`）。
+  - `src/runtime/components/`：核心组件库（`table/`、`form/`、`date-picker/`、`dashboard/`、`layout/`、`button/` 及企业级通用组件）。
+  - `src/runtime/flow/` 与 `src/runtime/code/`：按 `vNuxtUI.features` 隔离的可选模块。
+- 组件与自动导入注册表：
+  - 新增或迁移公开组件时同步更新 `src/registrations/components.ts` 与 `tests/fixtures/component-names.json`。
+  - 新增公开 Composable 或工具函数时同步更新 `src/registrations/imports.ts`（确保每个导出名唯一）。
+  - 目录移动时在 `src/module.ts` 的兼容别名表中登记旧路径映射。
 
-仓库内的 `docs/module-architecture.md` 说明入口、兼容别名与可选模块。更新 Skill 时将源码放在仓库 `skills/<name>/SKILL.md` 下，并在 README 提供可发现入口。
+## 2. 编码与质量准则
+- **SSR 安全**：跨组件共享状态必须使用 Nuxt `useState()`，禁止在模块顶层持有可变响应式单例；浏览器 DOM / `window` 访问必须置于客户端生命周期或 `import.meta.client` 守卫内。
+- **双语国际化**：所有组件内面向用户的文案统一通过 `useLibraryLocale().text(zh, en)` 输出中英双语。
+- **代码风格**：遵守 `@nuxt/eslint-config` 与 Nuxt UI stylistic 规则（无尾随逗号、1tbs 大括号风格）。
+
+## 3. 验证门禁
+每次修改完成后依次运行以下验证（详见 [references/verification-checklist.md](./references/verification-checklist.md)）：
+1. `node --experimental-strip-types --test tests/*.test.mjs tests/unit/*.test.mjs`
+2. `./node_modules/.bin/eslint .`
+3. `./node_modules/.bin/nuxt-module-build build`
+4. `./node_modules/.bin/nuxi prepare playground && ./node_modules/.bin/nuxi typecheck playground`
