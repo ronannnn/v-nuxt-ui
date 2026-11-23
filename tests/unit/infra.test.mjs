@@ -284,3 +284,45 @@ test('CSV quotes values and neutralizes spreadsheet formulas', () => {
   assert.match(csv, /a,""b""/)
   assert.match(csv, /"0","false"/)
 })
+
+test('views, audit, permissions and system domain clients target the canonical infra routes', async () => {
+  const calls = []
+  const client = createInfraClient({
+    baseURL: '/api/v1',
+    fetch: async (url, init) => {
+      calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined })
+      return ok({ id: 1, version: 1, items: [], pageInfo: { hasMore: false, size: 10 } })
+    }
+  })
+  await client.views().list('orders', { after: 5, size: 20 })
+  await client.views().detail(9, 'orders')
+  await client.views().delete(9, { resource: 'orders', version: 2 })
+  await client.views().mergedColumns('orders')
+  await client.views().saveColumnOverrides({ resource: 'orders', configs: [] })
+  await client.audit().rowHistory({ tableName: 'orders', rowId: 42, page: { mode: 'offset', number: 1, size: 10 } })
+  await client.permissions().api('orders.query')
+  await client.permissions().evaluateTable({ userId: 1, tableName: 'orders', action: 'view' })
+  await client.permissions().effectiveTable({ userId: 1, tableName: 'orders' })
+  await client.system().changePassword({ oldPassword: 'old', newPassword: 'new' })
+  await client.system().resetPassword(7)
+  await client.system().me()
+
+  assert.equal(calls[0].url, '/api/v1/query-views/?resource=orders&after=5&size=20')
+  assert.equal(calls[1].url, '/api/v1/query-views/9?resource=orders')
+  assert.equal(calls[2].url, '/api/v1/query-views/9')
+  assert.equal(calls[2].method, 'DELETE')
+  assert.deepEqual(calls[2].body, { resource: 'orders', version: 2 })
+  assert.equal(calls[3].url, '/api/v1/column-metas/merged?resource=orders')
+  assert.equal(calls[4].url, '/api/v1/column-metas/user-overrides')
+  assert.equal(calls[4].method, 'POST')
+  assert.equal(calls[5].url, '/api/v1/row-records/history')
+  assert.equal(calls[5].method, 'POST')
+  assert.equal(calls[6].url, '/api/v1/api-permissions/orders.query')
+  assert.equal(calls[7].url, '/api/v1/policies/evaluate/table')
+  assert.equal(calls[8].url, '/api/v1/policies/effective')
+  assert.equal(calls[9].url, '/api/v1/users/pwd/change')
+  assert.equal(calls[9].method, 'PUT')
+  assert.equal(calls[10].url, '/api/v1/users/pwd/reset/7')
+  assert.equal(calls[10].method, 'PUT')
+  assert.equal(calls[11].url, '/api/v1/auth/me')
+})

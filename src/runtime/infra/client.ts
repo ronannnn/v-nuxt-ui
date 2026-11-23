@@ -1,13 +1,38 @@
 import type {
+  APIResource,
+  APIPermission,
   AggregateRequest,
+  ChangePasswordInput,
+  ColumnOverridesInput,
+  CurrentUser,
+  DelegationBoundary,
+  EffectivePermissionsInput,
   Envelope,
+  EvaluateAPIInput,
+  EvaluateColumnsInput,
+  EvaluateMenusInput,
+  EvaluateRowsInput,
+  EvaluateTableInput,
   ExportEvent,
   FailureEnvelope,
+  LoginInput,
+  LoginResult,
+  MenuNode,
+  MergedColumn,
   MutationReceipt,
   QueryMetadata,
   QueryRequest,
   QueryResult,
+  QueryView,
+  QueryViewDelete,
+  QueryViewInput,
+  QueryViewPage,
+  QueryViewUpdate,
   ResourcePermission,
+  RoleAssignmentInput,
+  RoleAssignmentPermissions,
+  RowHistoryEntry,
+  RowHistoryInput,
   TokenPair
 } from './contracts'
 
@@ -252,7 +277,109 @@ export function createInfraClient(options: InfraClientOptions = {}) {
       }
     }
   }
-  return { request, resource }
+
+  function views() {
+    return {
+      list: (resourceName: string, options: { after?: number, size?: number } = {}, signal?: AbortSignal) => {
+        const params = new URLSearchParams({ resource: resourceName })
+        if (options.after !== undefined) params.set('after', String(options.after))
+        if (options.size !== undefined) params.set('size', String(options.size))
+        return request<QueryViewPage>(`/query-views/?${params.toString()}`, 'GET', undefined, signal)
+      },
+      detail: (id: number, resourceName: string, signal?: AbortSignal) =>
+        request<QueryView>(
+          `/query-views/${id}?resource=${encodeURIComponent(resourceName)}`,
+          'GET',
+          undefined,
+          signal
+        ),
+      create: (input: QueryViewInput) =>
+        request<MutationReceipt>('/query-views/', 'POST', input),
+      update: (id: number, input: QueryViewUpdate) =>
+        request<MutationReceipt>(`/query-views/${id}`, 'PUT', input),
+      delete: (id: number, input: QueryViewDelete) =>
+        request<undefined>(`/query-views/${id}`, 'DELETE', input),
+      mergedColumns: (resourceName: string, signal?: AbortSignal) =>
+        request<MergedColumn[]>(
+          `/column-metas/merged?resource=${encodeURIComponent(resourceName)}`,
+          'GET',
+          undefined,
+          signal
+        ),
+      saveColumnOverrides: (input: ColumnOverridesInput) =>
+        request<undefined>('/column-metas/user-overrides', 'POST', input)
+    }
+  }
+
+  function audit() {
+    return {
+      rowHistory: (input: RowHistoryInput, signal?: AbortSignal) =>
+        request<QueryResult<RowHistoryEntry>>('/row-records/history', 'POST', input, signal)
+    }
+  }
+
+  function permissions() {
+    return {
+      get: (resourceName: string, signal?: AbortSignal) =>
+        request<ResourcePermission>(
+          `/permissions/${encodeURIComponent(resourceName)}`,
+          'GET',
+          undefined,
+          signal
+        ),
+      api: (key: string, signal?: AbortSignal) =>
+        request<APIPermission>(
+          `/api-permissions/${encodeURIComponent(key)}`,
+          'GET',
+          undefined,
+          signal
+        ),
+      queryApis: (query: QueryRequest, signal?: AbortSignal) =>
+        request<QueryResult<APIResource>>('/apis/query', 'POST', query, signal),
+      roleAssignments: (input: RoleAssignmentInput, signal?: AbortSignal) =>
+        request<RoleAssignmentPermissions>('/role-permissions', 'POST', input, signal),
+      delegations: (signal?: AbortSignal) =>
+        request<DelegationBoundary[]>('/delegations/current', 'GET', undefined, signal),
+      evaluateApi: (input: EvaluateAPIInput, signal?: AbortSignal) =>
+        request<{ allowed: boolean, trace?: unknown }>('/policies/evaluate/api', 'POST', input, signal),
+      evaluateMenus: (input: EvaluateMenusInput, signal?: AbortSignal) =>
+        request<{ permissions: Record<string, boolean> }>('/policies/evaluate/menus', 'POST', input, signal),
+      effectiveTable: (input: EffectivePermissionsInput, signal?: AbortSignal) =>
+        request<ResourcePermission>('/policies/effective', 'POST', input, signal),
+      evaluateTable: (input: EvaluateTableInput, signal?: AbortSignal) =>
+        request<{ allowed: boolean, trace?: unknown }>('/policies/evaluate/table', 'POST', input, signal),
+      evaluateColumns: (input: EvaluateColumnsInput, signal?: AbortSignal) =>
+        request<{ permissions: Record<string, boolean>, traces?: unknown }>('/policies/evaluate/columns', 'POST', input, signal),
+      evaluateRows: (input: EvaluateRowsInput, signal?: AbortSignal) =>
+        request<Record<string, unknown>>('/policies/evaluate/rows', 'POST', input, signal)
+    }
+  }
+
+  function system() {
+    return {
+      login: (input: LoginInput) =>
+        request<LoginResult>('/auth/login', 'POST', input),
+      logout: () =>
+        request<undefined>('/auth/logout', 'POST'),
+      me: (signal?: AbortSignal) =>
+        request<CurrentUser>('/auth/me', 'GET', undefined, signal),
+      changePassword: (input: ChangePasswordInput) =>
+        request<undefined>('/users/pwd/change', 'PUT', input),
+      resetPassword: (id: number) =>
+        request<undefined>(`/users/pwd/reset/${id}`, 'PUT'),
+      currentMenus: (signal?: AbortSignal) =>
+        request<MenuNode[]>('/menus/current', 'GET', undefined, signal)
+    }
+  }
+
+  return {
+    request,
+    resource,
+    views,
+    audit,
+    permissions,
+    system
+  }
 }
 
 /** UTF-8 and lines may cross arbitrary network chunks. EOF alone is never success. */

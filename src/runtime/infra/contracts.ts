@@ -218,7 +218,7 @@ export interface TimeBucket {
   name: string
   field: string
   unit: 'hour' | 'day' | 'week' | 'month' | 'year'
-  timezone?: 'UTC'
+  timezone?: string
 }
 export interface AggregateRequest {
   viewId?: number
@@ -404,3 +404,22 @@ export interface EvaluateColumnsInput extends EvaluateTableInput {
   columnKeys?: string[]
 }
 export type EvaluateRowsInput = EvaluateTableInput
+
+export interface RowHistoryEntry {
+  id: number
+  tableName: string
+  rowId: number
+  rowVersion?: number
+  key?: string
+  oldValue?: string | null
+  newValue?: string | null
+  createdAt: string
+  createdBy?: number | null
+  updatedBy?: number | null
+  // Optional enriched fields for custom adapters / grouped timelines:
+  operation?: 'create' | 'update' | 'delete' | string
+  actorId?: number | null
+  actorName?: string | null
+  version?: number
+  changes?: Record<string, { before?: JsonValue, after?: JsonValue }>
+}
