@@ -16,6 +16,7 @@ export function useDashboardNavigation() {
     [
       { label: text('订单管理', 'Orders'), icon: 'i-lucide-shopping-bag', to: '/examples/manage/orders' },
       { label: text('数据图表', 'Charts'), icon: 'i-lucide-chart-no-axes-combined', to: '/examples/chart' },
+      { label: text('流程图编排', 'Flow editor'), icon: 'i-lucide-workflow', to: '/examples/flow' },
       { label: text('表单与组件', 'Forms & components'), icon: 'i-lucide-blocks', to: '/examples/components' }
     ],
     [{ label: text('系统设置', 'Settings'), icon: 'i-lucide-settings-2', defaultOpen: true, children: settingLinks.value }]

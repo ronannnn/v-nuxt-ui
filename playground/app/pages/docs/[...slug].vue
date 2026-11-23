@@ -89,7 +89,7 @@ useSeoMeta({
             :links="[{
               icon: 'i-lucide-file-pen',
               label: 'Edit this page',
-              to: `https://github.com/user/v-nuxt-ui/edit/main/playground/content/${page?.stem}.md`,
+              to: `https://github.com/ronannnn/v-nuxt-ui/edit/main/playground/content/${page?.stem}.md`,
               target: '_blank'
             }]"
           />

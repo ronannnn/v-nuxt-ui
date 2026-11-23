@@ -35,9 +35,9 @@ const { desktopLinks } = useHeader()
         <UButton
           color="neutral"
           variant="ghost"
-          to="https://github.com/user/v-nuxt-ui"
+          to="https://github.com/ronannnn/v-nuxt-ui"
           target="_blank"
-          icon="i-simple-icons-github"
+          icon="i-lucide-github"
           aria-label="GitHub"
         />
       </UTooltip>

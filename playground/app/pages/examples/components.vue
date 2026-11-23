@@ -34,6 +34,11 @@ const tabs = computed(() => [
     label: text('工具与接口', 'Utilities & API'),
     value: 'utils',
     icon: 'i-lucide-braces'
+  },
+  {
+    label: text('企业级扩展', 'Enterprise suite'),
+    value: 'enterprise',
+    icon: 'i-lucide-sparkles'
   }
 ])
 const model = ref<Record<string, any>>({
@@ -189,6 +194,61 @@ const progress = ref(64)
 const watermark = ref(true)
 const tool = ref('patch')
 const toolResult = ref('')
+const cronExpr = ref('0 9 * * 1')
+const importModalOpen = ref(false)
+const historyDrawerOpen = ref(false)
+const conflictDialogOpen = ref(false)
+const stepModel = ref({ projectName: 'V-Nuxt-UI v0.4', owner: 'admin@example.com', env: 'production' })
+const stepItems = computed(() => [
+  {
+    title: text('基础信息', 'Basic info'),
+    description: text('设置项目名称与负责人', 'Set project name and owner'),
+    fields: [
+      { type: 'input' as const, name: 'projectName', label: text('项目名称', 'Project name'), required: true, colSpan: '24 md:12' },
+      { type: 'input' as const, name: 'owner', label: text('负责人邮箱', 'Owner email'), required: true, colSpan: '24 md:12' }
+    ]
+  },
+  {
+    title: text('部署环境', 'Environment'),
+    description: text('选择发布目标环境', 'Choose deployment target'),
+    fields: [
+      {
+        type: 'select' as const,
+        name: 'env',
+        label: text('目标环境', 'Target environment'),
+        items: [
+          { label: 'Production', value: 'production' },
+          { label: 'Staging', value: 'staging' }
+        ],
+        colSpan: '24'
+      }
+    ]
+  }
+])
+const demoHistoryEntries = [
+  {
+    id: 2,
+    tableName: 'orders',
+    rowId: 101,
+    operation: 'update',
+    actorName: 'Demo Admin',
+    version: 2,
+    createdAt: '2026-11-22T10:30:00Z',
+    changes: {
+      status: { before: 'pending', after: 'active' },
+      amount: { before: 12000, after: 15800 }
+    }
+  },
+  {
+    id: 1,
+    tableName: 'orders',
+    rowId: 101,
+    operation: 'create',
+    actorName: 'Demo Admin',
+    version: 1,
+    createdAt: '2026-11-20T08:00:00Z'
+  }
+]
 async function runTool() {
   if (tool.value === 'patch')
     toolResult.value = JSON.stringify(
@@ -539,7 +599,7 @@ async function runTool() {
       </ProAnalyticsPanel>
     </div>
     <ProAnalyticsPanel
-      v-else
+      v-else-if="tab === 'utils'"
       :title="text('工具函数与 API', 'Utilities & API')"
       :description="text('实际执行库内工具并检查返回值。', 'Run library utilities and inspect their actual output.')"
     >
@@ -602,5 +662,87 @@ async function runTool() {
         </div>
       </div>
     </ProAnalyticsPanel>
+    <div v-else class="grid items-start gap-6 lg:grid-cols-2">
+      <ProAnalyticsPanel
+        :title="text('分步向导表单', 'Multi-step form')"
+        description="ProStepForm · UStepper + ProForm"
+      >
+        <div class="px-6 pb-6">
+          <ProStepForm
+            v-model="stepModel"
+            :steps="stepItems"
+            @submit="() => toast.add({ title: text('分步表单已提交', 'Step form submitted'), color: 'success' })"
+          />
+        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('可视化 Cron 表达式', 'Cron expression builder')"
+        description="ProCronInput"
+      >
+        <div class="px-6 pb-6">
+          <ProCronInput v-model="cronExpr" />
+        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('JSON 差异对比查看器', 'JSON diff viewer')"
+        description="ProJsonViewer"
+      >
+        <div class="px-6 pb-6">
+          <ProJsonViewer
+            :old-value="{ version: 1, status: 'pending', amount: 12000 }"
+            :new-value="{ version: 2, status: 'active', amount: 15800 }"
+          />
+        </div>
+      </ProAnalyticsPanel>
+      <ProAnalyticsPanel
+        :title="text('审计历史、批量导入与版本冲突', 'Audit history, batch import & 409 conflict')"
+        description="ProRowHistoryDrawer · ProImportModal · ProVersionConflictDialog"
+      >
+        <div class="flex flex-wrap gap-3 px-6 pb-6">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-history"
+            :label="text('查看行变更历史', 'Open row history')"
+            @click="historyDrawerOpen = true"
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-upload"
+            :label="text('CSV 批量导入', 'CSV batch import')"
+            @click="importModalOpen = true"
+          />
+          <UButton
+            color="warning"
+            variant="soft"
+            icon="i-lucide-git-compare"
+            :label="text('模拟 409 版本冲突', 'Simulate 409 conflict')"
+            @click="conflictDialogOpen = true"
+          />
+        </div>
+        <ProRowHistoryDrawer
+          v-model:open="historyDrawerOpen"
+          :entries="demoHistoryEntries"
+          :field-labels="{ status: text('状态', 'Status'), amount: text('金额', 'Amount') }"
+        />
+        <ProImportModal
+          v-model:open="importModalOpen"
+          :columns="[
+            { key: 'name', label: text('名称', 'Name'), required: true },
+            { key: 'email', label: text('邮箱', 'Email') }
+          ]"
+          :on-import="async (rows) => { toast.add({ title: text(`成功导入 ${rows.length} 条`, `Imported ${rows.length} rows`), color: 'success' }) }"
+        />
+        <ProVersionConflictDialog
+          v-model:open="conflictDialogOpen"
+          :local-draft="{ version: 1, status: 'active', amount: 16800 }"
+          :remote-row="{ version: 2, status: 'inactive', amount: 15000 }"
+          :field-labels="{ status: text('状态', 'Status'), amount: text('金额', 'Amount') }"
+          @use-remote="conflictDialogOpen = false"
+          @overwrite-remote="conflictDialogOpen = false"
+        />
+      </ProAnalyticsPanel>
+    </div>
   </div>
 </template>

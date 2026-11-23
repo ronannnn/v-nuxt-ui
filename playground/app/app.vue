@@ -36,6 +36,10 @@ watch(() => route.fullPath, (to, from) => {
 const { data: navigation } = await useAsyncData('navigation', () =>
   queryCollectionNavigation('docs', ['category', 'description'])
 )
+const { data: searchFiles } = await useLazyAsyncData('docs-search', () =>
+  queryCollectionSearchSections('docs'),
+{ server: false }
+)
 const { rootNavigation } = useNavigation(navigation)
 
 provide('navigation', rootNavigation)
@@ -79,6 +83,12 @@ useHead({
         <div class="flex-1 min-w-0" :class="{ 'docs-shell': isDocsPage }">
           <template v-if="route.path.startsWith('/docs') || route.path.startsWith('/login')">
             <Header />
+            <ClientOnly>
+              <LazyUContentSearch
+                :files="searchFiles"
+                :navigation="rootNavigation"
+              />
+            </ClientOnly>
           </template>
 
           <NuxtLayout>

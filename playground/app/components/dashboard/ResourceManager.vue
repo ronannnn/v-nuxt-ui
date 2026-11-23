@@ -324,7 +324,7 @@ async function showDetail(row: DemoRow) {
         />
       </template>
     </UModal>
-    <USlideover
+    <ProDetailDrawer
       v-model:open="detailOpen"
       :title="text('记录详情', 'Record details')"
       :description="
@@ -333,32 +333,18 @@ async function showDetail(row: DemoRow) {
           'Details are retrieved through the protected detail endpoint.'
         )
       "
-      :ui="{ content: 'w-full max-w-lg' }"
-    >
-      <template #body>
-        <div v-if="detailLoading" class="space-y-5">
-          <USkeleton v-for="i in 5" :key="i" class="h-10" />
-        </div>
-        <UAlert v-else-if="detailError" color="error" :title="detailError" />
-        <dl v-else-if="detail" class="divide-y divide-default">
-          <div
-            v-for="field in [
-              { key: 'id', label: ['ID', 'ID'] },
-              ...config.fields,
-              { key: 'version', label: ['版本', 'Version'] }
-            ]"
-            :key="field.key"
-            class="grid grid-cols-[120px_1fr] gap-4 py-4"
-          >
-            <dt class="text-sm text-muted">
-              {{ text(...(field.label as [string, string])) }}
-            </dt>
-            <dd class="break-words text-sm">
-              {{ valueLabel(field.key, detail[field.key]) }}
-            </dd>
-          </div>
-        </dl>
-      </template>
-    </USlideover>
+      :data="detail"
+      :loading="detailLoading"
+      :error="detailError"
+      :items="[
+        { key: 'id', label: 'ID' },
+        ...config.fields.map(field => ({
+          key: field.key,
+          label: text(...field.label),
+          format: (val: unknown) => valueLabel(field.key, val)
+        })),
+        { key: 'version', label: text('版本', 'Version') }
+      ]"
+    />
   </div>
 </template>
