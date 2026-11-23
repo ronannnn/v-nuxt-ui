@@ -132,3 +132,13 @@ test('validateQuery enforces field uniqueness, pagination mode rules, and filter
   const oversized = { and: Array.from({ length: 101 }, () => ({ field: 'name', op: 'eq', value: 'x' })) }
   assert.throws(() => validateQuery({ filter: oversized }, metadata), /node limit/)
 })
+
+test('parseCsvRows handles BOM, CRLF, quoted commas, escaped quotes and multiline cells', async () => {
+  const { parseCsvRows } = await import('../../src/runtime/utils/csv.ts')
+  const csv = '\uFEFFname,note,amount\r\n"Nuxt, Vue","line1\n""quoted""",100\r\nBob,simple,200\r\n'
+  assert.deepEqual(parseCsvRows(csv), [
+    ['name', 'note', 'amount'],
+    ['Nuxt, Vue', 'line1\n"quoted"', '100'],
+    ['Bob', 'simple', '200']
+  ])
+})

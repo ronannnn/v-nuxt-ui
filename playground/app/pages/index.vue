@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import AnalyticsPanel from '#v/components/admin/AnalyticsPanel.vue'
-import BreakdownList from '#v/components/admin/BreakdownList.vue'
+import AnalyticsPanel from '#v/components/dashboard/AnalyticsPanel.vue'
+import BreakdownList from '#v/components/dashboard/BreakdownList.vue'
 import type { DemoRow } from '../../shared/resources'
 
 definePageMeta({ layout: 'examples' })

@@ -4,7 +4,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { Column } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ScrollArea from '#v/components/ScrollArea.vue'
-import SettingsSection from '#v/components/admin/SettingsSection.vue'
+import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
 import TableSettingsPanel from './SettingsPanel.vue'
 import TableColumnDndList from './column-settings/DndList.vue'
 

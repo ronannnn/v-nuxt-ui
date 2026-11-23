@@ -26,6 +26,7 @@ export default defineNuxtModule<ModuleOptions>({
     const enabled = (feature?: string) => !feature || options.features?.[feature as keyof NonNullable<ModuleOptions['features']>] !== false
     // Preserve domain subpath aliases while keeping feature code colocated.
     for (const [previous, current] of Object.entries({
+      'components/admin': 'components/dashboard',
       'components/flow': 'flow/components',
       'composables/flow': 'flow/composables',
       'constants/flow': 'flow/constants/flow',

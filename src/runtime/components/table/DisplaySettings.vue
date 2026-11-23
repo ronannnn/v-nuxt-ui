@@ -4,8 +4,8 @@ import { tableSpacingOptions } from '#v/constants/tableSizes'
 import { tableDisplayGroups } from '#v/constants/tableDisplay'
 import type { TableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import SettingsRow from '#v/components/admin/SettingsRow.vue'
-import SettingsSection from '#v/components/admin/SettingsSection.vue'
+import SettingsRow from '#v/components/dashboard/SettingsRow.vue'
+import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
 
 const settings = defineModel<TableDisplaySettings>({ required: true })
 const { text } = useLibraryLocale()

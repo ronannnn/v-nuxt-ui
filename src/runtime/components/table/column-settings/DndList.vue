@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import type { TableColumn } from '@nuxt/ui'
 import type { Column, DndProps } from '#v/types'
-import SettingsSection from '#v/components/admin/SettingsSection.vue'
+import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
 import ScrollArea from '#v/components/ScrollArea.vue'
 import Dnd from '#v/components/Dnd.client.vue'
 import ColumnSettingsItem from './Item.vue'

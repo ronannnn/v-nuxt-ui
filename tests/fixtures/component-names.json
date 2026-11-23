@@ -48,5 +48,15 @@
   "PlaceholderSvg",
   "SimpleTable",
   "TableExpansionField",
-  "TableExpansionLayout"
+  "TableExpansionLayout",
+  "DescriptionList",
+  "DetailDrawer",
+  "RowHistoryDrawer",
+  "VersionConflictDialog",
+  "AggregateChart",
+  "StepForm",
+  "ImportModal",
+  "CronInput",
+  "JsonViewer",
+  "ResourceManager"
 ]

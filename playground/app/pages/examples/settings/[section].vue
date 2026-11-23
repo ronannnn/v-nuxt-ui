@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useLocalStorage } from '@vueuse/core'
 import * as z from 'zod'
-import SettingsSection from '#v/components/admin/SettingsSection.vue'
-import SettingsRow from '#v/components/admin/SettingsRow.vue'
+import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
+import SettingsRow from '#v/components/dashboard/SettingsRow.vue'
 
 definePageMeta({ layout: 'examples', validate: route => ['general', 'members', 'notifications', 'security'].includes(String(route.params.section)) })
 const route = useRoute()
