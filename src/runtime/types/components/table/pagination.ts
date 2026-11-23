@@ -13,4 +13,9 @@ export type TablePaginationProps<T> = {
   fetching?: boolean
   size?: Size
   iconSize?: number
+  mode?: 'offset' | 'cursor'
+  hasPrevCursor?: boolean
+  hasNextCursor?: boolean
+  onPrevCursor?: () => void
+  onNextCursor?: () => void
 }

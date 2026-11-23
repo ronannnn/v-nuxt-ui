@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
-import { PINNED_SHADOW_CLASSES, findTableScrollContainer } from '#v/utils/tableStyle'
-import { computed, ref, useTemplateRef, h, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, useTemplateRef, h } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import { useTableScrollEdges } from '#v/composables/table/useTableScrollEdges'
 import type { VColumn, RowActionProps } from '#v/types'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import UButton from '@nuxt/ui/components/Button.vue'
@@ -25,7 +25,6 @@ const props = withDefaults(defineProps<SimpleTableProps<T>>(), {
 
 const { text } = useLibraryLocale()
 
-// tr td class
 const thClass = computed(() => {
   const classList: string[] = []
   if (!props.singleRow) {
@@ -51,88 +50,11 @@ const tdClass = computed(() => {
   return classList.join(' ')
 })
 
-const tableWidth = ref(0)
-const tableDiv = useTemplateRef('table')
-let resizeObserver: ResizeObserver | null = null
-let scrollContainer: HTMLElement | null = null
-
-// 固定列阴影控制
-const showLeftPinnedShadow = ref(false)
-const showRightPinnedShadow = ref(false)
-
-// 固定列阴影样式常量
-
-const pinnedShadowClasses = computed(() => [
-  PINNED_SHADOW_CLASSES.left.base,
-  PINNED_SHADOW_CLASSES.right.base,
-  showLeftPinnedShadow.value ? PINNED_SHADOW_CLASSES.left.show : PINNED_SHADOW_CLASSES.left.hide,
-  showRightPinnedShadow.value ? PINNED_SHADOW_CLASSES.right.show : PINNED_SHADOW_CLASSES.right.hide
-])
-
-function updateTableWidth() {
-  if (tableDiv.value) {
-    tableWidth.value = tableDiv.value.offsetWidth
-  }
-}
-
-function checkShadowVisibility() {
-  if (!scrollContainer) return
-
-  const { scrollLeft, scrollWidth, clientWidth } = scrollContainer
-  showLeftPinnedShadow.value = scrollLeft > 0
-  showRightPinnedShadow.value = scrollLeft + clientWidth < scrollWidth - 1
-}
-
-function handleScroll(e: Event) {
-  const target = e.target as HTMLElement
-  const { scrollLeft, scrollWidth, clientWidth } = target
-
-  showLeftPinnedShadow.value = scrollLeft > 0
-  showRightPinnedShadow.value = scrollLeft + clientWidth < scrollWidth - 1
-}
-
-onMounted(() => {
-  nextTick(() => {
-    if (!tableDiv.value) return
-
-    // 查找滚动容器
-    scrollContainer = findTableScrollContainer(tableDiv.value)
-
-    if (scrollContainer) {
-      scrollContainer.addEventListener('scroll', handleScroll, { passive: true })
-    }
-
-    // 监听容器大小变化，重新检查是否需要显示阴影
-    if (tableDiv.value) {
-      resizeObserver = new ResizeObserver(() => {
-        updateTableWidth()
-        // 容器大小变化时重新检查滚动状态
-        nextTick(() => checkShadowVisibility())
-      })
-      resizeObserver.observe(tableDiv.value)
-      updateTableWidth()
-      // 初始化检查
-      checkShadowVisibility()
-    }
-  })
-})
-
-// 监听数据变化，重新检查阴影状态
-watch(() => props.data, () => {
-  nextTick(() => checkShadowVisibility())
-}, { flush: 'post', deep: true })
-
-onUnmounted(() => {
-  if (resizeObserver) {
-    resizeObserver.disconnect()
-    resizeObserver = null
-  }
-
-  // 移除滚动监听
-  if (scrollContainer) {
-    scrollContainer.removeEventListener('scroll', handleScroll)
-    scrollContainer = null
-  }
+const tableDiv = useTemplateRef<HTMLElement>('table')
+const { pinnedShadowClasses, scheduleEdgesUpdate } = useTableScrollEdges({
+  container: tableDiv,
+  hideLastRowBorderOnOverflow: false,
+  watchSources: [() => props.data]
 })
 
 const columnsWithHeader = computed(() => props.bizColumns.map(col => ({
@@ -243,7 +165,7 @@ const columnsWithFilterOptions = computed<VColumn<T>[]>(() => {
         th: thClass,
         td: tdClass
       }"
-      @resize="updateTableWidth"
+      @resize="scheduleEdgesUpdate"
     />
   </div>
 </template>

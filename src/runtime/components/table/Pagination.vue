@@ -38,14 +38,40 @@ const isMobile = useApp().isMobile
     <div v-if="!isMobile" class="pagination-summary flex min-w-0 items-center gap-2 whitespace-nowrap">
       <UIcon name="i-lucide-rows-3" class="size-3.5 shrink-0 text-dimmed" />
       <span class="text-muted" aria-live="polite">
-        {{ text(`共 ${number(total)} 条`, `${number(total)} total`) }}<template v-if="pageRange">
-          <span aria-hidden="true" class="mx-1 text-dimmed">·</span><span class="tabular-nums">{{ pageRange }}</span>
+        <template v-if="mode === 'cursor'">
+          {{ text(`当前页 ${number(data.length)} 条`, `${number(data.length)} rows on page`) }}
+        </template>
+        <template v-else>
+          {{ text(`共 ${number(total)} 条`, `${number(total)} total`) }}<template v-if="pageRange">
+            <span aria-hidden="true" class="mx-1 text-dimmed">·</span><span class="tabular-nums">{{ pageRange }}</span>
+          </template>
         </template>
       </span>
     </div>
 
     <div v-if="!hidePagination" class="pagination-controls flex items-center gap-2 ml-auto">
+      <div v-if="mode === 'cursor'" class="flex items-center gap-1">
+        <UButton
+          icon="i-lucide-chevron-left"
+          color="neutral"
+          variant="outline"
+          :size="size"
+          :disabled="fetching || !hasPrevCursor"
+          :aria-label="text('上一页', 'Previous page')"
+          @click="onPrevCursor?.()"
+        />
+        <UButton
+          icon="i-lucide-chevron-right"
+          color="neutral"
+          variant="outline"
+          :size="size"
+          :disabled="fetching || !hasNextCursor"
+          :aria-label="text('下一页', 'Next page')"
+          @click="onNextCursor?.()"
+        />
+      </div>
       <UPagination
+        v-else
         :page="pageNum"
         :items-per-page="pageSize"
         :total="total"
@@ -72,8 +98,8 @@ const isMobile = useApp().isMobile
       <div class="pagination-preferences flex items-center gap-2">
         <UDropdownMenu :disabled="fetching" :items="pageSizeDropdownMenuItems" :content="{ align: 'end' }">
           <UButton
-            :label="`${pageSize} / 页`"
-            aria-label="每页条数"
+            :label="`${pageSize} / ${text('页', 'page')}`"
+            :aria-label="text('每页条数', 'Items per page')"
             color="neutral"
             variant="outline"
             trailing-icon="i-lucide-chevron-down"
@@ -81,19 +107,19 @@ const isMobile = useApp().isMobile
           />
         </UDropdownMenu>
         <form
-          v-if="!isMobile"
+          v-if="!isMobile && mode !== 'cursor'"
           class="pagination-jump flex items-center gap-1.5 text-muted"
-          title="输入页码后按 Enter 跳转"
+          :title="text('输入页码后按 Enter 跳转', 'Enter a page number and press Enter')"
           @submit.prevent="jump"
         >
-          <label :for="jumpId" class="whitespace-nowrap">跳至</label>
+          <label :for="jumpId" class="whitespace-nowrap">{{ text('跳至', 'Go to') }}</label>
           <UInput
             :id="jumpId"
             v-model="jumpPage"
             type="text"
             inputmode="numeric"
             autocomplete="off"
-            aria-label="跳转页码"
+            :aria-label="text('跳转页码', 'Jump to page')"
             :disabled="fetching || !total"
             :size="size"
             class="w-12"
