@@ -1,11 +1,15 @@
+import { computed, type Ref } from 'vue'
 import { toZoned, parseAbsolute, type DateValue } from '@internationalized/date'
 import dayjs from 'dayjs'
-import { calendarQuarter } from '../utils/date'
-import { TIME_ZONE } from '#v/constants/time'
+import { calendarQuarter, parseDateStrict } from '../utils/date'
+import { dateFormat, TIME_ZONE } from '#v/constants/time'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { DateRange } from 'reka-ui'
 import type { DateShortcut, TimeUnit } from '#v/types'
 
 export function useDate() {
+  const { text } = useLibraryLocale()
+
   const dayjsToDateValue = (date: dayjs.Dayjs | null | undefined): DateValue | undefined => {
     if (!date || !date.isValid()) return undefined
     return parseAbsolute(date.toISOString(), TIME_ZONE)
@@ -23,6 +27,42 @@ export function useDate() {
     if (!dateValue) return undefined
     return dayjs(toZoned(dateValue, TIME_ZONE).toAbsoluteString()).tz(TIME_ZONE)
   }
+
+  const createDateStringModel = (
+    model: Ref<DateValue | DateValue[] | DateRange | null | undefined>,
+    bound?: 'start' | 'end'
+  ) => computed<string | undefined>({
+    get() {
+      const target = bound
+        ? (model.value as DateRange | null | undefined)?.[bound]
+        : (model.value as DateValue | null | undefined)
+      return dateValueToDayjs(target)?.format(dateFormat) ?? undefined
+    },
+    set(newValue) {
+      if (!newValue) {
+        if (bound) {
+          model.value = {
+            ...(model.value as DateRange),
+            [bound]: undefined
+          }
+        } else {
+          model.value = undefined
+        }
+        return
+      }
+      const parsed = parseDateStrict(newValue, dateFormat)
+      if (!parsed.isValid()) return
+      const nextDateValue = dayjsToDateValue(parsed)
+      if (bound) {
+        model.value = {
+          ...(model.value as DateRange),
+          [bound]: nextDateValue
+        }
+      } else {
+        model.value = nextDateValue
+      }
+    }
+  })
 
   const formatTimeUnit = (dateValue: DateValue | null | undefined, unit: TimeUnit): string => {
     const date = dateValueToDayjs(dateValue)
@@ -70,7 +110,9 @@ export function useDate() {
     }
   }
   const lastWeekDateShortcut: DateShortcut = {
-    label: '上周',
+    get label() {
+      return text('上周', 'Last week')
+    },
     dateFn: getlastWeekDateRange
   }
   const getCurrentWeekDateRange = (): DateRange => {
@@ -82,7 +124,9 @@ export function useDate() {
     }
   }
   const currentWeekDateShortcut: DateShortcut = {
-    label: '本周',
+    get label() {
+      return text('本周', 'This week')
+    },
     dateFn: getCurrentWeekDateRange
   }
   const getLastMonthDateRange = (): DateRange => {
@@ -94,7 +138,9 @@ export function useDate() {
     }
   }
   const lastMonthDateShortcut: DateShortcut = {
-    label: '上月',
+    get label() {
+      return text('上月', 'Last month')
+    },
     dateFn: getLastMonthDateRange
   }
   const getCurrentMonthDateRange = (): DateRange => {
@@ -106,7 +152,9 @@ export function useDate() {
     }
   }
   const currentMonthDateShortcut: DateShortcut = {
-    label: '本月',
+    get label() {
+      return text('本月', 'This month')
+    },
     dateFn: getCurrentMonthDateRange
   }
   const getlastYearDateRange = (): DateRange => {
@@ -118,7 +166,9 @@ export function useDate() {
     }
   }
   const lastYearDateShortcut: DateShortcut = {
-    label: '去年',
+    get label() {
+      return text('去年', 'Last year')
+    },
     dateFn: getlastYearDateRange
   }
   const getCurrentYearDateRange = (): DateRange => {
@@ -130,7 +180,9 @@ export function useDate() {
     }
   }
   const currentYearDateShortcut: DateShortcut = {
-    label: '今年',
+    get label() {
+      return text('今年', 'This year')
+    },
     dateFn: getCurrentYearDateRange
   }
   const getLastYearToTodayDateRange = (): DateRange => {
@@ -142,7 +194,9 @@ export function useDate() {
     }
   }
   const lastYearToTodayDateShortcut: DateShortcut = {
-    label: '去年至今',
+    get label() {
+      return text('去年至今', 'Past year')
+    },
     dateFn: getLastYearToTodayDateRange
   }
 
@@ -151,6 +205,7 @@ export function useDate() {
     isoUtcStringToDateValue,
     isoUtcStringToDayjs,
     dateValueToDayjs,
+    createDateStringModel,
     formatTimeUnit,
     getRecentDateRange,
 

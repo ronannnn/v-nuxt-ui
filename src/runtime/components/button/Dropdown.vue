@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { ListboxItem, ListboxProps } from '@nuxt/ui'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const { text } = useLibraryLocale()
 
 const props = defineProps<{
   items: ListboxItem[]
@@ -49,7 +52,7 @@ defineExpose({
         size="sm"
         value-key="value"
         :filter="{
-          placeholder: '搜索...',
+          placeholder: text('搜索...', 'Search...'),
           icon: 'i-lucide-search'
         }"
         :ui="{

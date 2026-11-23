@@ -8,6 +8,9 @@ import {
   ScrollAreaThumb,
   ScrollAreaViewport
 } from 'reka-ui'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const { text } = useLibraryLocale()
 
 const props = defineProps<{
   enableTopTransparent?: boolean
@@ -248,9 +251,9 @@ onActivated(() => {
         />
         <template #content>
           <UKbd value="Shift" size="sm" />+<UKbd
-            value="鼠标滚轮"
+            :value="text('鼠标滚轮', 'Mouse wheel')"
             size="sm"
-          />可进行左右滚动
+          />{{ text('可进行左右滚动', 'to scroll horizontally') }}
         </template>
       </UTooltip>
     </ScrollAreaScrollbar>

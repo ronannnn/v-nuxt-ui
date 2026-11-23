@@ -18,14 +18,15 @@ export function resolveSelectLabel(
 export function resolveDisplayValue(
   field: VFormFieldProps,
   rawVal: unknown,
-  modelSource: Record<string, unknown>
+  modelSource: Record<string, unknown>,
+  translate: (zh: string, en: string) => string = zh => zh
 ): string {
   if (rawVal === null || rawVal === undefined) return ''
 
   switch (field.type) {
     case 'switch':
     case 'button-switch':
-      return rawVal ? '是' : '否'
+      return rawVal ? translate('是', 'Yes') : translate('否', 'No')
 
     case 'date-picker': {
       if (typeof rawVal === 'string') {
@@ -37,7 +38,7 @@ export function resolveDisplayValue(
 
     case 'select': {
       const items = field.enableEmptyOption
-        ? [{ label: '无', value: 0 as unknown }, ...(field.items ?? [])]
+        ? [{ label: translate('无', 'None'), value: 0 as unknown }, ...(field.items ?? [])]
         : (field.items ?? [])
       return resolveSelectLabel(rawVal, items)
     }
@@ -45,6 +46,9 @@ export function resolveDisplayValue(
     case 'multiple-select-string':
     case 'radio-select':
       return resolveSelectLabel(rawVal, (field as { items?: { label: string, value: unknown }[] }).items ?? [])
+
+    case 'tags':
+      return Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal)
 
     case 'async-select':
     case 'async-tree-select':
@@ -102,11 +106,11 @@ export function resolveDisplayValue(
           .filter(Boolean)
           .join(', ') || ''
       }
-      return formatValue(rawVal)
+      return formatValue(rawVal, translate)
     }
 
     default:
-      return formatValue(rawVal)
+      return formatValue(rawVal, translate)
   }
 }
 
@@ -128,9 +132,12 @@ export const diffEligibleTypes = new Set([
   'date-picker'
 ])
 
-export function formatValue(val: unknown): string {
+export function formatValue(
+  val: unknown,
+  translate: (zh: string, en: string) => string = zh => zh
+): string {
   if (val === null || val === undefined) return ''
-  if (typeof val === 'boolean') return val ? '是' : '否'
+  if (typeof val === 'boolean') return val ? translate('是', 'Yes') : translate('否', 'No')
   if (typeof val === 'object') return JSON.stringify(val)
   return String(val)
 }

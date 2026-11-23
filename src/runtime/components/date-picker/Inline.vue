@@ -2,12 +2,11 @@
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { DateRange, DateValue } from 'reka-ui'
 import { computed, ref, useTemplateRef } from 'vue'
-import { now, parseDate } from '@internationalized/date'
+import { now } from '@internationalized/date'
 import { useDate } from '#v/composables/useDate'
 import { useApp } from '#v/composables/useApp'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { TIME_ZONE } from '#v/constants/time'
-import { parseDateStrict } from '#v/utils/date'
 import DatePickerInput from './Input.vue'
 
 const tableAppearance = useTableAppearance()
@@ -27,19 +26,9 @@ const selectedDates = computed(() => Array.isArray(calendarValue.value) ? calend
 const startDateStrValueInput = useTemplateRef('startDateStrValueInput')
 const singleDateStrValueInput = useTemplateRef('singleDateStrValueInput')
 
-function dateInput(bound?: 'start' | 'end') {
-  return computed({
-    get: () => date.dateValueToDayjs(bound ? (calendarValue.value as DateRange)?.[bound] : calendarValue.value as DateValue)?.format('YYYY-MM-DD'),
-    set: (value) => {
-      if (value && !parseDateStrict(value).isValid()) return
-      const selected = value ? parseDate(value) : undefined
-      calendarValue.value = bound ? { ...calendarValue.value as DateRange, [bound]: selected } : selected
-    }
-  })
-}
-const startDateStrValue = dateInput('start')
-const endDateStrValue = dateInput('end')
-const singleDateStrValue = dateInput()
+const startDateStrValue = date.createDateStringModel(calendarValue, 'start')
+const endDateStrValue = date.createDateStringModel(calendarValue, 'end')
+const singleDateStrValue = date.createDateStringModel(calendarValue)
 const popoverOpen = ref(false)
 function onOpenCalendar() {
   if (!props.disabled) popoverOpen.value = true

@@ -4,6 +4,9 @@ import { ref, watch, computed, useTemplateRef } from 'vue'
 import type { InputProps } from '@nuxt/ui'
 import { vMaska } from 'maska/vue'
 import { focusElement } from '#v/utils/focus'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const { text } = useLibraryLocale()
 
 withDefaults(defineProps<{
   placeholder?: InputProps['placeholder']
@@ -123,7 +126,7 @@ defineExpose({
         variant="link"
         :size="size ?? 'sm'"
         icon="i-lucide-circle-x"
-        aria-label="Clear input"
+        :aria-label="text('清空输入', 'Clear input')"
         @mousedown.prevent
         @click="handleClear"
       />

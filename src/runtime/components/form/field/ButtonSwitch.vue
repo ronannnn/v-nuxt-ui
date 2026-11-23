@@ -1,19 +1,19 @@
 <script setup lang="ts">
-withDefaults(defineProps<{
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+defineProps<{
   disabled?: boolean
   yesLabel?: string
   noLabel?: string
-}>(), {
-  yesLabel: '是',
-  noLabel: '否'
-})
+}>()
 const value = defineModel<boolean | undefined | null>('modelValue', { required: true })
+const { text } = useLibraryLocale()
 </script>
 
 <template>
   <UFieldGroup class="w-full">
     <UButton
-      :label="yesLabel"
+      :label="yesLabel ?? text('是', 'Yes')"
       :disabled="disabled"
       :color="value === true ? 'primary' : 'neutral'"
       :variant="value === true ? 'subtle' : 'outline'"
@@ -21,7 +21,7 @@ const value = defineModel<boolean | undefined | null>('modelValue', { required: 
       @click="value = true"
     />
     <UButton
-      :label="noLabel"
+      :label="noLabel ?? text('否', 'No')"
       :disabled="disabled"
       :color="value === false ? 'primary' : 'neutral'"
       :variant="value === false ? 'subtle' : 'outline'"

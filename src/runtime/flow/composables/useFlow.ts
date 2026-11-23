@@ -3,6 +3,7 @@ import type { Node, Edge, Connection } from '@vue-flow/core'
 import type { ComputedRef, ShallowRef, Ref } from 'vue'
 import type { Flow, FlowNode, FlowEdge, FlowApi, UseFlowResizeDimensions } from '#v/types/index'
 import { GRID_SIZE } from '#v/flow/constants/flow'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 export interface UseFlowOptions {
   flow: ComputedRef<Flow | undefined>
@@ -37,6 +38,7 @@ export interface UseFlowReturn {
  */
 export function useFlow(options: UseFlowOptions): UseFlowReturn {
   const { flow, onUpdateModel, api } = options
+  const { text } = useLibraryLocale()
 
   const nodeVersions = new Map<number, number>()
   const edgeVersions = new Map<number, number>()
@@ -94,7 +96,13 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
           try {
             await checked(api.value.deleteEdge(Number(edgeId)), 'edge')
           } catch (error) {
-            throw new Error(`删除连线 ${edgeId} 失败: ${getErrorMessage(error)}`, { cause: error })
+            throw new Error(
+              text(
+                `删除连线 ${edgeId} 失败: ${getErrorMessage(error)}`,
+                `Failed to delete edge ${edgeId}: ${getErrorMessage(error)}`
+              ),
+              { cause: error }
+            )
           }
         }
       }
@@ -208,7 +216,13 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
         await Promise.all(relatedEdgeIds.map(edgeId => deleteEdgeById(edgeId)))
       } catch (error) {
         emitUpdate()
-        throw new Error(`删除节点 ${nodeId} 的关联连线失败: ${getErrorMessage(error)}`, { cause: error })
+        throw new Error(
+          text(
+            `删除节点 ${nodeId} 的关联连线失败: ${getErrorMessage(error)}`,
+            `Failed to delete edges connected to node ${nodeId}: ${getErrorMessage(error)}`
+          ),
+          { cause: error }
+        )
       }
 
       if (api?.value?.deleteNode) {
@@ -216,7 +230,13 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
           await checked(api.value.deleteNode(Number(nodeId)), 'node')
         } catch (error) {
           emitUpdate()
-          throw new Error(`删除节点 ${nodeId} 失败: ${getErrorMessage(error)}`, { cause: error })
+          throw new Error(
+            text(
+              `删除节点 ${nodeId} 失败: ${getErrorMessage(error)}`,
+              `Failed to delete node ${nodeId}: ${getErrorMessage(error)}`
+            ),
+            { cause: error }
+          )
         }
       }
 
@@ -469,7 +489,7 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
     const doCreate = async () => {
       const positionX = Math.round((200 + Math.random() * 200) / GRID_SIZE) * GRID_SIZE
       const positionY = Math.round((200 + Math.random() * 200) / GRID_SIZE) * GRID_SIZE
-      const defaultName = `节点 ${nodes.value.length + 1}`
+      const defaultName = text(`节点 ${nodes.value.length + 1}`, `Node ${nodes.value.length + 1}`)
 
       let nodeId = Date.now()
       const nodeName = defaultName

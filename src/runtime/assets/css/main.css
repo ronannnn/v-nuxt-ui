@@ -10,21 +10,22 @@
   width: 0.25rem;
   height: 0.25rem;
 }
+
 ::-webkit-scrollbar-thumb {
-  background-color: #e5e7eb;
+  background-color: var(--ui-border-accented);
   border-radius: 9999px;
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background-color: #404040;
-}
-
-input[type="number"] {
+.v-no-spinner input[type="number"],
+input[type="number"].v-no-spinner {
   -moz-appearance: textfield;
   appearance: textfield;
 }
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
+
+.v-no-spinner input[type="number"]::-webkit-inner-spin-button,
+.v-no-spinner input[type="number"]::-webkit-outer-spin-button,
+input[type="number"].v-no-spinner::-webkit-inner-spin-button,
+input[type="number"].v-no-spinner::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T">
 import { computed } from 'vue'
 import type { VFormFieldProps } from '#v/types'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import FormFieldInput from './Input.vue'
 import FormFieldDynamicInput from './DynamicInput.vue'
 import FormFieldDynamicObjectInput from './DynamicObjectInput.vue'
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   'triggerSubmit': [event: Event]
 }>()
 
+const { text } = useLibraryLocale()
 const modelValue = defineModel<Partial<T>>('modelValue', { required: true })
 
 const fieldModelValue = computed({
@@ -180,11 +182,19 @@ const selectBindProps = computed(() => {
     v-model="fieldModelValue"
     :disabled="field.disabled"
   />
+  <UInputTags
+    v-else-if="field.type === 'tags'"
+    :model-value="Array.isArray(fieldModelValue) ? fieldModelValue : fieldModelValue ? String(fieldModelValue).split(field.delimiter ?? ',').filter(Boolean) : []"
+    :placeholder="field.placeholder"
+    :disabled="field.disabled"
+    class="w-full"
+    @update:model-value="newVal => { fieldModelValue = Array.isArray(fieldModelValue) ? newVal : newVal.join((field as { delimiter?: string }).delimiter ?? ',') }"
+  />
   <component
     :is="field.component"
     v-else-if="field.type === 'custom'"
   />
   <div v-else>
-    未实现的form组件类型 {{ field.type }}
+    {{ text('未实现的form组件类型', 'Unimplemented form field type') }} {{ field.type }}
   </div>
 </template>

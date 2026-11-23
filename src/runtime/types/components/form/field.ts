@@ -73,6 +73,7 @@ export type VFormFieldProps = FormFieldProps & {
   | { type: 'async-tree-select' } & VFormFieldAsyncTreeSelectProps<any>
   | { type: 'radio-select' } & RadioGroupProps
   | { type: 'tree-select-transfer' } & VFormFieldTreeSelectTransferProps
+  | { type: 'tags', delimiter?: string }
   | { type: 'sql-editor' }
   | { type: 'custom', component: VNode }
   | { type: 'unknown' }

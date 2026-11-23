@@ -1,16 +1,14 @@
 <script setup lang="ts" generic="T">
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-
-import { parseDateStrict } from '#v/utils/date'
 import { ref, computed, useTemplateRef, nextTick, inject } from 'vue'
 import type { ButtonProps } from '@nuxt/ui'
 import type { DateValue } from 'reka-ui'
 import { useDate } from '#v/composables/useDate'
-import { dateFormat } from '#v/constants/time'
 import DatePickerInput from '#v/components/date-picker/Input.vue'
 import { formFieldInjectionKey } from '@nuxt/ui/composables'
 
 const { text: translate } = useLibraryLocale()
+const date = useDate()
 
 defineProps<{
   disabled?: boolean
@@ -24,28 +22,14 @@ const open = ref(false)
 // ISO UTC String <-> DateValue
 const dateValue = computed<DateValue | undefined | null>({
   get() {
-    return useDate().isoUtcStringToDateValue(modelValue.value)
+    return date.isoUtcStringToDateValue(modelValue.value)
   },
   set(newVal) {
-    modelValue.value = useDate().dateValueToDayjs(newVal)?.toISOString()
+    modelValue.value = date.dateValueToDayjs(newVal)?.toISOString()
   }
 })
 // DateValue <-> YYYY-MM-DD
-const dateStrValue = computed<string | undefined>({
-  get() {
-    return useDate().dateValueToDayjs(dateValue.value)?.format(dateFormat) ?? undefined
-  },
-  set(newValue) {
-    if (!newValue) {
-      dateValue.value = undefined
-      return
-    }
-    const formattedDayjs = parseDateStrict(newValue, dateFormat)
-    if (formattedDayjs.isValid()) {
-      dateValue.value = useDate().dayjsToDateValue(formattedDayjs)
-    }
-  }
-})
+const dateStrValue = date.createDateStringModel(dateValue)
 const dateStrValueInput = useTemplateRef('dateStrValueInput')
 
 // 表单错误状态：UButton 不像 UInput 会自动消费表单错误，这里直接注入表单字段上下文

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { FlowToolbarProps } from '../../types/toolbar'
 import { FLOW_COLORS } from '../../constants/flow'
 import type { FlowColorMode } from '../../composables/useFlowStyles'
@@ -6,13 +8,17 @@ import FlowToolbarItemWrapper from '../FlowToolbarItemWrapper.vue'
 import CircleColor from '#v/components/button/CircleColor.vue'
 
 defineProps<FlowToolbarProps>()
-const colorModeTabItems = [{ label: '统一', value: 'unified' }, { label: '自定义', value: 'custom' }]
+const { text } = useLibraryLocale()
+const colorModeTabItems = computed(() => [
+  { label: text('统一', 'Unified'), value: 'unified' },
+  { label: text('自定义', 'Custom'), value: 'custom' }
+])
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <!-- 模式切换 -->
-    <FlowToolbarItemWrapper label="颜色模式">
+    <FlowToolbarItemWrapper :label="text('颜色模式', 'Color mode')">
       <UTabs
         :model-value="colorMode"
         :items="colorModeTabItems"
@@ -24,7 +30,7 @@ const colorModeTabItems = [{ label: '统一', value: 'unified' }, { label: '自�
 
     <!-- 统一颜色选择 -->
     <div :class="{ 'opacity-40 pointer-events-none': !isUnifiedMode }">
-      <FlowToolbarItemWrapper label="统一颜色">
+      <FlowToolbarItemWrapper :label="text('统一颜色', 'Unified color')">
         <div class="grid grid-cols-9 gap-2">
           <CircleColor
             v-for="opt in FLOW_COLORS"

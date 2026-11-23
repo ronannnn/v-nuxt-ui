@@ -2,6 +2,9 @@
 import { onMounted, watch, onUnmounted, useTemplateRef, useId } from 'vue'
 import { format } from 'sql-formatter'
 import { useColorMode } from '#imports'
+import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+
+const { text } = useLibraryLocale()
 
 interface Props {
   tables?: string[] // 表名列表
@@ -131,7 +134,7 @@ onMounted(async () => {
             label: table,
             kind: monaco.languages.CompletionItemKind.Class,
             insertText: table,
-            detail: '表名',
+            detail: text('表名', 'Table'),
             sortText: '0_' + table, // 使用 0_ 前缀确保排在最前
             range
           })
@@ -146,7 +149,7 @@ onMounted(async () => {
                 label: field,
                 kind: monaco.languages.CompletionItemKind.Field,
                 insertText: field,
-                detail: `${tableName} 字段`,
+                detail: `${tableName} ${text('字段', 'Column')}`,
                 sortText: '0_' + field,
                 range
               })
@@ -159,7 +162,7 @@ onMounted(async () => {
                 label: field,
                 kind: monaco.languages.CompletionItemKind.Field,
                 insertText: field,
-                detail: `${tableName} 字段`,
+                detail: `${tableName} ${text('字段', 'Column')}`,
                 sortText: '0_' + field,
                 range
               })
@@ -173,7 +176,7 @@ onMounted(async () => {
             label: keyword,
             kind: monaco.languages.CompletionItemKind.Keyword,
             insertText: keyword,
-            detail: 'SQL 关键字',
+            detail: text('SQL 关键字', 'SQL keyword'),
             sortText: '1_' + keyword,
             range
           })
@@ -185,7 +188,7 @@ onMounted(async () => {
             label: keyword,
             kind: monaco.languages.CompletionItemKind.Keyword,
             insertText: keyword,
-            detail: 'SQL 关键字',
+            detail: text('SQL 关键字', 'SQL keyword'),
             sortText: '2_' + keyword,
             range
           })
@@ -197,7 +200,7 @@ onMounted(async () => {
             label: table,
             kind: monaco.languages.CompletionItemKind.Class,
             insertText: table,
-            detail: '表名',
+            detail: text('表名', 'Table'),
             sortText: '3_' + table,
             range
           })
@@ -210,7 +213,7 @@ onMounted(async () => {
               label: field,
               kind: monaco.languages.CompletionItemKind.Field,
               insertText: field,
-              detail: `${tableName} 字段`,
+              detail: `${tableName} ${text('字段', 'Column')}`,
               sortText: '4_' + field,
               range
             })

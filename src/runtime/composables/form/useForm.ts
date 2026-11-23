@@ -178,6 +178,7 @@ export const useConfirmDiff = (
   oldModelValue: MaybeRefOrGetter<Record<string, unknown>>,
   newModelValue: MaybeRefOrGetter<Record<string, unknown>>
 ) => {
+  const { text } = useLibraryLocale()
   const resolvedItems = computed(() =>
     toValue(diffItems)
       .map(item => ({
@@ -189,8 +190,8 @@ export const useConfirmDiff = (
 
   const diffedItems = computed(() =>
     resolvedItems.value.map((item) => {
-      const oldDisplay = resolveDisplayValue(item.field!, item.oldValue, toValue(oldModelValue))
-      const newDisplay = resolveDisplayValue(item.field!, item.newValue, toValue(newModelValue))
+      const oldDisplay = resolveDisplayValue(item.field!, item.oldValue, toValue(oldModelValue), text)
+      const newDisplay = resolveDisplayValue(item.field!, item.newValue, toValue(newModelValue), text)
       return {
         ...item,
         oldDisplay,
