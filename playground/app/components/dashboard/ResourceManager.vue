@@ -48,15 +48,19 @@ function bulkMenuItems(rows: DemoRow[]): DropdownMenuItem[] {
   return [{
     label: text('复制所选用户 ID', 'Copy selected user IDs'),
     icon: 'i-lucide-hash',
-    onSelect: () => copyUserValue(rows.map(row => row.id).join('\n'))
+    onSelect: () => copyUserValue(rows.map(row => row.id).join('\n'), 'bulk')
   }]
 }
-async function copyUserValue(value: string) {
+const bulkCopyError = ref('')
+async function copyUserValue(value: string, scope: 'row' | 'bulk' = 'row') {
+  if (scope === 'bulk') bulkCopyError.value = ''
   try {
     await navigator.clipboard.writeText(value)
-    toast.add({ title: text('已复制', 'Copied'), color: 'success', icon: 'i-lucide-check' })
+    if (scope === 'row') toast.add({ title: text('已复制', 'Copied'), color: 'success', icon: 'i-lucide-check' })
   } catch {
-    toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
+    const title = text('无法复制到剪贴板', 'Could not copy to clipboard')
+    if (scope === 'bulk') bulkCopyError.value = title
+    else toast.add({ title, color: 'error' })
   }
 }
 const table = useTemplateRef('table')
@@ -144,8 +148,7 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
                 : ['inactive', 'deny', 'denied'].includes(value)
                     ? 'neutral'
                     : 'warning',
-              variant: 'outline',
-              size: props.resource === 'users' && field.key === 'status' ? 'md' : undefined
+              variant: 'outline'
             },
             () => valueLabel(field.key, value)
           )
@@ -255,6 +258,14 @@ async function showDetail(row: DemoRow) {
 
 <template>
   <div :class="embedded ? 'space-y-5' : 'flex min-h-0 flex-1 flex-col overflow-hidden'">
+    <UAlert
+      v-if="bulkCopyError"
+      color="error"
+      variant="soft"
+      :title="bulkCopyError"
+      close
+      @update:open="bulkCopyError = ''"
+    />
     <ProResourceTable
       ref="table"
       :key="settingsKey"
@@ -264,12 +275,15 @@ async function showDetail(row: DemoRow) {
       :title="text(...config.label)"
       :settings-key="settingsKey"
       :search-fields="config.search"
+      :show-quick-search="resource === 'orders'"
+      :quick-filter-fields="resource === 'orders' ? ['status', 'region'] : undefined"
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
       :row-menu-items="rowMenuItems"
       :bulk-menu-items="bulkMenuItems"
       :expandable="!['menus', 'departments'].includes(resource)"
       :tree="['menus', 'departments'].includes(resource)"
+      row-dblclick-action="detail"
       @create="edit()"
       @edit="edit"
       @detail="showDetail"
