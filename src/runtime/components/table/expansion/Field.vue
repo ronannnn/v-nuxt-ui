@@ -12,22 +12,24 @@ defineProps<{
   <div class="flex flex-col gap-1">
     <!-- label and tooltip -->
     <div class="flex items-center gap-0.5">
-      <h2 class="text-sm font-medium text-highlighted">
+      <span class="text-xs font-medium text-muted">
         {{ label }}
-      </h2>
+      </span>
       <UTooltip
         v-if="desc"
         :text="desc"
         :content="{ side: 'top' }"
         :ui="{ text: 'whitespace-pre-line', content: 'h-fit' }"
       >
-        <UIcon name="i-lucide-circle-question-mark" />
+        <UIcon name="i-lucide-circle-question-mark" class="size-3.5 text-muted" />
       </UTooltip>
     </div>
-    <!-- value: 可通过具名 slot "value" 自定义渲染，未提供时回退到 props.value -->
-    <div class="text-sm text-muted h-full whitespace-pre-wrap">
-      <slot>
-        {{ isEmptyString(value) ? '/' : value }}
+    <!-- value: 可通过具名 slot "value" 或默认 slot 自定义渲染，未提供时回退到 props.value -->
+    <div class="h-full whitespace-pre-wrap text-sm text-highlighted">
+      <slot name="value">
+        <slot>
+          {{ isEmptyString(value) ? '—' : value }}
+        </slot>
       </slot>
     </div>
   </div>

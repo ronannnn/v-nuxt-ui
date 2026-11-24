@@ -2,11 +2,12 @@ import {
   computed,
   h,
   toValue,
+  watch,
   type ComputedRef,
   type MaybeRefOrGetter,
   type Ref
 } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import type { CellContext } from '@tanstack/table-core'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
@@ -18,17 +19,22 @@ import type { Size } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import TableCellText from '#v/components/table/CellText.vue'
 import TableColumnActionHeader from '#v/components/table/column/ActionHeader.vue'
+import { buildColumnMenuGroups, type ColumnActionProps } from '#v/components/table/column/useColumnActions'
 import { getColumnKey } from '#v/utils/columns'
 import { measureTableColumn } from '#v/utils/measureTableColumn'
+import { computeRangeSelectionIndices } from '#v/utils/tableFilterMeta'
 import { buildRowTree, type TreeRow } from '#v/utils/tree'
 
 export const ACTION_COLUMN_WIDTH = 52
+const TABULAR_FIELD_TYPES = new Set(['integer', 'unsigned', 'number', 'decimal', 'date', 'datetime'])
 
 export interface UseResourceTableColumnsOptions<T extends Record<string, any>> {
   baseColumns: ComputedRef<TableColumn<T>[]>
   items: Ref<T[]>
   metadata: Ref<QueryMetadata | undefined>
   sort: Ref<Sort[]>
+  activeFilterFields?: ComputedRef<Set<string>>
+  draggingColId?: Ref<string | null>
   loading: Ref<boolean>
   visibility: Ref<Record<string, boolean>>
   sizing: Ref<Record<string, number>>
@@ -39,12 +45,14 @@ export interface UseResourceTableColumnsOptions<T extends Record<string, any>> {
   rowIdOf: (row: T) => string | number
   refreshFirstPage: () => Promise<void>
   openFilterField: (key: string) => void
+  openSortField?: (key: string) => void
   resizable: MaybeRefOrGetter<boolean>
   expandable: MaybeRefOrGetter<boolean | undefined>
   tree: MaybeRefOrGetter<boolean | undefined>
   treeColumn: MaybeRefOrGetter<string | undefined>
   parentKey: MaybeRefOrGetter<string | undefined>
   defaultColumnWidth: MaybeRefOrGetter<number | undefined>
+  actionColumnWidth?: MaybeRefOrGetter<number | undefined>
   expandIconSize: MaybeRefOrGetter<number | undefined>
   effectiveButtonSize: ComputedRef<Size>
   effectiveIconSize: ComputedRef<number>
@@ -55,13 +63,28 @@ export function useResourceTableColumns<T extends Record<string, any>>(
   options: UseResourceTableColumnsOptions<T>
 ) {
   const { text } = useLibraryLocale()
+  let lastSelectedRowIndex: number | null = null
+  let pendingShiftSelect = false
+  const visibleDataColumnCount = computed(() => options.baseColumns.value
+    .filter(column => options.visibility.value[getColumnKey(column)] !== false).length)
+
+  watch(options.items, () => {
+    lastSelectedRowIndex = null
+    pendingShiftSelect = false
+  })
 
   const defaultColumn = {
-    cell: ({ getValue }: CellContext<T, unknown>) => {
+    cell: ({ getValue, column }: CellContext<T, unknown>) => {
       const value = getValue()
-      return value == null || value === ''
-        ? '\u00a0'
-        : h(TableCellText, { text: String(value) })
+      if (value == null || value === '') {
+        return h('span', { class: 'text-dimmed select-none' }, '—')
+      }
+      const fieldType = options.metadata.value?.fields.find(f => f.key === column.id)?.type
+      const isTabular = typeof value === 'number' || (fieldType ? TABULAR_FIELD_TYPES.has(fieldType) : false)
+      return h(TableCellText, {
+        text: String(value),
+        class: isTabular ? 'tabular-nums' : undefined
+      })
     }
   }
 
@@ -73,6 +96,77 @@ export function useResourceTableColumns<T extends Record<string, any>>(
   function resolvedWidth(column: TableColumn<T>) {
     const width = options.sizing.value[getColumnKey(column)] ?? column.size ?? 200
     return Math.min(column.maxSize ?? Number.MAX_SAFE_INTEGER, Math.max(column.minSize ?? 20, width))
+  }
+
+  function buildColumnActionProps(
+    column: TableColumn<T>,
+    key: string,
+    tableColumn: {
+      getIsResizing: () => boolean
+      getIsPinned: () => 'left' | 'right' | false
+      pin: (position: 'left' | 'right' | false) => void
+    }
+  ): ColumnActionProps & { filtered?: boolean, dragging?: boolean } {
+    const fieldMeta = options.metadata.value?.fields.find(f => f.key === key)
+    const columnMeta = column.meta as { align?: 'left' | 'center' | 'right' } | undefined
+    return {
+      label: column.header as string,
+      size: options.effectiveButtonSize.value,
+      resizing: tableColumn.getIsResizing(),
+      accessorKey: key,
+      disabled: options.loading.value,
+      fetchList: async () => {
+        await options.refreshFirstPage()
+      },
+      enableOrder: fieldMeta?.sortable === true && options.canColumn(key, 'sort'),
+      isOrdered: options.sort.value.some(s => s.field === key),
+      orderIndex: options.sort.value.length > 1 ? options.sort.value.findIndex(item => item.field === key) + 1 : undefined,
+      orderOpr: options.sort.value.find(s => s.field === key)?.direction,
+      onSortClick: options.openSortField,
+      onUpdateOrderOpr: (direction) => {
+        if (direction !== 'asc' && direction !== 'desc') {
+          options.sort.value = options.sort.value.filter(item => item.field !== key)
+        } else if (options.sort.value.some(item => item.field === key)) {
+          options.sort.value = options.sort.value.map(item => item.field === key ? { field: key, direction } : item)
+        } else {
+          options.sort.value = [...options.sort.value, { field: key, direction }]
+        }
+      },
+      isPinned: tableColumn.getIsPinned(),
+      filtered: options.activeFilterFields?.value.has(key),
+      dragging: options.draggingColId?.value === key,
+      align: columnMeta?.align,
+      onUpdatePinned: position => tableColumn.pin(position === 'unfixed' ? false : position),
+      enableFilter: fieldMeta?.filterable === true && options.canColumn(key, 'filter'),
+      onFilterClick: (field) => {
+        options.openFilterField(field)
+      },
+      disableHide: visibleDataColumnCount.value <= 1,
+      onHideColumn: (field) => {
+        if (visibleDataColumnCount.value > 1) {
+          options.visibility.value = { ...options.visibility.value, [field]: false }
+        }
+      },
+      onFitWidth: column.enableResizing !== false ? () => fitColumnWidth(key) : undefined,
+      onResetWidth: () => resetColumnWidth(key)
+    }
+  }
+
+  function getColumnMenuItems(
+    key: string,
+    tableColumn?: {
+      getIsResizing: () => boolean
+      getIsPinned: () => 'left' | 'right' | false
+      pin: (position: 'left' | 'right' | false) => void
+    }
+  ): DropdownMenuItem[][] {
+    const column = options.baseColumns.value.find(col => getColumnKey(col) === key)
+    if (!column || typeof column.header !== 'string' || !tableColumn) return []
+    return buildColumnMenuGroups(buildColumnActionProps(column, key, tableColumn), text, {
+      onSelectFilter: (field) => {
+        requestAnimationFrame(() => options.openFilterField(field))
+      }
+    })
   }
 
   const columns = computed<TableColumn<T>[]>(() => {
@@ -102,11 +196,29 @@ export function useResourceTableColumns<T extends Record<string, any>>(
               table.toggleAllPageRowsSelected(!!v),
             'aria-label': text('全选当前页', 'Select page')
           }),
-        cell: ({ row }) =>
+        cell: ({ row, table }) =>
           h(UCheckbox, {
             'size': 'md',
             'modelValue': row.getIsSelected(),
-            'onUpdate:modelValue': (v: unknown) => row.toggleSelected(!!v),
+            'onMousedown': (event: MouseEvent) => {
+              pendingShiftSelect = event.shiftKey
+              if (event.shiftKey) event.preventDefault()
+            },
+            'onUpdate:modelValue': (v: unknown) => {
+              const checked = Boolean(v)
+              const rows = table.getRowModel().rows
+              const currentIndex = rows.indexOf(row)
+              if (pendingShiftSelect && lastSelectedRowIndex !== null && currentIndex >= 0) {
+                for (const idx of computeRangeSelectionIndices(lastSelectedRowIndex, currentIndex)) {
+                  const targetRow = rows[idx]
+                  if (targetRow && targetRow.getCanSelect()) targetRow.toggleSelected(checked)
+                }
+              } else {
+                row.toggleSelected(checked)
+              }
+              if (currentIndex >= 0) lastSelectedRowIndex = currentIndex
+              pendingShiftSelect = false
+            },
             'aria-label': text('选择行', 'Select row')
           })
       })
@@ -147,9 +259,9 @@ export function useResourceTableColumns<T extends Record<string, any>>(
             'onClick': () => row.toggleExpanded()
           }, [
             h(UIcon, {
-              'name': 'i-lucide-chevron-left',
+              'name': 'i-lucide-chevron-right',
               'data-expand-col': '',
-              'class': `${row.getIsExpanded() ? '-rotate-90' : ''} text-dimmed transition-transform duration-200 motion-reduce:transition-none`,
+              'class': `${row.getIsExpanded() ? 'rotate-90' : ''} text-dimmed transition-transform duration-200 motion-reduce:transition-none`,
               'style': { width: `${iconSize}px`, height: `${iconSize}px` }
             })
           ])
@@ -192,50 +304,31 @@ export function useResourceTableColumns<T extends Record<string, any>>(
               h(TableCellText, { text: String(context.getValue() ?? '—') })
             ])
             : column.cell,
-          header: ({ column: tableColumn, header }) => h('div', { class: 'relative isolate flex min-w-0 items-center' }, [
+          header: ({ column: tableColumn, header }) => h('div', {
+            'class': 'relative isolate flex min-w-0 items-center',
+            'data-header-col': key,
+            'data-header-label': column.header as string,
+            'data-header-region': tableColumn.getIsPinned() || 'unfixed'
+          }, [
             h(TableColumnActionHeader, {
-              label: column.header as string,
-              class: 'min-w-0 flex-1',
-              size: options.effectiveButtonSize.value,
-              resizing: tableColumn.getIsResizing(),
-              accessorKey: key,
-              disabled: options.loading.value,
-              fetchList: async () => {
-                await options.refreshFirstPage()
-              },
-              enableOrder: options.metadata.value?.fields.find(f => f.key === key)?.sortable === true && options.canColumn(key, 'sort'),
-              isOrdered: options.sort.value.some(s => s.field === key),
-              orderIndex: options.sort.value.length > 1 ? options.sort.value.findIndex(item => item.field === key) + 1 : undefined,
-              orderOpr: options.sort.value.find(s => s.field === key)?.direction,
-              onUpdateOrderOpr: (direction) => {
-                if (direction !== 'asc' && direction !== 'desc') {
-                  options.sort.value = options.sort.value.filter(item => item.field !== key)
-                } else if (options.sort.value.some(item => item.field === key)) {
-                  options.sort.value = options.sort.value.map(item => item.field === key ? { field: key, direction } : item)
-                } else {
-                  options.sort.value = [...options.sort.value, { field: key, direction }]
-                }
-              },
-              isPinned: tableColumn.getIsPinned(),
-              onUpdatePinned: position => tableColumn.pin(position === 'unfixed' ? false : position),
-              enableFilter: options.metadata.value?.fields.find(field => field.key === key)?.filterable === true && options.canColumn(key, 'filter'),
-              onFilterClick: (field) => {
-                options.openFilterField(field)
-              },
-              onHideColumn: (field) => {
-                options.visibility.value = { ...options.visibility.value, [field]: false }
-              },
-              onFitWidth: column.enableResizing !== false ? () => fitColumnWidth(key) : undefined,
-              onResetWidth: () => resetColumnWidth(key)
+              ...buildColumnActionProps(column, key, tableColumn),
+              class: 'min-w-0 flex-1'
             }),
             tableColumn.getCanResize()
               ? h('div', {
+                  'data-resize-col': key,
                   'role': 'separator',
                   'tabindex': 0,
                   'aria-orientation': 'vertical',
                   'aria-label': `${text('调整列宽', 'Resize column')} ${column.header}`,
                   'aria-valuenow': tableColumn.getSize(),
-                  'class': 'absolute right-0 inset-y-0 z-10 w-2 cursor-col-resize touch-none select-none border-r-2 border-transparent hover:border-primary focus-visible:border-primary',
+                  'class': [
+                    'absolute right-0 inset-y-0 z-10 w-2 cursor-col-resize touch-none select-none',
+                    'after:pointer-events-none after:absolute after:right-0 after:w-0.5 after:rounded-full after:transition-colors after:duration-150',
+                    tableColumn.getIsResizing()
+                      ? 'after:inset-y-0 after:bg-transparent'
+                      : 'after:inset-y-1.5 after:bg-transparent after:delay-75 hover:after:bg-primary/70 focus-visible:after:bg-primary'
+                  ],
                   'title': text('双击适应内容宽度', 'Double-click to fit contents'),
                   'onMousedown': header.getResizeHandler(),
                   'onTouchstart': header.getResizeHandler(),
@@ -264,13 +357,14 @@ export function useResourceTableColumns<T extends Record<string, any>>(
       meta: { class: { th: 'p-0', td: 'p-0' } }
     })
 
+    const resolvedActionWidth = toValue(options.actionColumnWidth) ?? ACTION_COLUMN_WIDTH
     result.push({
       id: 'actions',
       enableHiding: false,
       header: () => h('span', { class: `block truncate text-center font-medium ${options.tableTextClass.value}` }, text('操作', 'Actions')),
-      size: ACTION_COLUMN_WIDTH,
-      minSize: ACTION_COLUMN_WIDTH,
-      maxSize: ACTION_COLUMN_WIDTH,
+      size: resolvedActionWidth,
+      minSize: resolvedActionWidth,
+      maxSize: resolvedActionWidth,
       enableResizing: false,
       meta: { class: { th: 'px-0', td: 'px-0' } }
     })
@@ -302,6 +396,8 @@ export function useResourceTableColumns<T extends Record<string, any>>(
           }
         }
       }
+      const columnAlign = (column.meta as { align?: 'left' | 'center' | 'right' } | undefined)?.align
+      const alignClass = columnAlign === 'right' ? ' text-right' : columnAlign === 'center' ? ' text-center' : ''
       return {
         ...column,
         meta: {
@@ -309,7 +405,7 @@ export function useResourceTableColumns<T extends Record<string, any>>(
           class: {
             ...cellClass,
             th: context => `${typeof cellClass?.th === 'function' ? cellClass.th(context) : cellClass?.th ?? ''} ${marker}`,
-            td: context => `${typeof cellClass?.td === 'function' ? cellClass.td(context) : cellClass?.td ?? ''} ${marker}`
+            td: context => `${typeof cellClass?.td === 'function' ? cellClass.td(context) : cellClass?.td ?? ''}${alignClass} ${marker}`
           },
           style: {
             ...column.meta?.style,
@@ -360,8 +456,22 @@ export function useResourceTableColumns<T extends Record<string, any>>(
     const element = toValue(options.tableRef)
     const index = columns.value.findIndex(column => getColumnKey(column) === key)
     if (!element || index < 0) return
-    const width = measureTableColumn(element, `resource-width-column-${index}`)
+    const fieldMeta = options.metadata.value?.fields.find(f => f.key === key)
+    const canFilter = fieldMeta?.filterable === true && options.canColumn(key, 'filter')
+    const canSort = fieldMeta?.sortable === true && options.canColumn(key, 'sort')
+    const isFiltered = Boolean(options.activeFilterFields?.value.has(key))
+    const isOrdered = options.sort.value.some(item => item.field === key)
+    const extraHeaderWidth = (canFilter && !isFiltered ? 24 : 0) + (canSort && !isOrdered ? 24 : 0)
+    const width = measureTableColumn(element, `resource-width-column-${index}`, { extraHeaderWidth })
     if (width) setColumnWidth(key, width)
+  }
+
+  function fitAllColumnWidths() {
+    for (const column of options.baseColumns.value) {
+      const key = getColumnKey(column)
+      if (!key || options.visibility.value[key] === false || column.enableResizing === false) continue
+      fitColumnWidth(key)
+    }
   }
 
   function resetColumnWidth(key: string) {
@@ -385,7 +495,9 @@ export function useResourceTableColumns<T extends Record<string, any>>(
     settingsColumnWidths,
     setColumnWidth,
     fitColumnWidth,
+    fitAllColumnWidths,
     resetColumnWidth,
+    getColumnMenuItems,
     tableRows
   }
 }

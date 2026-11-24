@@ -7,7 +7,7 @@ import {
   type MaybeRefOrGetter,
   type Ref
 } from 'vue'
-import { useToast } from '#imports'
+import { useTimeoutFn } from '@vueuse/core'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { QueryRequest, Sort } from '#v/infra/contracts'
 import { rowsToCSV } from '#v/infra/query'
@@ -30,7 +30,11 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
   items: Ref<T[]>
+  total?: Ref<number | undefined>
   page: Ref<number>
+  expandable?: MaybeRefOrGetter<boolean | undefined>
+  tree?: MaybeRefOrGetter<boolean | undefined>
+  accordion?: MaybeRefOrGetter<boolean | undefined>
   loading: Ref<boolean>
   request: ComputedRef<QueryRequest>
   selection: Ref<Record<string, boolean>>
@@ -46,6 +50,9 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   canColumn: (field: string, action: 'view' | 'edit' | 'create' | 'export' | 'filter' | 'sort') => boolean
   refresh: (force?: boolean) => Promise<void>
   clearFilters: () => void
+  showAllColumns?: () => void
+  fitAllColumnWidths?: () => void
+  viewActions?: () => DropdownMenuItem[]
   requestToolbarOverlay: (action: 'filter' | 'sort') => void
   onCreate: () => void
   onEdit: (row: T) => void
@@ -56,11 +63,15 @@ export function useResourceTableActions<T extends Record<string, any>>(
   options: UseResourceTableActionsOptions<T>
 ) {
   const { text } = useLibraryLocale()
-  const toast = useToast()
 
   const operationError = ref('')
   const busy = ref(false)
   const exporting = ref(false)
+  const exportingQuery = ref(false)
+  const copied = ref(false)
+  const { start: resetCopyFeedback } = useTimeoutFn(() => {
+    copied.value = false
+  }, 1200, { immediate: false })
   const exportCount = ref(0)
   const deleteIds = ref<number[]>([])
   const confirmOpen = ref(false)
@@ -68,9 +79,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
 
   function cancelExport() {
     exportController?.abort()
-    exportController = undefined
-    exporting.value = false
-    busy.value = false
+    exportingQuery.value = false
   }
 
   onBeforeUnmount(() => {
@@ -88,6 +97,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
   }
 
   async function remove() {
+    if (busy.value) return
     const source = toValue(options.source)
     busy.value = true
     operationError.value = ''
@@ -117,14 +127,58 @@ export function useResourceTableActions<T extends Record<string, any>>(
     options.canColumn(key, 'view') && options.visibility.value[key] !== false
   ))
 
-  async function copySelectedRows() {
+  async function copyBulkText(value: string) {
+    operationError.value = ''
+    copied.value = false
     try {
-      const csv = rowsToCSV(selectedRows.value, copyColumns.value.map(({ key }) => key))
-      await navigator.clipboard.writeText(csv.replace(/^\uFEFF/, ''))
-      toast.add({ title: text('已复制所选记录', 'Selected rows copied'), color: 'success' })
+      await navigator.clipboard.writeText(value)
+      copied.value = true
+      resetCopyFeedback()
     } catch {
-      toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
+      operationError.value = text('无法复制到剪贴板', 'Could not copy to clipboard')
     }
+  }
+
+  function copySelectedRows() {
+    if (!selectedRows.value.length || !copyColumns.value.length) return
+    const csv = rowsToCSV(selectedRows.value, copyColumns.value.map(({ key }) => key))
+    return copyBulkText(csv.replace(/^\uFEFF/, ''))
+  }
+
+  function copySelectedIds() {
+    if (selectedIds.value.length) return copyBulkText(selectedIds.value.join('\n'))
+  }
+
+  function copySelectedJson() {
+    if (!selectedRows.value.length) return
+    const keys = copyColumns.value.map(({ key }) => key)
+    const projected = selectedRows.value.map(row =>
+      Object.fromEntries(keys.map(key => [key, (row as Record<string, unknown>)[key]]))
+    )
+    return copyBulkText(JSON.stringify(projected, null, 2))
+  }
+
+  function selectAllOnPage() {
+    const next: Record<string, boolean> = {}
+    for (const row of options.items.value) next[String(rowIdOf(row))] = true
+    options.selection.value = next
+  }
+
+  function invertSelectionOnPage() {
+    const next: Record<string, boolean> = {}
+    for (const row of options.items.value) {
+      const id = String(rowIdOf(row))
+      if (!options.selection.value[id]) next[id] = true
+    }
+    options.selection.value = next
+  }
+
+  function setSelectedExpanded(expand: boolean) {
+    const base: Record<string, boolean> = typeof options.expanded.value === 'object' && options.expanded.value !== null
+      ? { ...options.expanded.value }
+      : {}
+    for (const row of selectedRows.value) base[String(rowIdOf(row))] = expand
+    options.expanded.value = base
   }
 
   async function exportData(format: 'xlsx' | 'csv', selected?: T[]) {
@@ -133,11 +187,11 @@ export function useResourceTableActions<T extends Record<string, any>>(
     const settingsKey = toValue(options.settingsKey)
     const columns = exportColumns.value
     if (busy.value || !options.can('export') || !columns.length || (selected ? !selected.length : !source.exportAll)) return
-    exportController?.abort()
     const controller = new AbortController()
     exportController = controller
     busy.value = true
     exporting.value = true
+    exportingQuery.value = !selected
     exportCount.value = selected?.length ?? 0
     operationError.value = ''
     try {
@@ -151,7 +205,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
       if (controller.signal.aborted) return
       const suffix = selected ? text(' - 所选记录', ' - Selected rows') : ''
       const filename = ((title?.trim() || settingsKey) + suffix).replace(/[\\/:*?"<>|]/g, '-')
-      if (format === 'xlsx') await exportResourceExcel?.(columns, rows, filename)
+      if (format === 'xlsx') await exportResourceExcel?.(columns, rows, filename, controller.signal)
       else {
         triggerFileDownload(
           new Blob([rowsToCSV(rows, columns.map(({ key }) => key), columns.map(({ label }) => label))], { type: 'text/csv;charset=utf-8' }),
@@ -162,8 +216,9 @@ export function useResourceTableActions<T extends Record<string, any>>(
       if (controller.signal.aborted) return
       operationError.value = (e as Error).message
     } finally {
-      if (exportController === controller) exportController = undefined
+      exportController = undefined
       exporting.value = false
+      exportingQuery.value = false
       busy.value = false
     }
   }
@@ -173,13 +228,72 @@ export function useResourceTableActions<T extends Record<string, any>>(
     return Array.isArray(items[0]) ? (items as DropdownMenuItem[][]).filter(group => group.length) : [items as DropdownMenuItem[]]
   }
 
+  const canCopySelected = computed(() => copyColumns.value.length > 0)
+  const canExportSelected = computed(() => options.can('export') && exportColumns.value.length > 0)
+  const canBulkDelete = computed(() => {
+    const source = toValue(options.source)
+    return options.can('delete') && !toValue(options.readOnly) && Boolean(source.delete || source.batchDelete)
+  })
+  function exportFormatItems(rows?: T[]): DropdownMenuItem[] {
+    const disabled = busy.value || !exportColumns.value.length
+    return [
+      ...(typeof exportResourceExcel === 'function'
+        ? [{
+            label: rows ? text('所选记录 · Excel', 'Selected rows · Excel') : text('查询结果 · Excel', 'Matching results · Excel'),
+            icon: 'i-lucide-file-spreadsheet',
+            disabled,
+            onSelect: () => exportData('xlsx', rows)
+          }]
+        : []),
+      {
+        label: rows ? text('所选记录 · CSV', 'Selected rows · CSV') : text('查询结果 · CSV', 'Matching results · CSV'),
+        icon: 'i-lucide-file-text',
+        disabled,
+        onSelect: () => exportData('csv', rows)
+      }
+    ]
+  }
+  const exportSelectedMenuItems = computed<DropdownMenuItem[][]>(() => selectedRows.value.length
+    ? [[
+        { type: 'label', label: text(`导出所选（${selectedRows.value.length} 条）`, `Export selected (${selectedRows.value.length})`) },
+        ...exportFormatItems(selectedRows.value)
+      ]]
+    : [])
+  const customBulkActions = computed<DropdownMenuItem[][]>(() =>
+    selectedRows.value.length ? menuGroups(options.bulkMenuItems?.([...selectedRows.value])) : []
+  )
+
+  const bulkSelectionMenuItems = computed<DropdownMenuItem[]>(() => [
+    {
+      label: text('全选本页', 'Select all on page'),
+      icon: 'i-lucide-check-check',
+      disabled: selectedRows.value.length >= options.items.value.length,
+      onSelect: selectAllOnPage
+    },
+    { label: text('反选本页', 'Invert selection on page'), icon: 'i-lucide-arrow-left-right', onSelect: invertSelectionOnPage }
+  ])
+  const bulkMoreMenuItems = computed<DropdownMenuItem[][]>(() => {
+    if (!selectedRows.value.length) return []
+    const utilityGroup: DropdownMenuItem[] = [
+      { label: text('复制所选 ID', 'Copy selected IDs'), icon: 'i-lucide-hash', onSelect: copySelectedIds },
+      ...(copyColumns.value.length
+        ? [{ label: text('复制为 JSON', 'Copy as JSON'), icon: 'i-lucide-braces', onSelect: copySelectedJson }]
+        : [])
+    ]
+    if (toValue(options.expandable) && !toValue(options.tree) && !toValue(options.accordion)) {
+      utilityGroup.push(
+        { label: text('展开所选详情', 'Expand selected'), icon: 'i-lucide-chevrons-up-down', onSelect: () => setSelectedExpanded(true) },
+        { label: text('收起所选详情', 'Collapse selected'), icon: 'i-lucide-chevrons-down-up', onSelect: () => setSelectedExpanded(false) }
+      )
+    }
+    return [utilityGroup, ...customBulkActions.value]
+  })
+
   const bulkActions = computed<DropdownMenuItem[][]>(() => {
     const rows = selectedRows.value
     if (!rows.length) return []
-    const source = toValue(options.source)
-    const isReadOnly = Boolean(toValue(options.readOnly))
     const common: DropdownMenuItem[] = [
-      { label: text('复制所选', 'Copy selected'), icon: 'i-lucide-copy', disabled: !copyColumns.value.length, onSelect: copySelectedRows },
+      { label: text('复制所选', 'Copy selected'), icon: 'i-lucide-copy', disabled: !canCopySelected.value, onSelect: copySelectedRows },
       {
         label: text('取消选择', 'Clear selection'),
         icon: 'i-lucide-square-dashed',
@@ -189,21 +303,16 @@ export function useResourceTableActions<T extends Record<string, any>>(
       }
     ]
     if (options.can('export')) {
-      const disabled = busy.value || !exportColumns.value.length
+      const disabled = busy.value || !canExportSelected.value
       common.splice(1, 0, {
         label: text('导出所选', 'Export selected'),
         icon: 'i-lucide-download',
         disabled,
-        children: [
-          ...(typeof exportResourceExcel === 'function'
-            ? [{ label: text('导出 Excel', 'Export Excel'), icon: 'i-lucide-file-spreadsheet', onSelect: () => exportData('xlsx', rows) }]
-            : []),
-          { label: text('导出 CSV', 'Export CSV'), icon: 'i-lucide-file-text', onSelect: () => exportData('csv', rows) }
-        ]
+        children: exportFormatItems(rows)
       })
     }
-    const groups = [common, ...menuGroups(options.bulkMenuItems?.([...rows]))]
-    if (options.can('delete') && !isReadOnly && (source.delete || source.batchDelete)) {
+    const groups = [common, ...customBulkActions.value]
+    if (canBulkDelete.value) {
       groups.push([{
         label: text('删除所选', 'Delete selected'),
         icon: 'i-lucide-trash-2',
@@ -252,11 +361,15 @@ export function useResourceTableActions<T extends Record<string, any>>(
     ]
   })
 
+  const hiddenColumnCount = computed(() => options.configurable.value.filter(({ key }) => options.visibility.value[key] === false).length)
+  const hasHiddenColumns = computed(() => hiddenColumnCount.value > 0)
+
   const moreActions = computed<DropdownMenuItem[][]>(() => {
     const source = toValue(options.source)
     const groups: DropdownMenuItem[][] = [
       [
         { type: 'label', label: text('视图', 'View') },
+        ...(options.viewActions?.() ?? []),
         {
           label: text('表格设置', 'Table settings'),
           icon: 'i-lucide-settings-2',
@@ -268,11 +381,26 @@ export function useResourceTableActions<T extends Record<string, any>>(
         {
           label: text('列设置', 'Columns'),
           icon: 'i-lucide-columns-3',
+          slot: 'columns' as const,
           onSelect: () => {
             options.settingsOpen.value = false
             options.columnsOpen.value = true
           }
-        }
+        },
+        ...(options.showAllColumns && hasHiddenColumns.value
+          ? [{
+              label: text('显示全部列', 'Show all columns'),
+              icon: 'i-lucide-eye',
+              onSelect: () => options.showAllColumns?.()
+            }]
+          : []),
+        ...(options.fitAllColumnWidths
+          ? [{
+              label: text('全部适应宽度', 'Fit all column widths'),
+              icon: 'i-lucide-columns-2',
+              onSelect: () => options.fitAllColumnWidths?.()
+            }]
+          : [])
       ],
       [
         { type: 'label', label: text('查询与选择', 'Query and selection') },
@@ -306,13 +434,9 @@ export function useResourceTableActions<T extends Record<string, any>>(
       ]
     ]
     if (options.can('export') && source.exportAll) {
-      const disabled = busy.value || !exportColumns.value.length
       groups.push([
-        { type: 'label', label: text('导出查询结果', 'Export results') },
-        ...(typeof exportResourceExcel === 'function'
-          ? [{ label: text('导出 Excel', 'Export Excel'), icon: 'i-lucide-file-spreadsheet', disabled, onSelect: () => exportData('xlsx') }]
-          : []),
-        { label: text('导出 CSV', 'Export CSV'), icon: 'i-lucide-file-text', disabled, onSelect: () => exportData('csv') }
+        { type: 'label', label: text('导出全部匹配结果', 'Export all matching results') },
+        ...exportFormatItems()
       ])
     }
     return overflowActions.value.length ? [overflowActions.value, ...groups] : groups
@@ -327,6 +451,8 @@ export function useResourceTableActions<T extends Record<string, any>>(
     operationError,
     busy,
     exporting,
+    exportingQuery,
+    copied,
     exportCount,
     cancelExport,
     deleteIds,
@@ -335,9 +461,18 @@ export function useResourceTableActions<T extends Record<string, any>>(
     remove,
     exportData,
     copySelectedRows,
+    canCopySelected,
+    canExportSelected,
+    canBulkDelete,
+    exportSelectedMenuItems,
+    customBulkActions,
+    bulkMoreMenuItems,
+    bulkSelectionMenuItems,
+    selectAllOnPage,
     bulkActions,
     rowActions,
     moreActions,
+    hiddenColumnCount,
     toolbarActions
   }
 }

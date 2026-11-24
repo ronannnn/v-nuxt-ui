@@ -4,7 +4,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { Column } from '#v/types'
 import { getColumnKey } from '#v/utils/columns'
 
-interface ColumnPreferences {
+export interface ColumnPreferences {
   visibility: Record<string, boolean>
   pinning: { left: string[], right: string[] }
   order: string[]
@@ -98,12 +98,82 @@ export function useResourceColumnSettings<T>(
   function fixColumn(column: Column, region: Column['fixed']) {
     saveSettings(settingsColumns.value.map(item => item.accessorKey === column.accessorKey ? { ...item, fixed: region } : item))
   }
+  function reorderColumn(sourceKey: string, targetKey: string, position: 'before' | 'after') {
+    if (sourceKey === targetKey) return
+    const current = settingsColumns.value
+    const sourceCol = current.find(col => col.accessorKey === sourceKey)
+    const targetCol = current.find(col => col.accessorKey === targetKey)
+    if (!sourceCol || !targetCol || sourceCol.fixed !== targetCol.fixed) return
+    const region = sourceCol.fixed
+    const regionCols = current.filter(col => col.fixed === region && col.accessorKey !== sourceKey)
+    const targetIndex = regionCols.findIndex(col => col.accessorKey === targetKey)
+    if (targetIndex < 0) return
+    const insertAt = position === 'after' ? targetIndex + 1 : targetIndex
+    regionCols.splice(insertAt, 0, sourceCol)
+    updateColumnGroup(regionCols, region)
+  }
   function toggleColumn({ accessorKey }: Column) {
     visibility.value = { ...visibility.value, [accessorKey]: visibility.value[accessorKey] === false }
+  }
+  function showAllColumns() {
+    visibility.value = {}
+  }
+  function viewColumnSettings(settings: ColumnPreferences = preferences.value): ColumnPreferences {
+    const keys = new Set(columnLabels.value.map(column => column.key))
+    const left = [...new Set(settings.pinning.left.filter(key => keys.has(key)))]
+    const pinnedLeft = new Set(left)
+    const right = [...new Set(settings.pinning.right.filter(key => keys.has(key) && !pinnedLeft.has(key)))]
+    const visibility = Object.fromEntries(Object.entries(settings.visibility).filter(([key]) => keys.has(key)))
+    if ([...keys].every(key => visibility[key] === false)) {
+      const first = keys.values().next().value
+      if (first !== undefined) visibility[first] = true
+    }
+    return {
+      visibility,
+      pinning: { left, right },
+      order: [...new Set(settings.order.filter(key => keys.has(key)))],
+      sizing: Object.fromEntries(Object.entries(settings.sizing).filter(([key, width]) => keys.has(key) && Number.isFinite(width) && width > 0))
+    }
+  }
+  function restoreColumnSettings(settings: ColumnPreferences) {
+    const current = viewColumnSettings(settings)
+    preferences.value = {
+      ...current,
+      order: current.order.length ? [...fixedLeft(), ...current.order, 'resource-spacer', 'actions'] : []
+    }
   }
   function resetColumnSettings() {
     preferences.value = defaultPreferences()
   }
+  const hiddenColumnCount = computed(() =>
+    columnLabels.value.filter(({ key }) => visibility.value[key] === false).length
+  )
+  const isDefaultColumnSettings = computed(() => {
+    const current = viewColumnSettings()
+    return !hiddenColumnCount.value
+      && !Object.keys(current.sizing).length
+      && !current.pinning.left.length
+      && !current.pinning.right.length
+      && !current.order.length
+  })
 
-  return { visibility, pinning, sizing, order, fieldLabels, configurable, settingsColumns, updateColumnGroup, fixColumn, toggleColumn, resetColumnSettings }
+  return {
+    visibility,
+    pinning,
+    sizing,
+    order,
+    fieldLabels,
+    configurable,
+    settingsColumns,
+    hiddenColumnCount,
+    isDefaultColumnSettings,
+    updateColumnGroup,
+    fixColumn,
+    reorderColumn,
+    toggleColumn,
+    showAllColumns,
+    resetColumnSettings,
+    viewColumnSettings,
+    restoreColumnSettings
+  }
 }

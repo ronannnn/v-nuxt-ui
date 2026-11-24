@@ -8,7 +8,6 @@ export function useTableToolbarOverflow() {
   const toolbar = useTemplateRef<HTMLElement>('toolbar')
   const start = useTemplateRef<HTMLElement>('toolbarStart')
   const title = useTemplateRef<HTMLElement>('toolbarTitle')
-  const search = useTemplateRef<HTMLElement>('toolbarSearch')
   const end = useTemplateRef<HTMLElement>('toolbarEnd')
   const actions = {
     create: useTemplateRef<HTMLElement>('toolbarCreate'),
@@ -29,8 +28,7 @@ export function useTableToolbarOverflow() {
     const labelWidth = label ? Math.min(label.scrollWidth, 112) + Number.parseFloat(getComputedStyle(label).marginInlineStart) : 0
     const widths = foldOrder.map(key => width(actions[key].value))
     const next = new Set<ToolbarAction>()
-    const searchWidth = width(search.value)
-    let used = width(start.value) + labelWidth + gap + (searchWidth ? searchWidth + gap : 0) + width(end.value)
+    let used = width(start.value) + labelWidth + gap + width(end.value)
       + widths.reduce((sum, size) => sum + (size ? size + gap : 0), 0)
     for (const [index, key] of foldOrder.entries()) {
       if (used <= available) break
@@ -44,7 +42,7 @@ export function useTableToolbarOverflow() {
     }
   }
 
-  useResizeObserver(() => [toolbar.value, start.value, title.value, search.value, end.value, ...foldOrder.map(key => actions[key].value)], update)
+  useResizeObserver(() => [toolbar.value, start.value, title.value, end.value, ...foldOrder.map(key => actions[key].value)], update)
 
   function actionAttrs(key: ToolbarAction) {
     const hidden = overflowed.value.has(key)

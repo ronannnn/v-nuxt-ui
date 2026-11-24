@@ -4,7 +4,7 @@ import { useTableDisplaySettings } from './useTableDisplaySettings'
 
 export interface TableAppearance {
   size: 'sm'
-  badgeSize: 'sm'
+  badgeSize: 'md'
   text: string
   icon: number
   controlHeight: number
@@ -16,7 +16,7 @@ export function useTableAppearance() {
   const settings = useTableDisplaySettings()
   return computed<TableAppearance>(() => ({
     size: 'sm',
-    badgeSize: 'sm',
+    badgeSize: 'md',
     text: 'text-sm',
     icon: 16,
     controlHeight: tableControlHeight,

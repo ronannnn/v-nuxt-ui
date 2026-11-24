@@ -2,13 +2,13 @@
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { Filter, QueryMetadata } from '#v/infra/contracts'
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { focusElement } from '#v/utils/focus'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import FilterValue from './FilterValue.vue'
 import QueryAdd from '../QueryAdd.vue'
-import { filterFieldItems, filterOperators, initialFilterCondition, newFilterCondition, type FilterChoice } from './filterConditions'
+import { filterFieldItems, filterOperatorLabels, filterOperators, initialFilterCondition, newFilterCondition, type FilterChoice } from './filterConditions'
 
 const props = withDefaults(defineProps<{
   metadata: QueryMetadata
@@ -26,6 +26,8 @@ const [DefineRemove, ReuseRemove] = createReusableTemplate<{ index: number, grou
 const addOpen = ref(false)
 const newGroupKey = ref<number>()
 let pendingGroupKey: number | undefined
+let pendingAddFocusRule: Filter | undefined
+let pendingFieldFocusRule: Filter | undefined
 watch(() => props.autoOpenAdd, (value) => {
   if (value) addOpen.value = true
 }, { immediate: true, flush: 'post' })
@@ -44,30 +46,9 @@ function choices(field: string) {
   const meta = fieldMap.value.get(field)
   return props.fieldChoices?.[field] ?? (meta?.type === 'boolean' ? [{ label: text('是', 'Yes'), value: true }, { label: text('否', 'No'), value: false }] : meta?.enum?.map(value => ({ label: value, value })))
 }
-const labels: Record<string, [string, string]> = {
-  eq: ['等于', 'Equals'],
-  ne: ['不等于', 'Not equal'],
-  contains: ['包含', 'Contains'],
-  not_contains: ['不包含', 'Does not contain'],
-  starts_with: ['开头为', 'Starts with'],
-  ends_with: ['结尾为', 'Ends with'],
-  gt: ['大于', 'Greater than'],
-  gte: ['大于等于', 'At least'],
-  lt: ['小于', 'Less than'],
-  lte: ['小于等于', 'At most'],
-  between: ['范围', 'Between'],
-  in: ['任一', 'Any of'],
-  not_in: ['均非', 'None of'],
-  contains_any: ['包含任意', 'Contains any'],
-  contains_all: ['包含全部', 'Contains all'],
-  is_null: ['为空值', 'Is null'],
-  is_not_null: ['非空值', 'Is not null'],
-  is_empty: ['为空', 'Is empty'],
-  is_not_empty: ['不为空', 'Is not empty']
-}
 function operators(field: string, current: string) {
   const ops = filterOperators(fieldMap.value.get(field))
-  return [...new Set([...ops, current])].map(op => ({ label: labels[op] ? text(...labels[op]) : op, value: op }))
+  return [...new Set([...ops, current])].map(op => ({ label: filterOperatorLabels[op] ? text(...filterOperatorLabels[op]) : op, value: op }))
 }
 function condition(field: string) {
   const meta = fieldMap.value.get(field)
@@ -79,28 +60,85 @@ function replace(index: number, filter: Filter) {
 }
 function selectField(index: number, field: string) {
   const rule = condition(field)
-  if (rule) replace(index, rule)
+  if (rule) {
+    replace(index, rule)
+    pendingFieldFocusRule = rule
+  }
 }
 function remove(index: number) {
   model.value = model.value.toSpliced(index, 1)
 }
-function focusRule(rule: Filter) {
-  const row = root.value?.querySelector<HTMLElement>(`[data-filter-key="${groupId}-${keyFor(rule)}"]`)
-  const input = '[data-filter-fields] :is(input:not([type=hidden]):not([aria-hidden=true]), button[data-filter-value])'
-  focusElement(() => row?.querySelector<HTMLElement>(input) ?? row?.querySelector<HTMLElement>('[data-filter-field]'), { waitForStablePosition: true })
+const nestedGroups = useTemplateRef<Array<{ focusField: (field: string) => boolean, highlightField: (field: string) => boolean }>>('nestedGroups')
+const highlightedKeys = ref<Set<number>>(new Set())
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => {
+  if (highlightTimer) clearTimeout(highlightTimer)
+})
+function focusRule(rule: Filter, { openSelect = true }: { openSelect?: boolean } = {}) {
+  const rowKey = `${groupId}-${keyFor(rule)}`
+  const findRow = () => root.value?.querySelector<HTMLElement>(`[data-filter-key="${rowKey}"]`)
+  const selector = '[data-filter-fields] :is(input:not([type=hidden]):not([aria-hidden=true]), [data-filter-value])'
+  const findTarget = () => {
+    const row = findRow()
+    return row?.querySelector<HTMLElement>(selector) ?? row?.querySelector<HTMLElement>('[data-filter-field]')
+  }
+  focusElement(findTarget, {
+    waitForStablePosition: true,
+    afterFocus: () => {
+      const row = findRow()
+      row?.scrollIntoView({ block: 'nearest' })
+      const target = findTarget()
+      if (target instanceof HTMLInputElement) {
+        target.select()
+      } else if (openSelect && target instanceof HTMLButtonElement && target.hasAttribute('data-filter-select') && target.getAttribute('aria-expanded') !== 'true') {
+        target.click()
+      }
+    }
+  })
 }
-function focusField(field: string) {
+function focusField(field: string): boolean {
   const rule = model.value.find(item => 'field' in item && item.field === field)
-  if (rule) focusRule(rule)
+  if (rule) {
+    focusRule(rule)
+    return true
+  }
+  for (const child of nestedGroups.value ?? []) {
+    if (child?.focusField(field)) return true
+  }
+  return false
 }
-defineExpose({ focusField, startGroup })
+function highlightField(field: string): boolean {
+  const matched = model.value.filter(item => 'field' in item && item.field === field)
+  let foundChild = false
+  for (const child of nestedGroups.value ?? []) {
+    if (child?.highlightField(field)) foundChild = true
+  }
+  if (!matched.length && !foundChild) return false
+  if (matched.length) {
+    highlightedKeys.value = new Set(matched.map(keyFor))
+    if (highlightTimer) clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
+      highlightedKeys.value = new Set()
+      highlightTimer = undefined
+    }, 1800)
+    if (!foundChild || matched[0]) {
+      focusRule(matched[0]!, { openSelect: false })
+    }
+  }
+  return true
+}
+defineExpose({ focusField, highlightField, startGroup })
 
 async function addField(field: string) {
   const rule = condition(field)
   if (!rule) return
   model.value = [...model.value, rule]
+  pendingAddFocusRule = rule
   await nextTick()
-  focusRule(rule)
+  if (!addOpen.value && pendingAddFocusRule === rule) {
+    pendingAddFocusRule = undefined
+    focusRule(rule)
+  }
 }
 const addItems = computed<DropdownMenuItem[]>(() =>
   fieldItems.value.map(field => ({ ...field, onSelect: () => void addField(field.value) }))
@@ -122,7 +160,18 @@ function onCloseAddAutoFocus(event: Event) {
     event.preventDefault()
     newGroupKey.value = pendingGroupKey
     pendingGroupKey = undefined
+  } else if (pendingAddFocusRule) {
+    event.preventDefault()
+    const rule = pendingAddFocusRule
+    pendingAddFocusRule = undefined
+    focusRule(rule)
   }
+}
+function onFieldMenuOpenChange(open: boolean) {
+  if (open || !pendingFieldFocusRule) return
+  const rule = pendingFieldFocusRule
+  pendingFieldFocusRule = undefined
+  requestAnimationFrame(() => focusRule(rule))
 }
 const tableAppearance = useTableAppearance()
 </script>
@@ -130,8 +179,8 @@ const tableAppearance = useTableAppearance()
 <template>
   <div
     ref="root"
-    class="@container min-w-0 space-y-3"
-    :class="depth ? 'rounded-lg border border-default bg-muted/60 px-3 pb-3 pt-2' : ''"
+    class="@container min-w-0 space-y-2.5"
+    :class="depth ? ['rounded-lg border border-default p-2.5', depth % 2 === 1 ? 'bg-muted/40' : 'bg-default'] : ''"
     :role="depth ? 'group' : undefined"
     :aria-label="depth ? text('条件组', 'Condition group') : undefined"
   >
@@ -139,40 +188,36 @@ const tableAppearance = useTableAppearance()
       <UButton
         :size="tableAppearance.size"
         color="neutral"
-        :variant="group ? 'ghost' : 'outline'"
+        variant="outline"
         icon="i-lucide-trash-2"
         :aria-label="group ? text('移除条件组', 'Remove group') : text('移除条件', 'Remove condition')"
         class="min-h-(--table-query-control-height) w-(--table-query-control-height) shrink-0 self-stretch justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
         @click="remove(index)"
       />
     </DefineRemove>
-    <div v-if="depth" class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 text-xs font-medium text-muted">
-        <UIcon name="i-lucide-layers" class="size-4 shrink-0" />
-        {{ text('条件组', 'Condition group') }}
-      </div>
-      <slot name="group-actions" />
-    </div>
     <div class="space-y-2 empty:hidden" :class="!depth && model.length > 1 && '-ms-1'">
       <div
         v-for="(rule, index) in model"
         :key="keyFor(rule)"
         :data-filter-key="`${groupId}-${keyFor(rule)}`"
-        class="flex min-w-0 flex-col gap-1.5 @min-[25rem]:flex-row @min-[25rem]:items-start"
+        class="-mx-1.5 -my-1 flex min-w-0 flex-col gap-1.5 rounded-md px-1.5 py-1 ring-1 ring-inset transition-[background-color,box-shadow] duration-700 ease-out @min-[25rem]:flex-row @min-[25rem]:items-start"
+        :class="highlightedKeys.has(keyFor(rule)) ? 'bg-primary/10 ring-primary/45 duration-200' : 'bg-transparent ring-transparent'"
       >
         <div v-if="model.length > 1" class="flex min-h-(--table-query-control-height) w-10 shrink-0 items-center justify-center">
           <UButton
-            v-if="index === 1"
+            v-if="index >= 1"
             :size="tableAppearance.size"
             color="neutral"
-            variant="outline"
+            :variant="index === 1 ? 'outline' : 'ghost'"
             :label="logicLabel"
             :aria-label="logic === 'and' ? text('且，切换为或', 'And, switch to Or') : text('或，切换为且', 'Or, switch to And')"
+            :title="text('点击切换逻辑关系', 'Click to toggle logic')"
             class="w-full justify-center px-0"
+            :class="index > 1 ? 'text-muted hover:text-highlighted' : ''"
             @click="logic = nextLogic"
           />
           <span v-else class="w-full text-center text-xs font-medium text-muted">
-            {{ index === 0 ? text('满足', 'Where') : logicLabel }}
+            {{ text('满足', 'Where') }}
           </span>
         </div>
         <UFieldGroup
@@ -186,17 +231,20 @@ const tableAppearance = useTableAppearance()
             :size="tableAppearance.size"
             color="neutral"
             value-key="value"
-            class="w-[min(34%,8.5rem)] min-w-0"
+            class="w-[min(34%,8.5rem)] min-w-0 hover:bg-default"
             :icon="fieldItems.find(field => field.value === rule.field)?.icon"
             :model-value="rule.field"
             :items="fieldItems"
             :aria-label="text('查询字段', 'Filter field')"
             @update:model-value="selectField(index, $event)"
+            @update:open="onFieldMenuOpenChange"
           />
-          <USelect
+          <USelectMenu
             :size="tableAppearance.size"
             color="neutral"
-            class="w-[min(29%,7.5rem)] min-w-0"
+            value-key="value"
+            :search-input="false"
+            class="w-[min(29%,7.5rem)] min-w-0 hover:bg-default"
             :model-value="rule.op"
             :items="operators(rule.field, rule.op)"
             :aria-label="text('查询条件', 'Filter operator')"
@@ -212,23 +260,22 @@ const tableAppearance = useTableAppearance()
           />
           <ReuseRemove :index="index" />
         </UFieldGroup>
-        <FilterGroup
-          v-else-if="'or' in rule || 'and' in rule"
-          :model-value="'or' in rule ? rule.or : rule.and"
-          :logic="'or' in rule ? 'or' : 'and'"
-          :metadata="metadata"
-          :field-labels="fieldLabels"
-          :field-choices="fieldChoices"
-          :depth="depth + 1"
-          :auto-open-add="newGroupKey === keyFor(rule)"
-          class="flex-1"
-          @update:model-value="replace(index, 'or' in rule ? { or: $event } : { and: $event })"
-          @update:logic="replace(index, $event === 'or' ? { or: 'or' in rule ? rule.or : rule.and } : { and: 'or' in rule ? rule.or : rule.and })"
-        >
-          <template #group-actions>
-            <ReuseRemove :index="index" :group="true" />
-          </template>
-        </FilterGroup>
+        <div v-else-if="'or' in rule || 'and' in rule" class="flex min-w-0 flex-1 items-start gap-1.5">
+          <FilterGroup
+            ref="nestedGroups"
+            :model-value="'or' in rule ? rule.or : rule.and"
+            :logic="'or' in rule ? 'or' : 'and'"
+            :metadata="metadata"
+            :field-labels="fieldLabels"
+            :field-choices="fieldChoices"
+            :depth="depth + 1"
+            :auto-open-add="newGroupKey === keyFor(rule)"
+            class="min-w-0 flex-1"
+            @update:model-value="replace(index, 'or' in rule ? { or: $event } : { and: $event })"
+            @update:logic="replace(index, $event === 'or' ? { or: 'or' in rule ? rule.or : rule.and } : { and: 'or' in rule ? rule.or : rule.and })"
+          />
+          <ReuseRemove :index="index" :group="true" />
+        </div>
         <div v-else class="flex min-w-0 flex-1 items-start gap-1.5">
           <div class="flex min-h-(--table-query-control-height) min-w-0 flex-1 items-center rounded-md border border-default px-2">
             <span class="text-xs text-muted">{{ text('已保存的规则', 'Saved rule') }}</span>

@@ -25,6 +25,7 @@ export interface UseTableScrollEdgesOptions {
 export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
   const scrollElement = ref<HTMLElement>()
   const viewportWidth = ref(0)
+  const tableHeight = ref(0)
   const hiddenLeft = ref(false)
   const hiddenRight = ref(false)
   const verticalOverflow = ref(false)
@@ -33,6 +34,7 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
   function updateEdges() {
     const el = scrollElement.value
     viewportWidth.value = el?.clientWidth ?? 0
+    tableHeight.value = toValue(options.tableEl)?.offsetHeight ?? 0
     verticalOverflow.value = !!el && el.scrollHeight > el.clientHeight + 1
     hiddenLeft.value = !!el && el.scrollLeft > 1
     hiddenRight.value = !!el && el.scrollWidth - el.clientWidth - el.scrollLeft > 1
@@ -120,6 +122,7 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
   return {
     scrollElement,
     viewportWidth,
+    tableHeight,
     hiddenLeft,
     hiddenRight,
     verticalOverflow,

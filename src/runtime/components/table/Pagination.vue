@@ -35,7 +35,8 @@ const isMobile = useApp().isMobile
 
 <template>
   <div class="table-pagination flex items-center justify-between gap-4 h-(--ui-footer-height) px-4 bg-default" :class="size === 'xs' || size === 'sm' ? 'text-xs' : 'text-sm'">
-    <div v-if="!isMobile" class="pagination-summary flex min-w-0 items-center gap-2 whitespace-nowrap">
+    <slot name="status" />
+    <div v-if="!$slots.status && !isMobile" class="pagination-summary flex min-w-0 items-center gap-2 whitespace-nowrap">
       <UIcon name="i-lucide-rows-3" class="size-3.5 shrink-0 text-dimmed" />
       <span class="text-muted" aria-live="polite">
         <template v-if="mode === 'cursor'">
@@ -49,7 +50,7 @@ const isMobile = useApp().isMobile
       </span>
     </div>
 
-    <div v-if="!hidePagination" class="pagination-controls flex items-center gap-2 ml-auto">
+    <div v-if="!$slots.status && !hidePagination" class="pagination-controls flex items-center gap-2 ml-auto">
       <div v-if="mode === 'cursor'" class="flex items-center gap-1">
         <UButton
           icon="i-lucide-chevron-left"

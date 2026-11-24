@@ -63,14 +63,16 @@ export async function genTableExcel<T>(columns: VColumn<T>[], data: T[], filenam
 export async function exportResourceExcel(
   columns: { key: string, label: string }[],
   rows: Record<string, unknown>[],
-  filename: string
+  filename: string,
+  signal?: AbortSignal
 ) {
   const values = rows.map(row => columns.map(({ key }) => sanitizeExcelCell(resolveCellPath(row, key))))
-  await downloadExcel([columns.map(column => column.label), ...values], filename, 60)
+  await downloadExcel([columns.map(column => column.label), ...values], filename, 60, signal)
 }
 
-async function downloadExcel(rows: import('exceljs').CellValue[][], filenamePrefix: string, maxWidth = Infinity) {
+async function downloadExcel(rows: import('exceljs').CellValue[][], filenamePrefix: string, maxWidth = Infinity, signal?: AbortSignal) {
   const ExcelJs = (await import('exceljs')).default
+  if (signal?.aborted) return
   const wb = new ExcelJs.Workbook()
   const ws = wb.addWorksheet('Sheet1')
   ws.addRows(rows)
@@ -86,6 +88,7 @@ async function downloadExcel(rows: import('exceljs').CellValue[][], filenamePref
 
   // save file
   const buffer = await wb.xlsx.writeBuffer()
+  if (signal?.aborted) return
   const fileType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   const blob = new Blob([buffer], { type: fileType })
   triggerFileDownload(blob, `${filenamePrefix}.xlsx`)

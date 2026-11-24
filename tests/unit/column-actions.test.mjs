@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { reactive } from 'vue'
-import { useColumnActions } from '../../src/runtime/components/table/column/useColumnActions.ts'
+import { buildColumnMenuGroups, useColumnActions } from '../../src/runtime/components/table/column/useColumnActions.ts'
 
 function setup(overrides = {}) {
   const events = []
@@ -32,6 +32,13 @@ test('column actions react to permissions and disable every mutation while loadi
   assert.ok(actions.dropdownItems.value.flat().every(entry => entry.disabled))
 })
 
+test('hiding the final visible data column is unavailable in column menus', () => {
+  const { props, item } = setup({ disableHide: true })
+  assert.equal(item('隐藏列').disabled, true)
+  props.disableHide = false
+  assert.equal(item('隐藏列').disabled, false)
+})
+
 test('sorting updates before refresh and selecting the active order clears it', async () => {
   const { props, events, item } = setup()
   await item('升序').onSelect()
@@ -55,4 +62,29 @@ test('query focus is preserved once and pin actions toggle the current side', ()
   props.isPinned = 'left'
   item('固定在左侧').onSelect()
   assert.deepEqual(events.slice(-2), [['pin', 'left'], ['pin', 'unfixed']])
+})
+
+test('the header menu can change descending sort explicitly', async () => {
+  const { props, events, item } = setup({ isOrdered: true, orderOpr: 'asc' })
+  await item('降序').onSelect()
+  props.orderOpr = 'desc'
+  await item('取消排序').onSelect()
+  assert.deepEqual(events, [['sort', 'desc'], ['refresh'], ['sort', null], ['refresh']])
+})
+
+test('buildColumnMenuGroups supports custom filter handler for context menus', () => {
+  const picked = []
+  const props = reactive({
+    label: '邮箱', accessorKey: 'email', isPinned: false,
+    enableOrder: true, enableFilter: true,
+    onUpdateOrderOpr: () => {},
+    fetchList: async () => {},
+    onUpdatePinned: () => {},
+    onFilterClick: value => picked.push(['default', value])
+  })
+  const groups = buildColumnMenuGroups(props, zh => zh, {
+    onSelectFilter: field => picked.push(['custom', field])
+  })
+  groups.flat().find(entry => entry.label === '查询此列').onSelect()
+  assert.deepEqual(picked, [['custom', 'email']])
 })

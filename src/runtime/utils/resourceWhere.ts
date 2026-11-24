@@ -61,6 +61,22 @@ export function compactResourceFilters(filters: Filter[]): Filter[] {
   })
 }
 
+/** Remove the same applied condition from the draft without dropping incomplete or edited rules. */
+export function removeMatchingDraftRule(draft: Filter[], applied: Filter[], index: number): Filter[] {
+  const selected = applied[index]
+  if (!selected) return draft
+  let draftIndex = draft.indexOf(selected)
+  if (draftIndex < 0) {
+    const key = JSON.stringify(selected)
+    let occurrence = applied.slice(0, index).filter(rule => JSON.stringify(rule) === key).length
+    draftIndex = draft.findIndex((rule) => {
+      if (JSON.stringify(compactResourceFilters([rule])[0]) !== key) return false
+      return occurrence-- === 0
+    })
+  }
+  return draftIndex < 0 ? draft : draft.toSpliced(draftIndex, 1)
+}
+
 /** Field filters and advanced groups are independent constraints, applied together. */
 export function combineResourceFilters<T>(query: LegacyWhereQuery<T> | undefined, advanced: Filter[], logic: 'and' | 'or' = 'and'): Filter | undefined {
   const conditions = resourceWhereFilters(query)

@@ -4,13 +4,15 @@ import { useTemplateRef } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ScrollArea from '#v/components/ScrollArea.vue'
 
-defineProps<{
+const props = defineProps<{
   title: string
   closeLabel: string
   applyLabel: string
   applyIcon?: string
   width?: number
   loading?: boolean
+  dirty?: boolean
+  showApplyShortcut?: boolean
   clearDisabled?: boolean
   applyDisabled?: boolean
   emptyState?: { icon: string, title: string, description?: string }
@@ -25,26 +27,68 @@ function focusTitle(event: Event) {
   heading.value?.focus({ preventScroll: true })
   emit('focus')
 }
+function onPointerDownOutside(event: Event) {
+  const detail = (event as CustomEvent<{ originalEvent?: Event }>).detail
+  const target = detail?.originalEvent?.target ?? event.target
+  if (!(target instanceof Node) || !target.isConnected) {
+    event.preventDefault()
+    return
+  }
+  // When an inner USelect / UDropdownMenu locks pointer-events on body, clicking its trigger again
+  // hits documentElement/body instead of the trigger; keep the QueryPanel open so the inner layer handles it.
+  if (document.body.style.pointerEvents === 'none' || target === document.documentElement || target === document.body) {
+    event.preventDefault()
+    return
+  }
+  if (target instanceof Element && target.closest('[data-active-filter-chip], [data-active-sort-chip], [data-column-sort], [data-dismissable-layer], [data-save-query-popover], [data-filter-overflow-popover], [role="listbox"], [role="menu"]')) {
+    event.preventDefault()
+  }
+}
+function onFocusOutside(event: Event) {
+  const detail = (event as CustomEvent<{ originalEvent?: Event }>).detail
+  const target = detail?.originalEvent?.target ?? event.target
+  if (target instanceof Element && target.closest('[data-active-sort-chip], [data-column-sort], [data-dismissable-layer], [data-save-query-popover], [data-filter-overflow-popover], [role="listbox"], [role="menu"], [role="dialog"]')) {
+    event.preventDefault()
+  }
+}
+function onShortcutApply() {
+  if (!props.applyDisabled && !props.loading) emit('apply')
+}
 const tableAppearance = useTableAppearance()
 </script>
 
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ align: 'end', sideOffset: 8, collisionPadding: 12, onOpenAutoFocus: focusTitle }"
+    :content="{ align: 'end', sideOffset: 8, collisionPadding: 12, onOpenAutoFocus: focusTitle, onPointerDownOutside, onFocusOutside }"
   >
     <slot name="trigger" />
     <template #content>
-      <div class="max-w-[calc(100vw-24px)]" :style="{ width: `${width ?? 480}px` }">
+      <div
+        class="max-w-[calc(100vw-24px)]"
+        :style="{ width: `${width ?? 480}px` }"
+        @keydown.meta.enter.prevent="onShortcutApply"
+        @keydown.ctrl.enter.prevent="onShortcutApply"
+      >
         <div class="flex items-center justify-between gap-3 border-b border-default px-4 py-2.5">
-          <h3
-            ref="heading"
-            tabindex="-1"
-            class="font-medium outline-none"
-            :class="tableAppearance.text"
-          >
-            {{ title }}
-          </h3>
+          <div class="flex items-center gap-2">
+            <h3
+              ref="heading"
+              tabindex="-1"
+              class="font-medium outline-none"
+              :class="tableAppearance.text"
+            >
+              {{ title }}
+            </h3>
+            <UBadge
+              v-if="dirty"
+              size="xs"
+              color="warning"
+              variant="subtle"
+            >
+              {{ text('未应用', 'Not applied') }}
+            </UBadge>
+          </div>
           <div class="flex flex-wrap items-center justify-end gap-1">
             <UButton
               :size="tableAppearance.size"
@@ -91,7 +135,18 @@ const tableAppearance = useTableAppearance()
               :loading="loading"
               :label="applyLabel"
               @click="emit('apply')"
-            />
+            >
+              <template v-if="showApplyShortcut" #trailing>
+                <span class="hidden items-center gap-0.5 sm:inline-flex">
+                  <UKbd size="sm" variant="subtle" class="bg-inverted/15 text-inverted ring-0">
+                    ⌘
+                  </UKbd>
+                  <UKbd size="sm" variant="subtle" class="bg-inverted/15 text-inverted ring-0">
+                    ↵
+                  </UKbd>
+                </span>
+              </template>
+            </UButton>
           </div>
         </div>
       </div>

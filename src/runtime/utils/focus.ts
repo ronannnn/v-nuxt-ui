@@ -55,8 +55,12 @@ export function focusWhenPositionStable(
 
   const tick = (frame = 0, previousRect?: DOMRectReadOnly) => {
     const element = getElement()
-    if (!element || frame > maxFrames) {
+    if (frame > maxFrames) {
       focusElementNow(element, options.onFocus)
+      return
+    }
+    if (!element) {
+      requestAnimationFrame(() => tick(frame + 1, previousRect))
       return
     }
 

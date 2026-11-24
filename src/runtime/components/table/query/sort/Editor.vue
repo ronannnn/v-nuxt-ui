@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import type { DropdownMenuItem, ToggleGroupItem } from '@nuxt/ui'
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue'
@@ -10,25 +10,39 @@ import QueryPanel from '../QueryPanel.vue'
 import QueryAdd from '../QueryAdd.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
-const props = defineProps<{ fields: { label: string, value: string, icon?: string }[], loading?: boolean }>()
-const model = defineModel<Sort[]>({ required: true })
+const props = defineProps<{ fields: { label: string, value: string, icon?: string }[], loading?: boolean, highlightedField?: string }>()
+const applied = defineModel<Sort[]>({ required: true })
+const model = ref<Sort[]>([])
 const open = defineModel<boolean>('open', { required: true })
-const draft = ref<Sort[]>([])
 const editing = ref(false)
-const canReorder = computed(() => draft.value.length > 1 && !props.loading)
-const showEditor = computed(() => editing.value || model.value.length > 0)
+const rows = useTemplateRef<HTMLElement[]>('rows')
+function revealHighlightedRule() {
+  const row = rows.value?.find(el => el.dataset.sortField === props.highlightedField)
+  if (!row) return
+  row.scrollIntoView({ block: 'nearest' })
+  row.focus({ preventScroll: true })
+}
+watch(() => props.highlightedField, revealHighlightedRule, { flush: 'post' })
+const canReorder = computed(() => model.value.length > 1 && !props.loading)
+const showEditor = computed(() => editing.value || applied.value.length > 0)
 const [DefineTrigger, ReuseTrigger] = createReusableTemplate()
 const { text } = useLibraryLocale()
-watch(model, (value) => {
-  draft.value = [...value]
-}, { immediate: true })
 watch(open, (value) => {
-  if (!value) {
-    editing.value = false
-    draft.value = [...model.value]
-  }
+  if (value) model.value = [...applied.value]
+  else editing.value = false
 }, { flush: 'sync' })
-const available = computed(() => props.fields.filter(field => !draft.value.some(rule => rule.field === field.value)))
+const dirty = computed(() => JSON.stringify(model.value) !== JSON.stringify(applied.value))
+function apply() {
+  applied.value = model.value
+  open.value = false
+}
+const available = computed(() => {
+  const rules = open.value ? model.value : applied.value
+  return props.fields.filter(field => !rules.some(rule => rule.field === field.value))
+})
+function commit(next: Sort[]) {
+  model.value = [...next]
+}
 const addItems = computed<DropdownMenuItem[]>(() => available.value.map(field => ({
   label: field.label,
   icon: field.icon ?? 'i-lucide-text',
@@ -37,35 +51,31 @@ const addItems = computed<DropdownMenuItem[]>(() => available.value.map(field =>
     // Keep the overlay open when swapping the field menu for the editor.
     if (!showEditor.value) event.preventDefault()
     editing.value = true
-    draft.value = [...draft.value, { field: field.value, direction: 'asc' }]
+    commit([...model.value, { field: field.value, direction: 'asc' }])
   }
 })))
 const initialItems = computed(() => addItems.value.length
   ? addItems.value
   : [{ label: text('没有可排序的字段', 'No sortable fields'), disabled: true }])
-const sortActions = computed<ToggleGroupItem[]>(() => [
+const sortDirections = computed<ToggleGroupItem[]>(() => [
   { 'label': text('升序', 'Asc'), 'aria-label': text('升序', 'Ascending'), 'value': 'asc', 'icon': 'i-lucide-arrow-up-narrow-wide' },
-  { 'label': text('降序', 'Desc'), 'aria-label': text('降序', 'Descending'), 'value': 'desc', 'icon': 'i-lucide-arrow-down-wide-narrow' },
-  {
-    'label': text('移除', 'Remove'),
-    'aria-label': text('移除排序', 'Remove sort'),
-    'value': 'remove',
-    'icon': 'i-lucide-trash-2',
-    'class': 'hover:bg-error/10 hover:text-error'
-  }
+  { 'label': text('降序', 'Desc'), 'aria-label': text('降序', 'Descending'), 'value': 'desc', 'icon': 'i-lucide-arrow-down-wide-narrow' }
 ])
 function update(index: number, rule: Sort) {
-  draft.value = draft.value.map((current, i) => index === i ? rule : current)
+  commit(model.value.map((current, i) => index === i ? rule : current))
 }
-function selectSortAction(index: number, action: unknown) {
-  const rule = draft.value[index]
-  if (!rule) return
-  if (action === 'remove') draft.value = draft.value.toSpliced(index, 1)
-  else if (action === 'asc' || action === 'desc') update(index, { ...rule, direction: action })
+function remove(index: number) {
+  editing.value = true
+  commit(model.value.toSpliced(index, 1))
 }
-function apply() {
-  model.value = [...draft.value]
-  open.value = false
+function setDirection(index: number, direction: unknown) {
+  const rule = model.value[index]
+  if (!rule || (direction !== 'asc' && direction !== 'desc')) return
+  update(index, { ...rule, direction })
+}
+function clearAll() {
+  editing.value = true
+  commit([])
 }
 const tableAppearance = useTableAppearance()
 </script>
@@ -74,7 +84,7 @@ const tableAppearance = useTableAppearance()
   <DefineTrigger>
     <UButton
       icon="i-lucide-arrow-up-down"
-      :color="model.length ? 'primary' : 'neutral'"
+      :color="applied.length ? 'primary' : 'neutral'"
       variant="ghost"
       size="sm"
       :label="text('排序', 'Sort')"
@@ -83,8 +93,8 @@ const tableAppearance = useTableAppearance()
     >
       <template #trailing>
         <UBadge
-          v-if="model.length"
-          :label="String(model.length)"
+          v-if="applied.length"
+          :label="String(applied.length)"
           size="xs"
           variant="outline"
           class="pointer-events-none"
@@ -104,49 +114,66 @@ const tableAppearance = useTableAppearance()
   <QueryPanel
     v-else
     v-model:open="open"
-    :width="432"
+    :width="448"
     :title="text('排序', 'Sort')"
     :close-label="text('关闭排序', 'Close sorting')"
-    :apply-label="!draft.length && model.length ? text('清除排序', 'Clear sort') : text('应用排序', 'Apply sort')"
+    :apply-label="text('应用排序', 'Apply sorting')"
     apply-icon="i-lucide-check"
     :loading="loading"
-    :clear-disabled="!draft.length"
-    :apply-disabled="!draft.length && !model.length"
-    :empty-state="!draft.length ? {
+    :dirty="dirty"
+    :apply-disabled="!dirty"
+    :clear-disabled="!model.length"
+    :empty-state="!model.length ? {
       icon: 'i-lucide-arrow-up-down',
-      title: text('暂无排序条件', 'No sort rules'),
-      description: model.length ? text('清除排序后将恢复默认顺序。', 'Clear the applied sort to restore the default order.') : undefined
+      title: text('暂无排序条件', 'No sort rules')
     } : undefined"
+    @focus="revealHighlightedRule"
     @apply="apply"
-    @clear="draft = []"
+    @clear="clearAll"
   >
     <template #trigger>
       <ReuseTrigger />
     </template>
     <Dnd
-      v-if="draft.length"
-      v-model="draft"
+      v-if="model.length"
+      :model-value="model"
       handle=".sort-rule-handle"
       :sort="canReorder"
       class="space-y-2"
+      @update:model-value="commit($event)"
     >
-      <div v-for="(rule, index) in draft" :key="rule.field" class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <div
+        v-for="(rule, index) in model"
+        :key="rule.field"
+        ref="rows"
+        :data-sort-field="rule.field"
+        :data-highlighted="rule.field === highlightedField || undefined"
+        tabindex="-1"
+        class="-mx-1.5 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5 rounded-md px-1.5 py-1 outline-none @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]"
+        :class="rule.field === highlightedField && 'bg-primary/8 ring-1 ring-inset ring-primary/25'"
+      >
         <UButton
           :size="tableAppearance.size"
           color="neutral"
           variant="ghost"
-          icon="i-lucide-grip-vertical"
-          class="sort-rule-handle size-(--table-query-control-height) cursor-grab justify-center p-0 text-muted active:cursor-grabbing"
+          :class="model.length > 1
+            ? 'sort-rule-handle h-(--table-query-control-height) cursor-grab gap-1 px-1.5 text-muted active:cursor-grabbing'
+            : 'sort-rule-handle size-(--table-query-control-height) cursor-grab justify-center p-0 text-muted active:cursor-grabbing'"
           :disabled="!canReorder"
           :aria-label="`${text('调整排序优先级', 'Move sort rule')} ${index + 1}`"
-          @keydown.up.prevent="index > 0 && (draft = draft.toSpliced(index - 1, 2, rule, draft[index - 1]!))"
-          @keydown.down.prevent="index < draft.length - 1 && (draft = draft.toSpliced(index, 2, draft[index + 1]!, rule))"
-        />
-        <USelect
+          @keydown.up.prevent="index > 0 && commit(model.toSpliced(index - 1, 2, rule, model[index - 1]!))"
+          @keydown.down.prevent="index < model.length - 1 && commit(model.toSpliced(index, 2, model[index + 1]!, rule))"
+        >
+          <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0" />
+          <span v-if="model.length > 1" class="min-w-3 text-center text-xs font-medium tabular-nums">{{ index + 1 }}</span>
+        </UButton>
+        <USelectMenu
           :size="tableAppearance.size"
           color="neutral"
           variant="outline"
-          class="min-w-0"
+          value-key="value"
+          :search-input="false"
+          class="min-w-0 hover:bg-default"
           :model-value="rule.field"
           :icon="fields.find(field => field.value === rule.field)?.icon"
           :items="fields.filter(field => field.value === rule.field || available.includes(field))"
@@ -154,15 +181,27 @@ const tableAppearance = useTableAppearance()
           :disabled="loading"
           @update:model-value="update(index, { ...rule, field: String($event) })"
         />
-        <UToggleGroup
-          :size="tableAppearance.size"
-          class="col-start-2 justify-self-start gap-0.5 @min-[22rem]:col-start-auto [&_[data-slot=item]]:gap-1 [&_[data-slot=item]]:px-1.5"
-          :model-value="rule.direction"
-          :items="sortActions"
-          :aria-label="text('排序操作', 'Sort actions')"
-          :disabled="loading"
-          @update:model-value="selectSortAction(index, $event)"
-        />
+        <div class="col-start-2 flex items-center gap-1 justify-self-start @min-[22rem]:col-start-auto">
+          <UToggleGroup
+            :size="tableAppearance.size"
+            class="gap-0.5 [&_[data-slot=item]]:gap-1 [&_[data-slot=item]]:px-1.5"
+            :model-value="rule.direction"
+            :items="sortDirections"
+            :aria-label="text('排序方向', 'Sort direction')"
+            :disabled="loading"
+            @update:model-value="setDirection(index, $event)"
+          />
+          <UButton
+            :size="tableAppearance.size"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :disabled="loading"
+            :aria-label="text('移除排序', 'Remove sort')"
+            class="size-(--table-query-control-height) justify-center p-0 text-muted hover:bg-error/10 hover:text-error"
+            @click="remove(index)"
+          />
+        </div>
       </div>
     </Dnd>
     <template #footer-start>

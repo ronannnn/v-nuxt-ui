@@ -7,6 +7,28 @@ import type { FieldMetadata, Filter, UnaryOperator, ValueOperator } from '#v/inf
 export type FilterCondition = Extract<Filter, { field: string }>
 export type FilterChoice = { label: string, value: string | number | boolean }
 
+export const filterOperatorLabels: Record<string, [string, string]> = {
+  eq: ['等于', 'Equals'],
+  ne: ['不等于', 'Not equal'],
+  contains: ['包含', 'Contains'],
+  not_contains: ['不包含', 'Does not contain'],
+  starts_with: ['开头是', 'Starts with'],
+  ends_with: ['结尾是', 'Ends with'],
+  gt: ['大于', 'Greater than'],
+  gte: ['大于等于', 'At least'],
+  lt: ['小于', 'Less than'],
+  lte: ['小于等于', 'At most'],
+  between: ['介于', 'Between'],
+  in: ['属于', 'In'],
+  not_in: ['不属于', 'Not in'],
+  contains_any: ['包含任一', 'Contains any'],
+  contains_all: ['包含全部', 'Contains all'],
+  is_null: ['为空', 'Is null'],
+  is_not_null: ['不为空', 'Is not null'],
+  is_empty: ['空文本', 'Is empty'],
+  is_not_empty: ['非空文本', 'Is not empty']
+}
+
 export function filterFieldItems(
   fields: readonly FieldMetadata[],
   labels?: Record<string, string>,

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { getColumnKey } from '#v/utils/columns'
 import type { Column, VColumn } from '#v/types'
@@ -10,29 +10,13 @@ const props = defineProps<{
   onFixCol: (col: Column, fixType: Column['fixed']) => void
   onToggleChecked?: (col: Column) => void
   width?: number
-  onUpdateWidth?: (key: string, width: number) => void
+  disableHide?: boolean
   onFitWidth?: (key: string) => void
   onResetWidth?: (key: string) => void
 }>()
 const { text } = useLibraryLocale()
 const column = computed(() => props.columns.find(col => getColumnKey(col) === props.stgCol.accessorKey))
 const label = computed(() => column.value?.header ?? props.stgCol.accessorKey)
-const minWidth = computed(() => column.value?.minSize ?? 60)
-const maxWidth = computed(() => column.value?.maxSize ?? 600)
-const editingWidth = ref(false)
-const widthDraft = ref('')
-watch(() => props.width, (value) => {
-  if (!editingWidth.value) widthDraft.value = String(value ?? '')
-}, { immediate: true })
-function updateWidth(value: string | number) {
-  widthDraft.value = String(value)
-  const width = Number(value)
-  if (value !== '' && Number.isFinite(width) && width >= minWidth.value && width <= maxWidth.value) props.onUpdateWidth?.(props.stgCol.accessorKey, width)
-}
-function finishWidth() {
-  editingWidth.value = false
-  widthDraft.value = String(props.width ?? '')
-}
 const checked = defineModel<boolean | undefined>('checked', { required: true })
 const menuItems = computed(() => [
   [
@@ -68,46 +52,34 @@ function handleToggleChecked() {
   <div
     v-if="stgCol.accessorKey"
     :data-column-key="stgCol.accessorKey"
-    class="group flex min-h-11 items-center py-px transition-colors"
+    class="group flex min-h-8 items-center gap-2 rounded-md py-0.5 pe-1.5 ps-2.5 transition-colors hover:bg-elevated/70"
     :class="!(checked ?? true) && 'text-neutral-400 dark:text-neutral-500'"
   >
-    <UIcon name="i-lucide-grip-vertical" class="col-settings-handle size-4 shrink-0 cursor-move" />
-    <span class="text-sm font-medium" :class="onUpdateWidth ? 'min-w-0 flex-1 truncate mx-2' : 'ml-2 mr-12'">
+    <UIcon name="i-lucide-grip-vertical" class="col-settings-handle size-3.5 shrink-0 cursor-move text-dimmed hover:text-highlighted" />
+    <span class="min-w-0 flex-1 truncate text-xs font-medium">
       {{ label }}
     </span>
-    <UInput
-      v-if="onUpdateWidth"
-      :model-value="widthDraft"
-      type="number"
-      size="sm"
-      variant="soft"
-      class="w-20 shrink-0 [&_input]:pe-7"
-      :min="minWidth"
-      :max="maxWidth"
-      :step="10"
-      :aria-label="`${label} ${text('列宽（像素）', 'column width in pixels')}`"
-      @focus="editingWidth = true"
-      @update:model-value="updateWidth"
-      @blur="finishWidth"
-      @keydown.enter="($event.target as HTMLInputElement).blur()"
+    <span
+      v-if="width != null"
+      class="shrink-0 text-[11px] tabular-nums text-dimmed"
+      :class="checked === false && 'opacity-60'"
     >
-      <template #trailing>
-        <span class="text-xs text-dimmed">px</span>
-      </template>
-    </UInput>
-    <div class="ml-1 flex shrink-0 items-center gap-0.5">
-      <UTooltip :text="(checked ?? true) ? text('隐藏该列', 'Hide column') : text('显示该列', 'Show column')">
+      {{ width }}px
+    </span>
+    <div class="flex shrink-0 items-center gap-0.5">
+      <UTooltip :text="disableHide ? text('至少保留一列显示', 'Keep at least one column visible') : (checked ?? true) ? text('隐藏该列', 'Hide column') : text('显示该列', 'Show column')">
         <UButton
           :icon="(checked ?? true) ? 'i-lucide-eye' : 'i-lucide-eye-off'"
-          :aria-label="(checked ?? true) ? text('隐藏该列', 'Hide column') : text('显示该列', 'Show column')"
+          :aria-label="disableHide ? text('至少保留一列显示', 'Keep at least one column visible') : (checked ?? true) ? text('隐藏该列', 'Hide column') : text('显示该列', 'Show column')"
+          :disabled="disableHide"
           variant="ghost"
-          size="sm"
+          size="xs"
           color="neutral"
           @click="handleToggleChecked"
         />
       </UTooltip>
       <UDropdownMenu
-        size="sm"
+        size="xs"
         :items="menuItems"
         :content="{ align: 'end' }"
       >
@@ -115,7 +87,7 @@ function handleToggleChecked() {
           icon="i-lucide-ellipsis"
           :aria-label="text('列操作', 'Column actions')"
           variant="ghost"
-          size="sm"
+          size="xs"
           color="neutral"
         />
       </UDropdownMenu>

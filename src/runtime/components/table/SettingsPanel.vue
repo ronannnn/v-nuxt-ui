@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
-defineProps<{ title: string, description: string, resetLabel: string }>()
+defineProps<{ title: string, description: string, resetLabel: string, resetDisabled?: boolean }>()
 const emit = defineEmits<{ reset: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { text } = useLibraryLocale()
@@ -18,7 +18,7 @@ const { text } = useLibraryLocale()
     :close="{ size: 'sm' }"
     inset
     side="right"
-    class="table-settings-panel sm:max-w-xl"
+    class="table-settings-panel sm:max-w-md"
   >
     <template #body>
       <div class="flex min-h-0 flex-1 flex-col">
@@ -32,6 +32,7 @@ const { text } = useLibraryLocale()
           color="neutral"
           variant="outline"
           icon="i-lucide-rotate-ccw"
+          :disabled="resetDisabled"
           :label="resetLabel"
           @click="emit('reset')"
         />
