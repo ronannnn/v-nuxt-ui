@@ -8,7 +8,10 @@ export type DndProps<T> = {
   chosenClass?: string
   dragClass?: string
   ghostClass?: string
+  fallbackClass?: string
   forceFallback?: boolean
+  fallbackOnBody?: boolean
+  emptyInsertThreshold?: number
   clone?: (model: T) => T
   onAdd?: (event: SortableEvent) => void
   onEnd?: (event: SortableEvent) => void
