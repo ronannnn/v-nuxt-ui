@@ -37,7 +37,7 @@ import { useResourceTableQueryPreferences, type AppliedTableQuery } from '#v/com
 import { useResourceTableColumns } from '#v/composables/table/useResourceTableColumns'
 import { useResourceTableActions } from '#v/composables/table/useResourceTableActions'
 import { useTableScrollEdges } from '#v/composables/table/useTableScrollEdges'
-import TablePagination from './Pagination.vue'
+import TablePagination from './pagination/Pagination.vue'
 import SortEditor from './query/sort/Editor.vue'
 import { tableControlHeight, type TableDensity } from '#v/constants/tableSizes'
 import TableColumnSettings from './ColumnSettings.vue'
@@ -103,6 +103,19 @@ const emit = defineEmits<{
   detail: [row: T]
   loaded: [permission: ResourcePermission]
 }>()
+const tableControlStyle = { fixed: true, ui: { base: 'text-xs' } }
+const tableTheme = {
+  input: tableControlStyle,
+  inputDate: tableControlStyle,
+  inputMenu: tableControlStyle,
+  inputNumber: tableControlStyle,
+  inputTags: tableControlStyle,
+  inputTime: tableControlStyle,
+  pinInput: tableControlStyle,
+  select: tableControlStyle,
+  selectMenu: tableControlStyle,
+  textarea: tableControlStyle
+}
 const { text } = useLibraryLocale()
 const toast = useToast()
 const state = useResourceQuery<T>(
@@ -221,6 +234,7 @@ const displaySettings = useTableDisplaySettings()
 const tableAppearance = useTableAppearance()
 const effectiveButtonSize = computed(() => tableAppearance.value.size)
 const effectivePaginationSize = computed(() => props.paginationSize ?? 'xs')
+const pageSizeOptions = computed(() => [10, 20, 50, 100].filter(value => value <= (metadata.value?.maxPageSize ?? 500)))
 const effectiveIconSize = computed(() => tableAppearance.value.icon)
 const tableTextClass = computed(() => tableAppearance.value.text)
 const route = useRoute()
@@ -543,6 +557,12 @@ function applyFilters() {
   applyFilterDraft()
   filterOpen.value = false
   refreshFirstPage()
+}
+function updatePageSize(size: number) {
+  if (pageSize.value === size) return
+  resetCursor()
+  page.value = 1
+  pageSize.value = size
 }
 watch([page, pageSize], () => {
   selection.value = {}
@@ -967,583 +987,594 @@ defineExpose({ refresh, state, table, selectedIds })
       '--ui-table-cell-inset': `${tableAppearance.cellInset}px`
     }"
   >
-    <div
-      ref="toolbar"
-      class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 items-center gap-1 border-b border-default px-4 pe-(--resource-toolbar-inset)"
-    >
-      <div class="flex min-w-0 flex-1 items-center">
-        <div v-if="$slots['toolbar-start']" ref="toolbarStart" class="flex shrink-0 items-center">
-          <slot name="toolbar-start" />
-        </div>
-        <h2
-          v-if="title"
-          ref="toolbarTitle"
-          class="w-max min-w-0 truncate text-sm font-semibold text-highlighted"
-          :class="{ 'ms-3': $slots['toolbar-start'] }"
-        >
-          {{ title }}
-        </h2>
-      </div>
+    <UTheme :props="tableTheme">
       <div
-        v-if="can('create') && !readOnly"
-        ref="toolbarCreate"
-        class="flex w-max shrink-0"
-        v-bind="actionAttrs('create')"
+        ref="toolbar"
+        class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 items-center gap-1 border-b border-default px-4 pe-(--resource-toolbar-inset)"
       >
-        <UButton
-          icon="i-lucide-plus"
-          size="sm"
-          :label="text('新建', 'Create')"
-          variant="soft"
-          @click="emit('create')"
-        />
-      </div>
-      <div ref="toolbarRefresh" class="flex w-max shrink-0" v-bind="actionAttrs('refresh')">
-        <UButton
-          icon="i-lucide-refresh-cw"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :loading="loading"
-          :label="text('刷新', 'Refresh')"
-          :aria-label="text('刷新数据', 'Refresh data')"
-          @click="refresh(true)"
-        />
-      </div>
-      <div ref="toolbarFilter" class="flex w-max shrink-0" v-bind="actionAttrs('filter')">
-        <DefineFilterTrigger>
-          <UButton
-            icon="i-lucide-list-filter"
-            size="sm"
-            :color="activeFilterCount ? 'primary' : 'neutral'"
-            variant="ghost"
-            :label="text('查询', 'Filters')"
-            :aria-label="text('查询', 'Filters')"
+        <div class="flex min-w-0 flex-1 items-center">
+          <div v-if="$slots['toolbar-start']" ref="toolbarStart" class="flex shrink-0 items-center">
+            <slot name="toolbar-start" />
+          </div>
+          <h2
+            v-if="title"
+            ref="toolbarTitle"
+            class="w-max min-w-0 truncate text-sm font-semibold text-highlighted"
+            :class="{ 'ms-3': $slots['toolbar-start'] }"
           >
-            <template #trailing>
-              <UBadge
-                v-if="activeFilterCount"
-                :label="String(activeFilterCount)"
-                size="xs"
-                variant="outline"
-                class="pointer-events-none"
-              />
-            </template>
-          </UButton>
-        </DefineFilterTrigger>
-        <QueryAdd
-          v-if="!showFilterEditor"
-          v-model:open="filterPickerOpen"
-          :items="initialFilterItems"
-          :footer-actions="filterMenuActions"
-          :modal="false"
-          :content="{ align: 'end', onCloseAutoFocus: undefined }"
-          @update:open="value => { if (value) orderOpen = false }"
-        >
-          <ReuseFilterTrigger />
-        </QueryAdd>
-        <QueryPanel
-          v-else
-          v-model:open="filterOpen"
-          :width="filterWidth"
-          :title="text('查询', 'Filters')"
-          :close-label="text('关闭查询', 'Close filters')"
-          :apply-label="clearsActiveFilter ? text('清除查询', 'Clear filters') : text('查询', 'Apply filters')"
-          :apply-icon="clearsActiveFilter ? undefined : 'i-lucide-search'"
-          :loading="loading"
-          :dirty="isDraftDirty"
-          show-apply-shortcut
-          :clear-disabled="!rules.length && !hasDraftFilter"
-          :apply-disabled="!canApplyFilter"
-          :empty-state="!rules.length && !hasDraftFilter ? {
-            icon: 'i-lucide-list-filter',
-            title: text('暂无查询条件', 'No filter rules'),
-            description: clearsActiveFilter
-              ? text('清除查询后将显示全部记录。', 'Clear the applied filters to see all records.')
-              : undefined
-          } : undefined"
-          @focus="onFilterAutoFocus"
-          @apply="applyFilters"
-          @clear="resetFilterDraft"
-          @update:open="value => { if (value) orderOpen = false }"
-        >
-          <template #trigger>
-            <ReuseFilterTrigger />
-          </template>
-          <template #above-footer>
-            <SavedGroupBadges
-              v-if="savedFilterNames.length"
-              :names="savedFilterNames"
-              :active-name="activeSavedName"
-              @load="loadNamedFilterGroup"
-              @remove="removeSavedFilterGroup"
-            />
-          </template>
-          <template #footer-actions>
-            <UPopover
-              v-if="hasDraftFilter"
-              v-model:open="filterSaveOpen"
-              :content="{ side: 'bottom', align: 'end', sideOffset: 8 }"
-            >
-              <UButton
-                :size="effectiveButtonSize"
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-bookmark-plus"
-                :label="text('保存查询', 'Save query')"
-                :aria-expanded="filterSaveOpen"
-              />
-              <template #content>
-                <SaveQueryForm
-                  :names="savedFilterNames"
-                  :duplicate-name="activeSavedName"
-                  @save="saveNamedQuery"
-                  @cancel="filterSaveOpen = false"
-                />
-              </template>
-            </UPopover>
-          </template>
-          <template #default="{ addTarget }">
-            <p v-if="draftQuickSummary" class="mb-3 text-xs wrap-anywhere text-muted">
-              {{ draftQuickSummary }}
-            </p>
-            <FilterGroup
-              v-if="filterMetadata"
-              ref="filterGroup"
-              v-model="rules"
-              v-model:logic="ruleLogic"
-              :metadata="filterMetadata"
-              :add-target="addTarget"
-              :field-labels="filterLabels"
-              :field-choices="filterChoices"
-              @keydown.enter="applyFiltersOnEnter"
-            />
-          </template>
-        </QueryPanel>
-      </div>
-      <div ref="toolbarSort" class="flex w-max shrink-0" v-bind="actionAttrs('sort')">
-        <SortEditor
-          v-model:open="orderOpen"
-          :model-value="sort"
-          :fields="orderOptions"
-          :highlighted-field="highlightedSortField"
-          :loading="loading"
-          @update:open="value => { if (value) { filterOpen = false; filterPickerOpen = false } }"
-          @update:model-value="value => { sort = value; refreshFirstPage() }"
-        />
-      </div>
-      <div ref="toolbarEnd" class="flex shrink-0 items-center gap-1">
-        <TableSettingsPanel
-          v-model:open="settingsOpen"
-          :title="text('表格设置', 'Table settings')"
-          :description="text('应用于所有表格，修改自动保存。', 'Applies to all tables. Changes save automatically.')"
-          :reset-label="text('重置设置', 'Reset settings')"
-          :reset-disabled="isDisplayAtDefault"
-          @reset="displaySettings = { ...defaultTableDisplaySettings }"
-        >
-          <ScrollArea class="min-h-0 flex-1" :enable-horizontal="false">
-            <TableDisplaySettings v-model="displaySettings" class="min-h-full bg-muted/40 p-5" />
-          </ScrollArea>
-        </TableSettingsPanel>
-        <TableColumnSettings
-          v-model:open="columnsOpen"
-          :columns="baseColumns"
-          :settings="settingsColumns"
-          :widths="settingsColumnWidths"
-          :denied="deniedColumns"
-          :reset-disabled="isDefaultColumnSettings"
-          @reset="resetColumnSettings"
-          @group="updateColumnGroup"
-          @pin="fixColumn"
-          @visibility="toggleColumn"
-          @fit-width="fitColumnWidth"
-          @reset-width="resetColumnWidth"
-        />
-        <slot
-          name="toolbar-end"
-          :actions="toolbarActions"
-          :action-groups="moreActions"
-          size="sm"
-        >
-          <UDropdownMenu
-            v-model:open="toolbarMenuOpen"
-            :size="effectiveButtonSize"
-            :items="moreActions"
-            :content="{ align: 'end', onCloseAutoFocus: onToolbarMenuClose }"
-            :ui="resourceTableMenuUi"
-          >
-            <UButton
-              icon="i-lucide-ellipsis"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              class="w-(--resource-toolbar-control-height) justify-center"
-              :aria-label="hiddenColumnCount > 0 ? text(`更多操作（已隐藏 ${hiddenColumnCount} 列）`, `More actions (${hiddenColumnCount} columns hidden)`) : text('更多操作', 'More actions')"
-              :title="hiddenColumnCount > 0 ? text(`已隐藏 ${hiddenColumnCount} 列`, `${hiddenColumnCount} columns hidden`) : undefined"
-            />
-            <template #columns-trailing>
-              <UBadge
-                v-if="hiddenColumnCount > 0"
-                :label="text(`${hiddenColumnCount} 隐藏`, `${hiddenColumnCount} hidden`)"
-                color="neutral"
-                variant="subtle"
-                size="md"
-              />
-            </template>
-          </UDropdownMenu>
-        </slot>
-      </div>
-    </div>
-    <QuickFilters
-      v-if="showRecordSearch || quickFields.length"
-      ref="quickFilterControls"
-      :search="showRecordSearch ? appliedSnapshot.search : undefined"
-      :fields="quickFields"
-      :rules="appliedSnapshot.quickRules"
-      @search="value => { if (setQuickSearch(value)) void refreshFirstPage() }"
-      @filter="(field, value) => { if (setQuickFilter(field, value)) void refreshFirstPage() }"
-    />
-    <ActiveFilterBar
-      :rule-logic="activeRuleLogic"
-      :chips="activeFilterChips"
-      :sort="sort"
-      :field-labels="filterLabels"
-      :disabled="loading"
-      @remove-chip="chip => { if (removeActiveFilterChip(chip)) void refreshFirstPage() }"
-      @edit-filter="editActiveFilter"
-      @remove-sort="field => { sort = sort.filter(item => item.field !== field); refreshFirstPage() }"
-      @edit-sort="openSortField"
-      @clear-all="() => { sort = []; clearFilters() }"
-    />
-    <UAlert
-      v-if="operationError && !confirmOpen"
-      color="error"
-      variant="soft"
-      :title="operationError"
-      class="m-4"
-    />
-    <div
-      v-if="error"
-      class="flex min-h-64 flex-col items-center justify-center gap-3 p-8"
-      role="alert"
-    >
-      <UIcon name="i-lucide-circle-alert" class="size-8 text-error" />
-      <h3 class="font-medium">
-        {{ text("无法加载数据", "Unable to load data") }}
-      </h3>
-      <p class="text-sm text-muted">
-        {{ error.message }}
-      </p>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('重试', 'Try again')"
-        @click="refresh(true)"
-      />
-    </div>
-    <div
-      v-else
-      ref="tableContainer"
-      class="relative min-h-0 overflow-hidden"
-      :class="fill ? 'flex flex-1 flex-col' : (loading && !items.length ? 'min-h-64' : '')"
-      @pointerdown="onHeaderPointerDown"
-      @dblclick="handleTableDblclick"
-    >
-      <UContextMenu :items="contextMenuItems" :size="effectiveButtonSize">
-        <ScrollArea
-          :viewport-class="fill ? undefined : 'max-h-[640px]'"
-          class="min-h-0"
-          @contextmenu.capture="handleNonRowContextmenu"
-        >
-          <UTable
-            ref="table"
-            v-model:row-selection="selection"
-            v-model:expanded="expanded"
-            v-model:column-visibility="visibility"
-            v-model:column-pinning="pinning"
-            v-model:column-order="order"
-            v-model:column-sizing="sizing"
-            role="region"
-            tabindex="0"
-            :aria-label="title ?? text('数据表', 'Data table')"
-            :column-sizing-options="{ enableColumnResizing: displaySettings.resizable, columnResizeMode: 'onChange' }"
-            :data="tableRows"
-            :get-sub-rows="tree ? row => row.subRows : undefined"
-            :columns="columns"
-            :default-column="defaultColumn"
-            :get-row-id="(row) => String(rowIdOf(row))"
-            :loading="loading"
-            :sorting-options="{ manualSorting: true }"
-            :sticky="displaySettings.sticky"
-            :on-select="rowClickAction ? handleRowSelect : undefined"
-            :on-contextmenu="onRowContextmenu"
-            :ui="{
-              root: 'relative overflow-clip focus-visible:outline-none',
-              base: 'table-fixed !min-w-0 w-(--resource-table-width)',
-              thead: '!bg-default !backdrop-blur-none',
-              tbody: 'divide-y-0',
-              tr: 'group transition-none',
-              th: `bg-default border-b px-0 py-0 h-(--ui-table-header-height) ${tableAppearance.text}`,
-              td: `px-(--ui-table-cell-inset) transition-colors group-data-[selected=true]:bg-muted group-data-[selected=true]:transition-none h-(--resource-row-height) [&:not([data-pinned=left]):not([data-pinned=right])]:overflow-hidden text-ellipsis py-0 ${tableAppearance.text} group-has-[td:not(:empty)]:border-b`
-            }"
-            :style="{ '--resource-table-width': `${tableWidth}px` }"
-            :class="pinnedShadowClasses"
-          >
-            <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end'].includes(name))" :key="name" #[name]="slotProps">
-              <slot :name="name" v-bind="slotProps || {}" />
-            </template>
-            <template v-if="expandable && !tree" #expanded="{ row }">
-              <div
-                class="resource-table-expansion sticky left-0 min-w-0 bg-default p-4"
-                :style="viewportWidth ? { width: `${viewportWidth}px` } : { width: '100%' }"
-              >
-                <div data-expand-row>
-                  <slot name="expanded" :row="row" />
-                </div>
-              </div>
-            </template>
-            <template #actions-cell="{ row }">
-              <div class="flex w-full items-center gap-0.5" :class="showRowQuickActions ? 'justify-end pe-1.5' : 'justify-center'">
-                <template v-if="showRowQuickActions">
-                  <UTooltip :text="text('查看详情', 'View details')">
-                    <UButton
-                      icon="i-lucide-eye"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
-                      :aria-label="text('查看详情', 'View details')"
-                      @click.stop="emit('detail', row.original)"
-                    />
-                  </UTooltip>
-                  <UTooltip v-if="hasQuickEdit" :text="text('编辑记录', 'Edit record')">
-                    <UButton
-                      icon="i-lucide-pencil"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
-                      :aria-label="text('编辑记录', 'Edit record')"
-                      @click.stop="emit('edit', row.original)"
-                    />
-                  </UTooltip>
-                </template>
-                <UDropdownMenu
-                  :size="effectiveButtonSize"
-                  :items="rowActions(row.original)"
-                  :content="{ align: 'end' }"
-                >
-                  <UButton
-                    icon="i-lucide-ellipsis"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    class="max-h-[calc(var(--resource-row-height)-1px)] justify-center"
-                    :aria-label="text('行操作', 'Row actions')"
-                  />
-                </UDropdownMenu>
-              </div>
-            </template>
-            <template #empty>
-              <span class="sr-only">{{ activeFilterCount ? text('没有匹配的记录', 'No matching records') : text('暂无数据', 'No data yet') }}</span>
-            </template>
-          </UTable>
-        </ScrollArea>
-      </UContextMenu>
-      <template v-if="resizeGuide">
-        <div
-          class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-full bg-primary"
-          :style="{ left: `${resizeGuide.left}px` }"
-        />
-        <span
-          class="pointer-events-none absolute top-1.5 z-30 -translate-x-1/2 rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-inverted shadow-xs"
-          :style="{ left: `${resizeGuide.pillLeft}px` }"
-        >
-          {{ resizeGuide.width }}px
-        </span>
-      </template>
-      <template v-if="headerDragGuide">
-        <div
-          class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-1/2 bg-primary"
-          :style="{ left: `${headerDragGuide.left}px` }"
-        />
-        <span
-          class="pointer-events-none absolute top-1.5 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-primary px-2 py-0.5 text-[11px] font-medium text-inverted shadow-xs"
-          :style="{ left: `${Math.min(Math.max(headerDragGuide.left, 48), (viewportWidth || 240) - 48)}px` }"
-        >
-          {{ headerDragGuide.label }}
-        </span>
-      </template>
-      <div
-        v-if="loading && !items.length"
-        class="pointer-events-none absolute inset-x-0 bottom-0 top-(--ui-table-header-height) z-10 overflow-hidden bg-default/80"
-        aria-hidden="true"
-      >
-        <div
-          v-for="rowIndex in 6"
-          :key="rowIndex"
-          class="flex items-center gap-4 border-b border-default/60 px-4"
-          :style="{ height: 'var(--resource-row-height)' }"
-        >
-          <USkeleton class="h-3.5 w-8 shrink-0" />
-          <USkeleton class="h-3.5 w-1/4" />
-          <USkeleton class="h-3.5 w-1/3" />
-          <USkeleton class="ms-auto h-3.5 w-20" />
+            {{ title }}
+          </h2>
         </div>
-      </div>
-      <div v-else-if="!loading && !items.length" class="absolute inset-x-0 bottom-0 top-(--ui-table-header-height) flex items-center justify-center pointer-events-none">
-        <div class="flex max-w-sm flex-col items-center gap-3 px-6 py-8 text-center pointer-events-auto">
-          <UIcon :name="activeFilterCount ? 'i-lucide-search-x' : 'i-lucide-inbox'" class="size-8 text-dimmed" />
-          <h3 class="text-sm font-medium">
-            {{ activeFilterCount ? text('没有匹配的记录', 'No matching records') : text('暂无数据', 'No data yet') }}
-          </h3>
-          <p class="text-xs text-muted">
-            {{
-              activeFilterCount
-                ? text('试着调整查询条件，或清除条件查看全部记录', 'Adjust filters or clear them to see all records')
-                : can('create') && !readOnly
-                  ? text('当前列表还没有记录，点击下方按钮新建第一条。', 'No records yet. Create your first record to get started.')
-                  : text('当前列表还没有可展示的记录。', 'There are no records to display yet.')
-            }}
-          </p>
+        <div
+          v-if="can('create') && !readOnly"
+          ref="toolbarCreate"
+          class="flex w-max shrink-0"
+          v-bind="actionAttrs('create')"
+        >
           <UButton
-            v-if="activeFilterCount"
-            :size="effectiveButtonSize"
-            color="neutral"
-            variant="outline"
-            :label="text('清除查询', 'Clear filters')"
-            @click="clearFilters"
-          />
-          <UButton
-            v-else-if="can('create') && !readOnly"
-            :size="effectiveButtonSize"
-            color="neutral"
-            variant="outline"
             icon="i-lucide-plus"
+            size="sm"
             :label="text('新建', 'Create')"
+            variant="soft"
             @click="emit('create')"
           />
         </div>
-      </div>
-      <BulkActionBar
-        :selected="selectedIds.length"
-        :total="items.length"
-        :table-height="tableHeight"
-        :in-flow="!fill && !verticalOverflow"
-        :loading="loading"
-        :busy="busy"
-        :copied="copied"
-        :exporting="exporting && !exportingQuery"
-        :can-copy="canCopySelected"
-        :can-export="canExportSelected"
-        :can-delete="canBulkDelete"
-        :selection-items="bulkSelectionMenuItems"
-        :export-items="exportSelectedMenuItems"
-        :more-items="bulkMoreMenuItems"
-        @copy="copySelectedRows"
-        @delete="askDelete(selectedIds)"
-        @clear="clearBulkSelection"
-      />
-    </div>
-    <TablePagination
-      :hide-pagination="tree"
-      :icon-size="iconSize"
-      :size="effectivePaginationSize"
-      :data="items"
-      :selected-ids="selectedIds"
-      :page-num="page"
-      :page-size="pageSize"
-      :total="total ?? 0"
-      :fetching="loading"
-      :mode="activePaginationMode"
-      :has-prev-cursor="cursorStack.length > 0"
-      :has-next-cursor="Boolean(pageInfo?.hasMore && pageInfo?.nextCursor)"
-      :on-prev-cursor="onPrevCursor"
-      :on-next-cursor="onNextCursor"
-      :on-update-page="value => { page = value }"
-      :page-size-dropdown-menu-items="[10, 20, 50, 100].filter(value => value <= (metadata?.maxPageSize ?? 500)).map(value => ({ label: `${value} / ${text('页', 'page')}`, type: 'checkbox' as const, checked: pageSize === value, onSelect: () => { resetCursor(); page = 1; pageSize = value } }))"
-      class="shrink-0"
-    >
-      <template v-if="exportingQuery && showQueryExportProgress" #status>
-        <div class="flex w-full min-w-0 items-center justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-2 text-muted" role="status">
-            <UIcon name="i-lucide-loader-circle" class="size-3.5 shrink-0 text-primary motion-safe:animate-spin" />
-            <span class="truncate">{{ text(`正在导出查询结果 · 已读取 ${exportCount} 条`, `Exporting matching results · ${exportCount} rows read`) }}</span>
-          </div>
+        <div ref="toolbarRefresh" class="flex w-max shrink-0" v-bind="actionAttrs('refresh')">
           <UButton
-            size="xs"
+            icon="i-lucide-refresh-cw"
             color="neutral"
             variant="ghost"
-            :label="text('取消导出', 'Cancel export')"
-            @click="cancelExport"
+            size="sm"
+            :loading="loading"
+            :label="text('刷新', 'Refresh')"
+            :aria-label="text('刷新数据', 'Refresh data')"
+            @click="refresh(true)"
           />
         </div>
-      </template>
-    </TablePagination>
-    <UModal
-      v-model:open="viewSaveOpen"
-      :title="text('保存当前视图', 'Save current view')"
-      :description="text('保存当前已生效的关键词、筛选、排序，以及列的显隐、顺序、宽度和固定位置。', 'Save the applied keyword, filters, sorting, and the visibility, order, width, and pinning of columns.')"
-      :ui="{ content: 'max-w-lg', body: 'p-4 sm:p-5' }"
-    >
-      <template #body>
-        <SaveQueryForm
-          view
-          :names="viewNames"
-          @save="saveView"
-          @cancel="viewSaveOpen = false"
-        >
-          <SavedViewPreview
-            v-if="pendingView"
-            :filters="pendingView.snapshot.filters"
-            :sort="pendingView.snapshot.sort"
-            :columns="pendingView.snapshot.columns"
-            :column-labels="pendingView.labels"
-            :widths="pendingView.widths"
-            :field-labels="filterLabels"
-            :filter-choices="filterChoices"
-          />
-        </SaveQueryForm>
-      </template>
-    </UModal>
-    <UModal
-      v-model:open="viewManagerOpen"
-      :title="text('已保存视图', 'Saved views')"
-      :description="text('选择要应用到此表格的视图。', 'Choose a view to apply to this table.')"
-      :ui="{ content: 'max-w-sm', body: 'max-h-[50vh] overflow-y-auto' }"
-    >
-      <template #body>
-        <ul class="divide-y divide-default">
-          <li v-for="view in savedViews" :key="view.name" class="flex min-w-0 items-center gap-2 py-1">
+        <div ref="toolbarFilter" class="flex w-max shrink-0" v-bind="actionAttrs('filter')">
+          <DefineFilterTrigger>
             <UButton
-              color="neutral"
+              icon="i-lucide-list-filter"
+              size="sm"
+              :color="activeFilterCount ? 'primary' : 'neutral'"
               variant="ghost"
-              icon="i-lucide-bookmark"
-              class="min-w-0 flex-1"
-              :disabled="loading"
-              :aria-label="`${text('应用视图', 'Apply view')} ${view.name}`"
-              @click="applyView(view)"
+              :label="text('查询', 'Filters')"
+              :aria-label="text('查询', 'Filters')"
             >
-              <span class="min-w-0 truncate">{{ view.name }}</span>
+              <template #trailing>
+                <UBadge
+                  v-if="activeFilterCount"
+                  :label="String(activeFilterCount)"
+                  size="xs"
+                  variant="outline"
+                  class="pointer-events-none"
+                />
+              </template>
             </UButton>
+          </DefineFilterTrigger>
+          <QueryAdd
+            v-if="!showFilterEditor"
+            v-model:open="filterPickerOpen"
+            :items="initialFilterItems"
+            :footer-actions="filterMenuActions"
+            :modal="false"
+            :content="{ align: 'end', onCloseAutoFocus: undefined }"
+            @update:open="value => { if (value) orderOpen = false }"
+          >
+            <ReuseFilterTrigger />
+          </QueryAdd>
+          <QueryPanel
+            v-else
+            v-model:open="filterOpen"
+            :width="filterWidth"
+            :title="text('查询', 'Filters')"
+            :close-label="text('关闭查询', 'Close filters')"
+            :apply-label="clearsActiveFilter ? text('清除查询', 'Clear filters') : text('查询', 'Apply filters')"
+            :apply-icon="clearsActiveFilter ? undefined : 'i-lucide-search'"
+            :loading="loading"
+            :dirty="isDraftDirty"
+            show-apply-shortcut
+            :clear-disabled="!rules.length && !hasDraftFilter"
+            :apply-disabled="!canApplyFilter"
+            :empty-state="!rules.length && !hasDraftFilter ? {
+              icon: 'i-lucide-list-filter',
+              title: text('暂无查询条件', 'No filter rules'),
+              description: clearsActiveFilter
+                ? text('清除查询后将显示全部记录。', 'Clear the applied filters to see all records.')
+                : undefined
+            } : undefined"
+            @focus="onFilterAutoFocus"
+            @apply="applyFilters"
+            @clear="resetFilterDraft"
+            @update:open="value => { if (value) orderOpen = false }"
+          >
+            <template #trigger>
+              <ReuseFilterTrigger />
+            </template>
+            <template #above-footer>
+              <SavedGroupBadges
+                v-if="savedFilterNames.length"
+                :names="savedFilterNames"
+                :active-name="activeSavedName"
+                @load="loadNamedFilterGroup"
+                @remove="removeSavedFilterGroup"
+              />
+            </template>
+            <template #footer-actions>
+              <UPopover
+                v-if="hasDraftFilter"
+                v-model:open="filterSaveOpen"
+                :content="{ side: 'bottom', align: 'end', sideOffset: 8 }"
+              >
+                <UButton
+                  :size="effectiveButtonSize"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-bookmark-plus"
+                  :label="text('保存查询', 'Save query')"
+                  :aria-expanded="filterSaveOpen"
+                />
+                <template #content>
+                  <SaveQueryForm
+                    :names="savedFilterNames"
+                    :duplicate-name="activeSavedName"
+                    @save="saveNamedQuery"
+                    @cancel="filterSaveOpen = false"
+                  />
+                </template>
+              </UPopover>
+            </template>
+            <template #default="{ addTarget }">
+              <p v-if="draftQuickSummary" class="mb-3 text-xs wrap-anywhere text-muted">
+                {{ draftQuickSummary }}
+              </p>
+              <FilterGroup
+                v-if="filterMetadata"
+                ref="filterGroup"
+                v-model="rules"
+                v-model:logic="ruleLogic"
+                :metadata="filterMetadata"
+                :add-target="addTarget"
+                :field-labels="filterLabels"
+                :field-choices="filterChoices"
+                @keydown.enter="applyFiltersOnEnter"
+              />
+            </template>
+          </QueryPanel>
+        </div>
+        <div ref="toolbarSort" class="flex w-max shrink-0" v-bind="actionAttrs('sort')">
+          <SortEditor
+            v-model:open="orderOpen"
+            :model-value="sort"
+            :fields="orderOptions"
+            :highlighted-field="highlightedSortField"
+            :loading="loading"
+            @update:open="value => { if (value) { filterOpen = false; filterPickerOpen = false } }"
+            @update:model-value="value => { sort = value; refreshFirstPage() }"
+          />
+        </div>
+        <div ref="toolbarEnd" class="flex shrink-0 items-center gap-1">
+          <TableSettingsPanel
+            v-model:open="settingsOpen"
+            :title="text('表格设置', 'Table settings')"
+            :description="text('应用于所有表格，修改自动保存。', 'Applies to all tables. Changes save automatically.')"
+            :reset-label="text('重置设置', 'Reset settings')"
+            :reset-disabled="isDisplayAtDefault"
+            @reset="displaySettings = { ...defaultTableDisplaySettings }"
+          >
+            <ScrollArea class="min-h-0 flex-1" :enable-horizontal="false">
+              <TableDisplaySettings v-model="displaySettings" class="min-h-full bg-muted/40 p-5" />
+            </ScrollArea>
+          </TableSettingsPanel>
+          <TableColumnSettings
+            v-model:open="columnsOpen"
+            :columns="baseColumns"
+            :settings="settingsColumns"
+            :widths="settingsColumnWidths"
+            :denied="deniedColumns"
+            :reset-disabled="isDefaultColumnSettings"
+            @reset="resetColumnSettings"
+            @group="updateColumnGroup"
+            @pin="fixColumn"
+            @visibility="toggleColumn"
+            @fit-width="fitColumnWidth"
+            @reset-width="resetColumnWidth"
+          />
+          <slot
+            name="toolbar-end"
+            :actions="toolbarActions"
+            :action-groups="moreActions"
+            size="sm"
+          >
+            <UDropdownMenu
+              v-model:open="toolbarMenuOpen"
+              :size="effectiveButtonSize"
+              :items="moreActions"
+              :content="{ align: 'end', onCloseAutoFocus: onToolbarMenuClose }"
+              :ui="resourceTableMenuUi"
+            >
+              <UButton
+                icon="i-lucide-ellipsis"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                class="w-(--resource-toolbar-control-height) justify-center"
+                :aria-label="hiddenColumnCount > 0 ? text(`更多操作（已隐藏 ${hiddenColumnCount} 列）`, `More actions (${hiddenColumnCount} columns hidden)`) : text('更多操作', 'More actions')"
+                :title="hiddenColumnCount > 0 ? text(`已隐藏 ${hiddenColumnCount} 列`, `${hiddenColumnCount} columns hidden`) : undefined"
+              />
+              <template #columns-trailing>
+                <UBadge
+                  v-if="hiddenColumnCount > 0"
+                  :label="text(`${hiddenColumnCount} 隐藏`, `${hiddenColumnCount} hidden`)"
+                  color="neutral"
+                  variant="subtle"
+                  size="md"
+                />
+              </template>
+            </UDropdownMenu>
+          </slot>
+        </div>
+      </div>
+      <QuickFilters
+        v-if="showRecordSearch || quickFields.length"
+        ref="quickFilterControls"
+        :search="showRecordSearch ? appliedSnapshot.search : undefined"
+        :fields="quickFields"
+        :rules="appliedSnapshot.quickRules"
+        @search="value => { if (setQuickSearch(value)) void refreshFirstPage() }"
+        @filter="(field, value) => { if (setQuickFilter(field, value)) void refreshFirstPage() }"
+      />
+      <ActiveFilterBar
+        :rule-logic="activeRuleLogic"
+        :chips="activeFilterChips"
+        :sort="sort"
+        :field-labels="filterLabels"
+        :disabled="loading"
+        @remove-chip="chip => { if (removeActiveFilterChip(chip)) void refreshFirstPage() }"
+        @edit-filter="editActiveFilter"
+        @remove-sort="field => { sort = sort.filter(item => item.field !== field); refreshFirstPage() }"
+        @edit-sort="openSortField"
+        @clear-all="() => { sort = []; clearFilters() }"
+      />
+      <UAlert
+        v-if="operationError && !confirmOpen"
+        color="error"
+        variant="soft"
+        :title="operationError"
+        class="m-4"
+      />
+      <div
+        v-if="error"
+        class="flex min-h-64 flex-col items-center justify-center gap-3 p-8"
+        role="alert"
+      >
+        <UIcon name="i-lucide-circle-alert" class="size-8 text-error" />
+        <h3 class="font-medium">
+          {{ text("无法加载数据", "Unable to load data") }}
+        </h3>
+        <p class="text-sm text-muted">
+          {{ error.message }}
+        </p>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :label="text('重试', 'Try again')"
+          @click="refresh(true)"
+        />
+      </div>
+      <div
+        v-else
+        ref="tableContainer"
+        class="relative min-h-0 overflow-hidden"
+        :class="fill ? 'flex flex-1 flex-col' : (loading && !items.length ? 'min-h-64' : '')"
+        @pointerdown="onHeaderPointerDown"
+        @dblclick="handleTableDblclick"
+      >
+        <UContextMenu :items="contextMenuItems" :size="effectiveButtonSize">
+          <ScrollArea
+            :viewport-class="fill ? undefined : 'max-h-[640px]'"
+            class="min-h-0"
+            @contextmenu.capture="handleNonRowContextmenu"
+          >
+            <UTable
+              ref="table"
+              v-model:row-selection="selection"
+              v-model:expanded="expanded"
+              v-model:column-visibility="visibility"
+              v-model:column-pinning="pinning"
+              v-model:column-order="order"
+              v-model:column-sizing="sizing"
+              role="region"
+              tabindex="0"
+              :aria-label="title ?? text('数据表', 'Data table')"
+              :column-sizing-options="{ enableColumnResizing: displaySettings.resizable, columnResizeMode: 'onChange' }"
+              :data="tableRows"
+              :get-sub-rows="tree ? row => row.subRows : undefined"
+              :columns="columns"
+              :default-column="defaultColumn"
+              :get-row-id="(row) => String(rowIdOf(row))"
+              :loading="loading"
+              :sorting-options="{ manualSorting: true }"
+              :sticky="displaySettings.sticky"
+              :on-select="rowClickAction ? handleRowSelect : undefined"
+              :on-contextmenu="onRowContextmenu"
+              :ui="{
+                root: 'relative overflow-clip focus-visible:outline-none',
+                base: 'table-fixed !min-w-0 w-(--resource-table-width)',
+                thead: '!bg-default !backdrop-blur-none',
+                tbody: 'divide-y-0',
+                tr: 'group transition-none',
+                th: `bg-default border-b px-0 py-0 h-(--ui-table-header-height) ${tableAppearance.text}`,
+                td: `px-(--ui-table-cell-inset) transition-colors group-data-[selected=true]:bg-muted group-data-[selected=true]:transition-none h-(--resource-row-height) [&:not([data-pinned=left]):not([data-pinned=right])]:overflow-hidden text-ellipsis py-0 ${tableAppearance.text} group-has-[td:not(:empty)]:border-b`
+              }"
+              :style="{ '--resource-table-width': `${tableWidth}px` }"
+              :class="pinnedShadowClasses"
+            >
+              <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'footer-summary'].includes(name))" :key="name" #[name]="slotProps">
+                <slot :name="name" v-bind="slotProps || {}" />
+              </template>
+              <template v-if="expandable && !tree" #expanded="{ row }">
+                <div
+                  class="resource-table-expansion sticky left-0 min-w-0 bg-default p-4"
+                  :style="viewportWidth ? { width: `${viewportWidth}px` } : { width: '100%' }"
+                >
+                  <div data-expand-row>
+                    <slot name="expanded" :row="row" />
+                  </div>
+                </div>
+              </template>
+              <template #actions-cell="{ row }">
+                <div class="flex w-full items-center gap-0.5" :class="showRowQuickActions ? 'justify-end pe-1.5' : 'justify-center'">
+                  <template v-if="showRowQuickActions">
+                    <UTooltip :text="text('查看详情', 'View details')">
+                      <UButton
+                        icon="i-lucide-eye"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                        class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                        :aria-label="text('查看详情', 'View details')"
+                        @click.stop="emit('detail', row.original)"
+                      />
+                    </UTooltip>
+                    <UTooltip v-if="hasQuickEdit" :text="text('编辑记录', 'Edit record')">
+                      <UButton
+                        icon="i-lucide-pencil"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                        class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                        :aria-label="text('编辑记录', 'Edit record')"
+                        @click.stop="emit('edit', row.original)"
+                      />
+                    </UTooltip>
+                  </template>
+                  <UDropdownMenu
+                    :size="effectiveButtonSize"
+                    :items="rowActions(row.original)"
+                    :content="{ align: 'end' }"
+                  >
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      class="max-h-[calc(var(--resource-row-height)-1px)] justify-center"
+                      :aria-label="text('行操作', 'Row actions')"
+                    />
+                  </UDropdownMenu>
+                </div>
+              </template>
+              <template #empty>
+                <span class="sr-only">{{ activeFilterCount ? text('没有匹配的记录', 'No matching records') : text('暂无数据', 'No data yet') }}</span>
+              </template>
+            </UTable>
+          </ScrollArea>
+        </UContextMenu>
+        <template v-if="resizeGuide">
+          <div
+            class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-full bg-primary"
+            :style="{ left: `${resizeGuide.left}px` }"
+          />
+          <span
+            class="pointer-events-none absolute top-1.5 z-30 -translate-x-1/2 rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-inverted shadow-xs"
+            :style="{ left: `${resizeGuide.pillLeft}px` }"
+          >
+            {{ resizeGuide.width }}px
+          </span>
+        </template>
+        <template v-if="headerDragGuide">
+          <div
+            class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-1/2 bg-primary"
+            :style="{ left: `${headerDragGuide.left}px` }"
+          />
+          <span
+            class="pointer-events-none absolute top-1.5 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-primary px-2 py-0.5 text-[11px] font-medium text-inverted shadow-xs"
+            :style="{ left: `${Math.min(Math.max(headerDragGuide.left, 48), (viewportWidth || 240) - 48)}px` }"
+          >
+            {{ headerDragGuide.label }}
+          </span>
+        </template>
+        <div
+          v-if="loading && !items.length"
+          class="pointer-events-none absolute inset-x-0 bottom-0 top-(--ui-table-header-height) z-10 overflow-hidden bg-default/80"
+          aria-hidden="true"
+        >
+          <div
+            v-for="rowIndex in 6"
+            :key="rowIndex"
+            class="flex items-center gap-4 border-b border-default/60 px-4"
+            :style="{ height: 'var(--resource-row-height)' }"
+          >
+            <USkeleton class="h-3.5 w-8 shrink-0" />
+            <USkeleton class="h-3.5 w-1/4" />
+            <USkeleton class="h-3.5 w-1/3" />
+            <USkeleton class="ms-auto h-3.5 w-20" />
+          </div>
+        </div>
+        <div v-else-if="!loading && !items.length" class="absolute inset-x-0 bottom-0 top-(--ui-table-header-height) flex items-center justify-center pointer-events-none">
+          <div class="flex max-w-sm flex-col items-center gap-3 px-6 py-8 text-center pointer-events-auto">
+            <UIcon :name="activeFilterCount ? 'i-lucide-search-x' : 'i-lucide-inbox'" class="size-8 text-dimmed" />
+            <h3 class="text-sm font-medium">
+              {{ activeFilterCount ? text('没有匹配的记录', 'No matching records') : text('暂无数据', 'No data yet') }}
+            </h3>
+            <p class="text-xs text-muted">
+              {{
+                activeFilterCount
+                  ? text('试着调整查询条件，或清除条件查看全部记录', 'Adjust filters or clear them to see all records')
+                  : can('create') && !readOnly
+                    ? text('当前列表还没有记录，点击下方按钮新建第一条。', 'No records yet. Create your first record to get started.')
+                    : text('当前列表还没有可展示的记录。', 'There are no records to display yet.')
+              }}
+            </p>
             <UButton
+              v-if="activeFilterCount"
+              :size="effectiveButtonSize"
+              color="neutral"
+              variant="outline"
+              :label="text('清除查询', 'Clear filters')"
+              @click="clearFilters"
+            />
+            <UButton
+              v-else-if="can('create') && !readOnly"
+              :size="effectiveButtonSize"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-plus"
+              :label="text('新建', 'Create')"
+              @click="emit('create')"
+            />
+          </div>
+        </div>
+        <BulkActionBar
+          :selected="selectedIds.length"
+          :total="items.length"
+          :table-height="tableHeight"
+          :in-flow="!fill && !verticalOverflow"
+          :loading="loading"
+          :busy="busy"
+          :copied="copied"
+          :exporting="exporting && !exportingQuery"
+          :can-copy="canCopySelected"
+          :can-export="canExportSelected"
+          :can-delete="canBulkDelete"
+          :selection-items="bulkSelectionMenuItems"
+          :export-items="exportSelectedMenuItems"
+          :more-items="bulkMoreMenuItems"
+          @copy="copySelectedRows"
+          @delete="askDelete(selectedIds)"
+          @clear="clearBulkSelection"
+        />
+      </div>
+      <TablePagination
+        :hide-pagination="tree"
+        :icon-size="iconSize"
+        :size="effectivePaginationSize"
+        :data="items"
+        :selected-ids="selectedIds"
+        :page-num="page"
+        :page-size="pageSize"
+        :total="total ?? 0"
+        :fetching="loading"
+        :filtered="activeFilterCount > 0"
+        :mode="activePaginationMode"
+        :has-prev-cursor="cursorStack.length > 0"
+        :has-next-cursor="Boolean(pageInfo?.hasMore && pageInfo?.nextCursor)"
+        :on-prev-cursor="onPrevCursor"
+        :on-next-cursor="onNextCursor"
+        :on-update-page="value => { page = value }"
+        :page-size-options="pageSizeOptions"
+        :on-update-page-size="updatePageSize"
+        class="shrink-0"
+      >
+        <template v-if="$slots['footer-summary']" #summary="summary">
+          <slot name="footer-summary" v-bind="summary" />
+        </template>
+        <template v-if="exportingQuery && showQueryExportProgress" #status>
+          <div class="flex min-w-0 items-center gap-0.5 @min-[22rem]:gap-1 @min-[30rem]:gap-2">
+            <div class="flex min-w-0 items-center gap-1.5 text-muted" role="status">
+              <UIcon name="i-lucide-loader-circle" class="hidden size-3.5 shrink-0 text-primary @min-[22rem]:inline-block motion-safe:animate-spin" />
+              <span class="truncate" :title="text(`正在导出查询结果 · 已读取 ${exportCount} 条`, `Exporting matching results · ${exportCount} rows read`)">
+                {{ text('导出中', 'Exporting') }}<span class="sr-only @min-[30rem]:not-sr-only">{{ text(` · 已读取 ${exportCount} 条`, ` · ${exportCount} rows read`) }}</span>
+              </span>
+            </div>
+            <UButton
+              size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-trash-2"
-              :aria-label="`${text('删除视图', 'Delete view')} ${view.name}`"
-              @click="removeView(view.name)"
+              :label="text('取消', 'Cancel')"
+              :aria-label="text('取消导出', 'Cancel export')"
+              class="shrink-0 px-1 @min-[22rem]:px-1.5 @min-[30rem]:px-2"
+              @click="cancelExport"
             />
-          </li>
-        </ul>
-      </template>
-    </UModal>
-    <ResourceTableDeleteModal
-      v-model:open="confirmOpen"
-      :count="deleteIds.length"
-      :busy="busy"
-      :error="operationError"
-      @confirm="remove"
-    />
+          </div>
+        </template>
+      </TablePagination>
+      <UModal
+        v-model:open="viewSaveOpen"
+        :title="text('保存当前视图', 'Save current view')"
+        :description="text('保存当前已生效的关键词、筛选、排序，以及列的显隐、顺序、宽度和固定位置。', 'Save the applied keyword, filters, sorting, and the visibility, order, width, and pinning of columns.')"
+        :ui="{ content: 'max-w-lg', body: 'p-4 sm:p-5' }"
+      >
+        <template #body>
+          <SaveQueryForm
+            view
+            :names="viewNames"
+            @save="saveView"
+            @cancel="viewSaveOpen = false"
+          >
+            <SavedViewPreview
+              v-if="pendingView"
+              :filters="pendingView.snapshot.filters"
+              :sort="pendingView.snapshot.sort"
+              :columns="pendingView.snapshot.columns"
+              :column-labels="pendingView.labels"
+              :widths="pendingView.widths"
+              :field-labels="filterLabels"
+              :filter-choices="filterChoices"
+            />
+          </SaveQueryForm>
+        </template>
+      </UModal>
+      <UModal
+        v-model:open="viewManagerOpen"
+        :title="text('已保存视图', 'Saved views')"
+        :description="text('选择要应用到此表格的视图。', 'Choose a view to apply to this table.')"
+        :ui="{ content: 'max-w-sm', body: 'max-h-[50vh] overflow-y-auto' }"
+      >
+        <template #body>
+          <ul class="divide-y divide-default">
+            <li v-for="view in savedViews" :key="view.name" class="flex min-w-0 items-center gap-2 py-1">
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-bookmark"
+                class="min-w-0 flex-1"
+                :disabled="loading"
+                :aria-label="`${text('应用视图', 'Apply view')} ${view.name}`"
+                @click="applyView(view)"
+              >
+                <span class="min-w-0 truncate">{{ view.name }}</span>
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-trash-2"
+                :aria-label="`${text('删除视图', 'Delete view')} ${view.name}`"
+                @click="removeView(view.name)"
+              />
+            </li>
+          </ul>
+        </template>
+      </UModal>
+      <ResourceTableDeleteModal
+        v-model:open="confirmOpen"
+        :count="deleteIds.length"
+        :busy="busy"
+        :error="operationError"
+        @confirm="remove"
+      />
+    </UTheme>
   </section>
 </template>
 

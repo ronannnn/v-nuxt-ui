@@ -4,7 +4,7 @@ The user's existing styles take precedence. Nuxt UI templates may inform capabil
 
 - Preserve playground/app/app.config.ts: sky/zinc colors, radius, table slots, pinned backgrounds and row hover behavior.
 - Reuse ProLayoutDefault for the example shell, including the existing sidebar, module picker, theme controls and account menu.
-- Table views follow the original TableView/useTableView, TableColumnActionHeader and TablePagination: flat full-width surfaces, existing header height, original row density, separators and outline pagination.
+- Table views follow the original TableView/useTableView, TableColumnActionHeader and TablePagination: flat full-width surfaces, existing header height, original row density, separators and Nuxt UI pagination controls.
 - New resource tables reuse the existing column action header and pagination components; do not introduce separate gray headers, large row padding, rounded card frames or independent global table themes.
 - Preserve existing source styles and user changes. Add capabilities without changing shared visual defaults. Obtain a new explicit design direction before a future style replacement.
 - New chart examples continue using UChart with the existing theme colors. Chinese/English and light/dark functionality remain available.
@@ -45,15 +45,9 @@ The user's existing styles take precedence. Nuxt UI templates may inform capabil
 
 排序与查询共用字段菜单。有条件时使用同样的虚线「添加条件」按钮。
 
-页码输入、每页数量与翻页控件合并在右下角的轻边框组内。左侧信息使用同字号带图标的轻底色块。工具栏控件统一32px高、18px图标；查询新增入口位于字段列表下方。
+工具栏控件统一 32px 高、18px 图标。查询新增入口位于字段列表下方。
 
-分页当前采用用户确认的极简方向：保留原生 UPagination 和 xs 尺寸，默认 ghost，当前页 soft。40px平面底栏不加外框或阴影；页码输入轻底色，每页数量 ghost，辅助设置与翻页控件通过留白及一条细分隔线区分，文字沿用表格的中性色。
-
-分页进一步参考 Carbon 的表尾分区和 Atlassian 的数字导航：总数留左，右侧把每页数量与可编辑当前页合为一个无边框轻底色辅助区，数字导航独立，保留40px底栏、原生xs控件及现有表格主题。
-
-分页按用户新参考调整为导航优先、设置和跳转随后；非当前页保持轻量，当前页使用primary outline。省略号成为原生可搜索页码菜单，仍保持24px原生xs控件和40px表尾，无外层框。
-
-最新分页约定：Naive UI 仅作为布局和视觉层级参考；实现尽量使用 Nuxt UI 原生 variant/size/ui 与 Tailwind 主题类，不保留手写分页CSS皮肤。普通页ghost、当前页outline、前后按钮outline，沿用Nuxt UI圆角、主题色与焦点状态；保留xs尺寸及省略页码菜单。
+表尾保持 40px 平面底栏。左侧在记录总数、匹配条数和查询结果导出进度之间切换。右侧依次是直接输入页码的「跳至」、Nuxt UI 原生 `UPagination` 和「每页 10 行」选择器。窄表格优先保留记录条数，选择器简写为「10 行」。根据表格宽度调整页码和首末页按钮的显示，分页默认尺寸为 `xs`。游标分页显示本页条数并提供前后翻页。左侧状态切换使用短淡入淡出，右侧分页保留原位。
 
 工作台分析界面采用连贯指标带与主次分析面板；不重复页面标题。时间范围与业务入口保留在 shell header。数字使用等宽数字、中性文字，主色只表达数据系列；收入趋势支持面积/折线切换，区域贡献用紧凑环图与同色占比排行。明细表格使用浅底表头、右侧紧凑工作区入口列表。通用 AnalyticsPanel 提供 actions/footer 插槽，BreakdownList 统一金额和占比轨道，StatCard integrated 模式去除独立边框。模拟趋势必须明确标注，不能虚构环比。
 
