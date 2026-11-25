@@ -41,15 +41,18 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   expanded: Ref<true | Record<string, boolean>>
   configurable: ComputedRef<{ key: string, label: string }[]>
   visibility: Ref<Record<string, boolean>>
-  activeFilterCount: ComputedRef<number>
-  sort: Ref<Sort[]>
+  /** @deprecated The more menu no longer controls applied filters or sorting. */
+  activeFilterCount?: ComputedRef<number>
+  /** @deprecated The more menu no longer controls applied filters or sorting. */
+  sort?: Ref<Sort[]>
   overflowed: Ref<Set<string>>
   settingsOpen: Ref<boolean>
   columnsOpen: Ref<boolean>
   can: (action: string) => boolean
   canColumn: (field: string, action: 'view' | 'edit' | 'create' | 'export' | 'filter' | 'sort') => boolean
   refresh: (force?: boolean) => Promise<void>
-  clearFilters: () => void
+  /** @deprecated The more menu no longer clears filters. */
+  clearFilters?: () => void
   showAllColumns?: () => void
   fitAllColumnWidths?: () => void
   viewActions?: () => DropdownMenuItem[]
@@ -365,81 +368,71 @@ export function useResourceTableActions<T extends Record<string, any>>(
   const hasHiddenColumns = computed(() => hiddenColumnCount.value > 0)
 
   const moreActions = computed<DropdownMenuItem[][]>(() => {
-    const source = toValue(options.source)
-    const groups: DropdownMenuItem[][] = [
-      [
-        { type: 'label', label: text('视图', 'View') },
-        ...(options.viewActions?.() ?? []),
-        {
-          label: text('表格设置', 'Table settings'),
-          icon: 'i-lucide-settings-2',
-          onSelect: () => {
-            options.columnsOpen.value = false
-            options.settingsOpen.value = true
-          }
-        },
-        {
-          label: text('列设置', 'Columns'),
-          icon: 'i-lucide-columns-3',
-          slot: 'columns' as const,
-          onSelect: () => {
-            options.settingsOpen.value = false
-            options.columnsOpen.value = true
-          }
-        },
-        ...(options.showAllColumns && hasHiddenColumns.value
-          ? [{
-              label: text('显示全部列', 'Show all columns'),
-              icon: 'i-lucide-eye',
-              onSelect: () => options.showAllColumns?.()
-            }]
-          : []),
-        ...(options.fitAllColumnWidths
-          ? [{
-              label: text('全部适应宽度', 'Fit all column widths'),
-              icon: 'i-lucide-columns-2',
-              onSelect: () => options.fitAllColumnWidths?.()
-            }]
-          : [])
-      ],
-      [
-        { type: 'label', label: text('查询与选择', 'Query and selection') },
-        {
-          label: text('清除查询与排序', 'Clear filters and sorting'),
-          icon: 'i-lucide-list-x',
-          disabled: !options.activeFilterCount.value && !options.sort.value.length,
-          onSelect: () => {
-            options.sort.value = []
-            options.clearFilters()
-          }
-        },
-        ...(selectedIds.value.length
-          ? [{
-              label: text('清除选择', 'Clear selection'),
-              icon: 'i-lucide-square-dashed',
-              onSelect: () => {
-                options.selection.value = {}
-              }
-            }]
-          : []),
-        ...(options.expanded.value === true || Object.values(options.expanded.value).some(Boolean)
-          ? [{
-              label: text('收起全部详情', 'Collapse all details'),
-              icon: 'i-lucide-chevrons-down-up',
-              onSelect: () => {
-                options.expanded.value = {}
-              }
-            }]
-          : [])
-      ]
-    ]
-    if (options.can('export') && source.exportAll) {
-      groups.push([
-        { type: 'label', label: text('导出全部匹配结果', 'Export all matching results') },
-        ...exportFormatItems()
-      ])
+    const groups: DropdownMenuItem[][] = []
+    function addGroup(label: string, actions: DropdownMenuItem[]) {
+      if (actions.length) groups.push([{ type: 'label', label }, ...actions])
     }
-    return overflowActions.value.length ? [overflowActions.value, ...groups] : groups
+
+    addGroup(text('快捷操作', 'Quick actions'), overflowActions.value)
+    addGroup(text('视图', 'Views'), options.viewActions?.() ?? [])
+    addGroup(text('表格布局', 'Table layout'), [
+      {
+        label: text('表格设置', 'Table settings'),
+        icon: 'i-lucide-settings-2',
+        onSelect: () => {
+          options.columnsOpen.value = false
+          options.settingsOpen.value = true
+        }
+      },
+      {
+        label: text('列设置', 'Columns'),
+        icon: 'i-lucide-columns-3',
+        slot: 'columns' as const,
+        onSelect: () => {
+          options.settingsOpen.value = false
+          options.columnsOpen.value = true
+        }
+      },
+      ...(options.showAllColumns && hasHiddenColumns.value
+        ? [{
+            label: text('显示全部列', 'Show all columns'),
+            icon: 'i-lucide-eye',
+            onSelect: () => options.showAllColumns?.()
+          }]
+        : []),
+      ...(options.fitAllColumnWidths
+        ? [{
+            label: text('全部适应宽度', 'Fit all column widths'),
+            icon: 'i-lucide-columns-2',
+            onSelect: () => options.fitAllColumnWidths?.()
+          }]
+        : [])
+    ])
+
+    const recordActions: DropdownMenuItem[] = []
+    if (selectedIds.value.length) {
+      recordActions.push({
+        label: text('清除选择', 'Clear selection'),
+        icon: 'i-lucide-square-dashed',
+        onSelect: () => {
+          options.selection.value = {}
+        }
+      })
+    }
+    if (options.expanded.value === true || Object.values(options.expanded.value).some(Boolean)) {
+      recordActions.push({
+        label: text('收起全部详情', 'Collapse all details'),
+        icon: 'i-lucide-chevrons-down-up',
+        onSelect: () => {
+          options.expanded.value = {}
+        }
+      })
+    }
+    addGroup(text('记录操作', 'Record actions'), recordActions)
+    if (options.can('export') && toValue(options.source).exportAll) {
+      addGroup(text('导出全部匹配结果', 'Export all matching results'), exportFormatItems())
+    }
+    return groups
   })
 
   const toolbarActions = computed(() => moreActions.value.flat().filter(item => item.type !== 'label'))
