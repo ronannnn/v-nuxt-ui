@@ -6,7 +6,8 @@ import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ScrollArea from '#v/components/ScrollArea.vue'
 import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
 import TableSettingsPanel from './SettingsPanel.vue'
-import TableColumnDndList from './column-settings/DndList.vue'
+import FieldSettingsList from './field-settings/FieldSettingsList.vue'
+import ColumnSettingsItem from './column-settings/Item.vue'
 
 const props = defineProps<{
   columns: TableColumn<T>[]
@@ -14,6 +15,7 @@ const props = defineProps<{
   widths: Record<string, number>
   denied: { key: string, label: string }[]
   resetDisabled?: boolean
+  disableFitWidth?: boolean
 }>()
 const emit = defineEmits<{
   reset: []
@@ -60,25 +62,31 @@ function onColumnMove(key: string, fromRegion: ColumnRegion, toRegion: ColumnReg
     <ScrollArea class="min-h-0 flex-1">
       <div class="min-h-full bg-muted/40 p-4">
         <section class="space-y-3">
-          <TableColumnDndList
+          <FieldSettingsList
             v-for="region in regions"
             :key="region.key"
             :region="region.key"
-            :list="region.columns"
+            :count="region.columns.length"
             :data-pinned-region="region.key"
             :name="region.name"
             :empty-description="region.hint"
-            :raw-biz-columns="columns"
-            :column-widths="widths"
-            :visible-count="visibleCount"
-            :on-fit-width="key => emit('fitWidth', key)"
-            :on-reset-width="key => emit('resetWidth', key)"
             :group="dragGroup"
-            handle=".col-settings-handle"
-            :on-fix-col="(column, placement) => emit('pin', column, placement)"
-            :on-toggle-checked="column => emit('visibility', column)"
             @move="onColumnMove"
-          />
+          >
+            <ColumnSettingsItem
+              v-for="column in region.columns"
+              :key="column.accessorKey"
+              :checked="column.checked"
+              :stg-col="column"
+              :columns="columns"
+              :disable-hide="visibleCount <= 1 && column.checked !== false"
+              :on-fix-col="(item, placement) => emit('pin', item, placement)"
+              :on-toggle-checked="item => emit('visibility', item)"
+              :width="widths[column.accessorKey]"
+              :on-fit-width="disableFitWidth ? undefined : key => emit('fitWidth', key)"
+              :on-reset-width="key => emit('resetWidth', key)"
+            />
+          </FieldSettingsList>
           <SettingsSection :title="`${text('无权限列', 'Restricted columns')} · ${denied.length}`" compact>
             <div
               v-for="column in denied"

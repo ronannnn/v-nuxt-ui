@@ -1,0 +1,89 @@
+<script setup lang="ts" generic="Region extends string">
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { usePreferredReducedMotion } from '@vueuse/core'
+import type Sortable from 'sortablejs'
+import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
+
+const props = withDefaults(defineProps<{
+  region: Region
+  name: string
+  count: number
+  emptyDescription?: string
+  group: string
+  sort?: boolean
+}>(), { sort: true })
+const emit = defineEmits<{ move: [key: string, from: Region, to: Region, newIndex: number] }>()
+const list = useTemplateRef<HTMLElement>('list')
+const motion = usePreferredReducedMotion()
+let sortable: Sortable | undefined
+let disposed = false
+
+onMounted(async () => {
+  const { default: SortableCtor } = await import('sortablejs')
+  if (disposed || !list.value) return
+  sortable = SortableCtor.create(list.value, {
+    group: props.group,
+    handle: '[data-field-settings-handle]',
+    sort: props.sort,
+    animation: motion.value === 'reduce' ? 0 : 150,
+    forceFallback: true,
+    fallbackOnBody: true,
+    emptyInsertThreshold: 12,
+    ghostClass: 'sortable-ghost',
+    fallbackClass: 'sortable-fallback',
+    delay: 120,
+    delayOnTouchOnly: true,
+    onEnd({ item, from, to, oldIndex, newIndex }) {
+      const key = item.dataset.fieldSettingsKey
+      const fromRegion = from.dataset.fieldSettingsRegion as Region | undefined
+      const toRegion = to.dataset.fieldSettingsRegion as Region | undefined
+      if (!key || !fromRegion || !toRegion || oldIndex == null || newIndex == null) return
+      if (from === to && oldIndex === newIndex) return
+
+      // Restore the node before Vue reconciles either list from the new order.
+      item.remove()
+      from.insertBefore(item, from.children[oldIndex] ?? null)
+      emit('move', key, fromRegion, toRegion, newIndex)
+    }
+  })
+})
+
+watch(() => props.sort, sort => sortable?.option('sort', sort))
+watch(motion, value => sortable?.option('animation', value === 'reduce' ? 0 : 150))
+onBeforeUnmount(() => {
+  disposed = true
+  sortable?.destroy()
+})
+</script>
+
+<template>
+  <SettingsSection :title="`${name} · ${count}`" compact class="min-w-0">
+    <div class="relative min-h-0">
+      <div
+        ref="list"
+        :data-field-settings-region="region"
+        class="peer flex min-h-8 select-none flex-col gap-0.5"
+      >
+        <slot />
+      </div>
+      <p
+        v-if="!count && emptyDescription"
+        class="pointer-events-none absolute inset-x-2 inset-y-0 flex items-center justify-center text-center text-xs text-dimmed peer-[:has(.sortable-ghost)]:hidden"
+      >
+        {{ emptyDescription }}
+      </p>
+    </div>
+  </SettingsSection>
+</template>
+
+<style>
+.sortable-ghost {
+  opacity: 0.35 !important;
+}
+.sortable-fallback {
+  opacity: 0.96 !important;
+  border-radius: var(--ui-radius, 0.375rem);
+  background-color: var(--ui-bg);
+  box-shadow: 0 8px 20px -4px rgb(0 0 0 / 0.12), 0 0 0 1px var(--ui-border);
+}
+</style>
