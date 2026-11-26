@@ -1,7 +1,7 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { ResourceCardField, ResourceCardSettings, ResourceCardView, ResourceTableLayout } from '#v/types'
-import { resourceCardColumnCounts, resourceCardLayouts } from '#v/constants/table'
+import { resourceCardColumnCounts, resourceCardDensities, resourceCardGaps, resourceCardLayouts } from '#v/constants/table'
 
 interface Preferences {
   layout?: ResourceTableLayout
@@ -50,9 +50,12 @@ export function useResourceCardView(options: {
     const columns = config?.columns
     return {
       columns: columns && resourceCardColumnCounts.includes(columns) ? columns : 1,
+      gap: resourceCardGaps.find(gap => gap === config?.gap) ?? 12,
+      density: resourceCardDensities.find(({ value }) => value === config?.density)?.value ?? 'standard',
       titleField,
       statusField,
-      fields: config?.fields ?? properties.slice(0, 3)
+      fields: config?.fields ?? properties.slice(0, 3),
+      fullWidthFields: config?.fullWidthFields
     }
   })
 
@@ -64,10 +67,14 @@ export function useResourceCardView(options: {
       : null
     return {
       columns: resourceCardColumnCounts.includes(settings.columns) ? settings.columns : defaults.value.columns,
+      gap: resourceCardGaps.find(gap => gap === settings.gap) ?? defaults.value.gap,
+      density: resourceCardDensities.find(({ value }) => value === settings.density)?.value ?? defaults.value.density,
       titleField,
       statusField,
       fields: [...new Set(Array.isArray(settings.fields) ? settings.fields : defaults.value.fields)]
-        .filter(key => keys.has(key) && key !== titleField && key !== statusField)
+        .filter(key => keys.has(key) && key !== titleField && key !== statusField),
+      fullWidthFields: [...new Set(Array.isArray(settings.fullWidthFields) ? settings.fullWidthFields : defaults.value.fullWidthFields)]
+        .filter(key => keys.has(key))
     }
   }
 

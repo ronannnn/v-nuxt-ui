@@ -68,7 +68,7 @@
   :columns="columns"
   settings-key="orders"
   layout="cards"
-  :card-view="{ columns: 3, titleField: 'title', statusField: 'status', fields: ['customer', 'amount'] }"
+  :card-view="{ columns: 3, titleField: 'title', statusField: 'status', fields: ['customer', 'amount'], fullWidthFields: ['customer'] }"
 >
   <template #card-field="{ field, value }">
     {{ field.key === 'amount' ? formatAmount(value) : value }}
@@ -76,9 +76,11 @@
 </VResourceTable>
 ```
 
-`cardView.defaultLayout` 设置首次使用时的布局。`cardView.columns` 设置每行的默认卡片数，可选 1–4，默认 1，窄容器会自动减少。卡片工具栏的「卡片设置」可调整列数、标题、状态和显示的属性。拖动属性手柄可排序，拖入「已显示」或「已隐藏」可更改可见性。也可在已显示属性的手柄上用 Alt + ↑ / ↓ 排序。修改即时保存，候选字段来自有查看权限的业务列。
+`cardView.defaultLayout` 设置首次使用时的布局。`cardView.columns` 设置每行的默认卡片数，可选 1–4，默认 1，窄容器会自动减少。在「卡片设置 → 卡片布局」可调整每行卡片数、卡片间距和内容密度。间距可选 8、12 或 16 px，密度可选紧凑、标准或宽松。开发者可用 `cardView.gap` 和 `cardView.density` 指定默认值。
 
-`#card="{ row, title, status, fields }"` 替换卡片正文，外层提供勾选、操作及展开。`#card-field="{ row, field, value }"` 自定义单个属性。两种布局共用 `#expanded="{ row }"`，切换时保留展开、选中及分页状态。
+在「卡片内容」可调整标题、状态及显示的属性。用眼睛图标切换显隐，或拖动把手调整顺序和显隐。可见属性也支持用 Alt + ↑ / ↓ 排序。候选字段来自有查看权限的业务列，修改即时保存。「实时预览」使用本页第一条记录，跟随设置即时更新。长卡片可在预览区内滚动，也可收起预览。可把卡片上的长属性设为「整行」，也可通过 `cardView.fullWidthFields` 配置默认值。卡片间距、内容密度和整行设置都会随视图保存。
+
+`#card="{ row, title, status, fields }"` 替换卡片正文，外层提供勾选、操作及展开。`#card-field="{ row, field, value }"` 自定义单个属性。表格和卡片的行内详情共用 `#expanded="{ row }"`，详情在对应记录下方展开。布局切换时保留当前页、勾选状态和展开状态。
 
 卡片属性旁可复制完整显示值。单击卡片正文或在卡片上按空格可切换勾选，也可通过 `rowClickAction` 配置单击行为。
 

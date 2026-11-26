@@ -1,11 +1,11 @@
 <script setup lang="ts">
-defineProps<{ title: string, description?: string, compact?: boolean }>()
+defineProps<{ title?: string, description?: string, compact?: boolean }>()
 </script>
 
 <template>
   <section :class="compact ? 'space-y-1.5' : 'space-y-2.5'">
-    <div>
-      <h2 :class="compact ? 'text-xs font-medium text-muted' : 'text-sm font-medium text-muted'">
+    <div v-if="title || description">
+      <h2 v-if="title" :class="compact ? 'text-xs font-medium text-muted' : 'text-sm font-medium text-muted'">
         {{ title }}
       </h2><p v-if="description" class="mt-1 text-xs leading-5 text-muted">
         {{ description }}

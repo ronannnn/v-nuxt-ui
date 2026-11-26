@@ -4,7 +4,7 @@ import type { ResourceCardValue } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import CellCopyButton from '../CellCopyButton.vue'
 
-defineProps<{ field: ResourceCardValue, formatted: string }>()
+defineProps<{ field: ResourceCardValue, formatted: string, copyable: boolean }>()
 const value = useTemplateRef<HTMLElement>('value')
 const { text } = useLibraryLocale()
 </script>
@@ -15,7 +15,7 @@ const { text } = useLibraryLocale()
       <slot>{{ formatted }}</slot>
     </div>
     <CellCopyButton
-      v-if="field.value != null && field.value !== '' && (formatted !== '—' || $slots.default)"
+      v-if="copyable && field.value != null && field.value !== '' && (formatted !== '—' || $slots.default)"
       :text="() => value?.textContent ?? ''"
       :label="text(`复制 ${field.label}`, `Copy ${field.label}`)"
     />

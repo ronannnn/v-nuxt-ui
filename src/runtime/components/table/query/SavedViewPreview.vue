@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ResourceCardSettings } from '#v/types'
+import { resourceCardDensities } from '#v/constants/table'
 import type { Filter, Sort } from '#v/infra/contracts'
 import type { ColumnPreferences } from '#v/composables/table/useResourceColumnSettings'
 import type { ResourceFilterSnapshot } from '#v/composables/table/useResourceTableFilters'
@@ -70,6 +71,13 @@ const layout = computed(() => {
   }))
 })
 const visibleCount = computed(() => layout.value.filter(column => !column.hidden).length)
+const fullWidthCardLabels = computed(() => props.cardSettings?.fields
+  .filter(key => props.cardSettings?.fullWidthFields?.includes(key))
+  .map(key => props.fieldLabels[key] ?? key) ?? [])
+const cardDensityLabel = computed(() => {
+  const label = resourceCardDensities.find(({ value }) => value === props.cardSettings?.density)?.label
+  return label && text(label[0], label[1])
+})
 </script>
 
 <template>
@@ -117,6 +125,14 @@ const visibleCount = computed(() => layout.value.filter(column => !column.hidden
           <dt>{{ text('每行卡片数', 'Cards per row') }}</dt>
           <dd>{{ cardSettings.columns }}</dd>
         </div>
+        <div v-if="cardSettings.gap" class="flex gap-2">
+          <dt>{{ text('卡片间距', 'Card gap') }}</dt>
+          <dd>{{ cardSettings.gap }} px</dd>
+        </div>
+        <div v-if="cardDensityLabel" class="flex gap-2">
+          <dt>{{ text('内容密度', 'Content density') }}</dt>
+          <dd>{{ cardDensityLabel }}</dd>
+        </div>
         <div v-if="cardSettings.titleField" class="flex gap-2">
           <dt>{{ text('卡片标题', 'Card title') }}</dt>
           <dd>{{ fieldLabels[cardSettings.titleField] ?? cardSettings.titleField }}</dd>
@@ -131,6 +147,14 @@ const visibleCount = computed(() => layout.value.filter(column => !column.hidden
           </dt>
           <dd class="min-w-0 wrap-anywhere">
             {{ cardSettings.fields.map(key => fieldLabels[key] ?? key).join(' · ') }}
+          </dd>
+        </div>
+        <div v-if="fullWidthCardLabels.length" class="flex gap-2">
+          <dt class="shrink-0">
+            {{ text('整行属性', 'Full-width properties') }}
+          </dt>
+          <dd class="min-w-0 wrap-anywhere">
+            {{ fullWidthCardLabels.join(' · ') }}
           </dd>
         </div>
       </dl>

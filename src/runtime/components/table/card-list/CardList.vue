@@ -15,6 +15,7 @@ const props = defineProps<{
   settings: ResourceCardSettings
   title: string
   loading?: boolean
+  preview?: boolean
   selectable?: boolean
   expandable?: boolean
   clickable?: boolean
@@ -23,8 +24,8 @@ const props = defineProps<{
   filterChoices?: Record<string, FilterChoice[]>
   statusColor?: ResourceCardView['statusColor']
 }>()
-const selection = defineModel<Record<string, boolean>>('selection', { required: true })
-const expanded = defineModel<true | Record<string, boolean>>('expanded', { required: true })
+const selection = defineModel<Record<string, boolean>>('selection', { default: () => ({}) })
+const expanded = defineModel<true | Record<string, boolean>>('expanded', { default: () => ({}) })
 const emit = defineEmits<{
   select: [event: Event, row: TableRow<T>]
   activate: [event: MouseEvent, row: TableRow<T>]
@@ -33,8 +34,9 @@ const emit = defineEmits<{
 const { text, number } = useLibraryLocale()
 const detailsId = useId()
 const pointerType = ref('')
-const propertyArea = 'grid content-start gap-x-4 gap-y-2.5 border-t border-default/70 bg-muted/30 px-4 py-3'
+const propertyArea = 'grid content-start gap-x-4 gap-y-(--card-field-gap) border-t border-default/70 bg-muted/30 px-(--card-inset) py-(--card-body-y)'
 const propertyColumns = 'grid-cols-2 @max-[16rem]:grid-cols-1 @min-[42rem]:grid-cols-3'
+const fullWidthFields = computed(() => new Set(props.settings.fullWidthFields))
 
 // Match the table's Row<T> slot contract while the visual table is unmounted.
 const model = createTable<T>({
@@ -115,7 +117,10 @@ const cards = computed(() => rows.value.map((row) => {
 <template>
   <ul
     class="resource-card-grid grid"
-    :style="{ '--card-columns': settings.columns }"
+    :data-preview="preview || undefined"
+    :inert="preview && (!!$slots.card || !!$slots['card-field'])"
+    :data-density="settings.density"
+    :style="{ '--card-columns': preview ? 1 : settings.columns, '--card-gap': `${settings.gap ?? 12}px` }"
     :aria-label="title"
     :aria-busy="loading || undefined"
     role="list"
@@ -127,12 +132,19 @@ const cards = computed(() => rows.value.map((row) => {
         class="@container min-w-0 overflow-hidden rounded-lg border border-default bg-default"
         aria-hidden="true"
       >
-        <div class="flex h-12 items-center gap-2 px-4 pointer-coarse:h-16">
+        <div class="flex items-center gap-2 px-(--card-inset) py-(--card-header-y)">
           <USkeleton v-if="selectable" class="size-4 shrink-0" />
-          <USkeleton class="h-4 w-1/3" />
+          <div class="flex min-h-7 flex-1 items-center pointer-coarse:min-h-11">
+            <USkeleton class="h-4 w-1/3" />
+          </div>
         </div>
         <div v-if="settings.fields.length" :class="[propertyArea, settings.fields.length === 1 ? 'grid-cols-1' : propertyColumns]">
-          <div v-for="field in settings.fields.slice(0, 6)" :key="field" class="space-y-1.5">
+          <div
+            v-for="field in settings.fields.slice(0, 6)"
+            :key="field"
+            class="space-y-1.5"
+            :class="fullWidthFields.has(field) && 'col-span-full'"
+          >
             <USkeleton class="h-3 w-10" />
             <USkeleton class="h-4 w-3/4" />
           </div>
@@ -146,7 +158,7 @@ const cards = computed(() => rows.value.map((row) => {
       class="@container flex min-w-0 flex-col rounded-lg border"
       :class="card.row.getIsSelected()
         ? 'border-primary/50 bg-primary/5'
-        : 'border-default bg-default hover:border-accented'"
+        : 'border-default bg-default'"
     >
       <div
         data-card-row
@@ -154,13 +166,13 @@ const cards = computed(() => rows.value.map((row) => {
         :class="clickable && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'"
         :tabindex="clickable ? 0 : undefined"
         @pointerdown="pointerType = $event.pointerType"
-        @click="emit('select', $event, card.row)"
-        @keydown.enter.self.prevent="emit('select', $event, card.row)"
-        @keydown.space.self.prevent="emit('select', $event, card.row)"
-        @dblclick="pointerType !== 'touch' && emit('activate', $event, card.row)"
-        @contextmenu="emit('contextmenu', $event, card.row)"
+        @click="!preview && emit('select', $event, card.row)"
+        @keydown.enter.self.prevent="!preview && emit('select', $event, card.row)"
+        @keydown.space.self.prevent="!preview && emit('select', $event, card.row)"
+        @dblclick="!preview && pointerType !== 'touch' && emit('activate', $event, card.row)"
+        @contextmenu="!preview && emit('contextmenu', $event, card.row)"
       >
-        <div class="flex min-w-0 items-start gap-2 px-4 py-2.5">
+        <div class="flex min-w-0 items-start gap-2 px-(--card-inset) py-(--card-header-y)">
           <UCheckbox
             v-if="selectable"
             class="shrink-0"
@@ -193,7 +205,7 @@ const cards = computed(() => rows.value.map((row) => {
               <span class="truncate text-default">{{ card.badge.label }}</span>
             </UBadge>
           </div>
-          <div class="-me-1 flex shrink-0 items-center gap-0.5">
+          <div v-if="!preview" class="-me-1 flex shrink-0 items-center gap-0.5">
             <UButton
               v-if="expandable"
               :label="text('详情', 'Details')"
@@ -234,10 +246,11 @@ const cards = computed(() => rows.value.map((row) => {
             v-for="field in card.fields"
             :key="field.key"
             :label="field.label"
+            :class="fullWidthFields.has(field.key) && 'col-span-full'"
             definition
           >
             <template #value>
-              <CardFieldValue :field="field" :formatted="formatValue(field)">
+              <CardFieldValue :field="field" :formatted="formatValue(field)" :copyable="!preview">
                 <template v-if="$slots['card-field']" #default>
                   <slot
                     name="card-field"
@@ -255,7 +268,7 @@ const cards = computed(() => rows.value.map((row) => {
         v-if="expandable && card.row.getIsExpanded()"
         :id="`${detailsId}-${index}`"
         data-expand-row
-        class="min-w-0 rounded-b-[inherit] border-t border-default bg-muted/30 px-4 py-3"
+        class="min-w-0 rounded-b-[inherit] border-t border-default bg-muted/30 px-(--card-inset) py-(--card-body-y)"
       >
         <slot name="expanded" :row="card.row" />
       </div>
@@ -265,13 +278,31 @@ const cards = computed(() => rows.value.map((row) => {
 
 <style scoped>
 .resource-card-grid {
-  --card-gap: calc(var(--spacing) * 3);
+  --card-inset: calc(var(--spacing) * 4);
+  --card-header-y: calc(var(--spacing) * 2.5);
+  --card-body-y: calc(var(--spacing) * 3);
+  --card-field-gap: calc(var(--spacing) * 2.5);
   --card-track-width: calc((100% + var(--card-gap)) / var(--card-columns) - var(--card-gap));
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17.5rem, var(--card-track-width))), 1fr));
   gap: var(--card-gap);
   padding: var(--card-gap);
 }
+.resource-card-grid[data-density="compact"] {
+  --card-inset: calc(var(--spacing) * 3);
+  --card-header-y: calc(var(--spacing) * 1.5);
+  --card-body-y: calc(var(--spacing) * 2);
+  --card-field-gap: calc(var(--spacing) * 1.5);
+}
+.resource-card-grid[data-density="comfortable"] {
+  --card-inset: calc(var(--spacing) * 5);
+  --card-header-y: calc(var(--spacing) * 3.5);
+  --card-body-y: calc(var(--spacing) * 4);
+  --card-field-gap: calc(var(--spacing) * 3.5);
+}
 .resource-card-grid:has(> li > [data-expand-row]) {
   align-items: start;
+}
+.resource-card-grid[data-preview] {
+  padding: 0;
 }
 </style>

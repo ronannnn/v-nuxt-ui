@@ -195,6 +195,7 @@ const expanded = ref<true | Record<string, boolean>>({})
 const filterOpen = ref(false)
 const filterPickerOpen = ref(false)
 const [DefineFilterTrigger, ReuseFilterTrigger] = createReusableTemplate()
+const [DefineCardGrid, ReuseCardGrid] = createReusableTemplate<{ items: T[], preview?: boolean }>()
 const pendingFilterFocus = ref<{ field: string, mode?: 'focus' | 'highlight' } | 'group'>()
 const filterGroup = useTemplateRef('filterGroup')
 function consumePendingFilterFocus() {
@@ -1081,6 +1082,41 @@ defineExpose({ refresh, state, table, selectedIds })
     }"
   >
     <UTheme :props="tableTheme">
+      <DefineCardGrid v-slot="{ items: cardItems, preview }">
+        <CardList
+          :selection="preview ? undefined : selection"
+          :expanded="preview ? undefined : expanded"
+          :items="cardItems"
+          :columns="columns"
+          :fields="cardFields"
+          :settings="cardSettings"
+          :title="title ?? text('卡片列表', 'Card list')"
+          :loading="!preview && loading"
+          :preview="preview"
+          :selectable="!preview && can('view')"
+          :expandable="!preview && expandable"
+          :clickable="!preview && (can('view') || !!rowClickAction || !!rowDblclickAction)"
+          :row-id-of="rowIdOf"
+          :row-actions="rowActions"
+          :filter-choices="filterChoices"
+          :status-color="cardView?.statusColor"
+          @update:selection="value => { if (!preview) selection = value }"
+          @update:expanded="value => { if (!preview) expanded = value }"
+          @select="(event, row) => handleRowSelect(event, row, rowClickAction ?? 'select')"
+          @activate="handleCardDblclick"
+          @contextmenu="onRowContextmenu"
+        >
+          <template v-if="$slots.card" #card="slotProps">
+            <slot name="card" v-bind="slotProps" />
+          </template>
+          <template v-if="$slots['card-field']" #card-field="slotProps">
+            <slot name="card-field" v-bind="slotProps" />
+          </template>
+          <template v-if="$slots.expanded" #expanded="slotProps">
+            <slot name="expanded" v-bind="slotProps" />
+          </template>
+        </CardList>
+      </DefineCardGrid>
       <div
         ref="toolbar"
         class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 items-center gap-1 border-b border-default px-4 pe-(--resource-toolbar-inset)"
@@ -1279,8 +1315,13 @@ defineExpose({ refresh, state, table, selectedIds })
             v-model:open="cardSettingsOpen"
             v-model="cardSettings"
             :fields="cardFields"
+            :items="items"
             @reset="cardViews.resetSettings"
-          />
+          >
+            <template #preview="{ items: previewItems }">
+              <ReuseCardGrid :items="previewItems" :preview="true" />
+            </template>
+          </CardSettings>
           <UButton
             v-if="isCards && showCardSettings"
             icon="i-lucide-settings-2"
@@ -1401,36 +1442,7 @@ defineExpose({ refresh, state, table, selectedIds })
             @contextmenu.capture="handleNonRowContextmenu"
           >
             <div v-if="isCards" ref="cardContainer">
-              <CardList
-                v-model:selection="selection"
-                v-model:expanded="expanded"
-                :items="items"
-                :columns="columns"
-                :fields="cardFields"
-                :settings="cardSettings"
-                :title="title ?? text('卡片列表', 'Card list')"
-                :loading="loading"
-                :selectable="can('view')"
-                :expandable="expandable"
-                :clickable="can('view') || !!rowClickAction || !!rowDblclickAction"
-                :row-id-of="rowIdOf"
-                :row-actions="rowActions"
-                :filter-choices="filterChoices"
-                :status-color="cardView?.statusColor"
-                @select="(event, row) => handleRowSelect(event, row, rowClickAction ?? 'select')"
-                @activate="handleCardDblclick"
-                @contextmenu="onRowContextmenu"
-              >
-                <template v-if="$slots.card" #card="slotProps">
-                  <slot name="card" v-bind="slotProps" />
-                </template>
-                <template v-if="$slots['card-field']" #card-field="slotProps">
-                  <slot name="card-field" v-bind="slotProps" />
-                </template>
-                <template v-if="$slots.expanded" #expanded="slotProps">
-                  <slot name="expanded" v-bind="slotProps" />
-                </template>
-              </CardList>
+              <ReuseCardGrid :items="items" />
             </div>
             <UTable
               v-else

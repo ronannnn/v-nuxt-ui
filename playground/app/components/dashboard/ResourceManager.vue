@@ -15,7 +15,7 @@ const props = defineProps<{ resource: string, embedded?: boolean }>()
 const config = computed(() => adminResources[props.resource]!)
 const tree = computed(() => ['menus', 'departments'].includes(props.resource))
 const cardViews: Record<string, ResourceCardView> = {
-  users: { columns: 3, titleField: 'nickname', fields: ['username', 'email', 'department'] },
+  users: { columns: 3, titleField: 'nickname', fields: ['username', 'department', 'email'], fullWidthFields: ['email'] },
   orders: { columns: 3, defaultLayout: 'auto', titleField: 'title', statusField: 'status', fields: ['customer', 'amount', 'region'] },
   audit: { titleField: 'actor', statusField: 'result', fields: ['action', 'resource', 'createdAt'] }
 }

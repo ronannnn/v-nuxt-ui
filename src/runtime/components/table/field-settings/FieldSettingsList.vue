@@ -6,7 +6,7 @@ import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
 
 const props = withDefaults(defineProps<{
   region: Region
-  name: string
+  name?: string
   count: number
   emptyDescription?: string
   group: string
@@ -57,12 +57,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingsSection :title="`${name} · ${count}`" compact class="min-w-0">
+  <component
+    :is="name ? SettingsSection : 'div'"
+    v-bind="name ? { title: `${name} · ${count}`, compact: true } : {}"
+    class="min-w-0"
+  >
     <div class="relative min-h-0">
       <div
         ref="list"
         :data-field-settings-region="region"
-        class="peer flex min-h-8 select-none flex-col gap-0.5"
+        class="peer flex select-none flex-col"
+        :class="[
+          name && 'gap-0.5',
+          count || emptyDescription ? 'min-h-8' : 'in-[body:has(.sortable-fallback)]:min-h-8'
+        ]"
       >
         <slot />
       </div>
@@ -73,7 +81,7 @@ onBeforeUnmount(() => {
         {{ emptyDescription }}
       </p>
     </div>
-  </SettingsSection>
+  </component>
 </template>
 
 <style>
