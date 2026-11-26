@@ -12,6 +12,16 @@ import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 const { text } = useLibraryLocale()
 
+const scrollbarClass = [
+  'z-99 flex touch-none select-none transition-[width,height,padding] duration-150 ease-out',
+  'data-[state=visible]:animate-[fade-in_300ms_ease-in] data-[state=hidden]:animate-[fade-out_300ms_ease-out]'
+]
+const thumbClass = [
+  'relative flex-1 rounded-full bg-neutral-400/50 transition-colors hover:bg-neutral-500/50 dark:bg-neutral-500/50 dark:hover:bg-neutral-400/50',
+  'before:absolute before:top-1/2 before:left-1/2 before:size-full before:-translate-x-1/2 before:-translate-y-1/2 before:content-[""]'
+]
+const thumbHitAreaClass = 'before:min-w-10 before:min-h-10'
+
 const props = defineProps<{
   enableTopTransparent?: boolean
   enableBottomTransparent?: boolean
@@ -214,16 +224,18 @@ onActivated(() => {
     </ScrollAreaViewport>
 
     <ScrollAreaScrollbar
-      class="flex select-none touch-none z-99 transition-[width,height,padding] duration-150 ease-out data-[state=visible]:animate-[fade-in_300ms_ease-in] data-[state=hidden]:animate-[fade-out_300ms_ease-out] data-[orientation=vertical]:w-4 data-[orientation=vertical]:py-0.5 data-[orientation=vertical]:pl-2.5 data-[orientation=vertical]:pr-0.5 data-[orientation=vertical]:hover:w-4 data-[orientation=vertical]:hover:pl-1.5 data-[orientation=horizontal]:flex-col data-[orientation=horizontal]:h-4 data-[orientation=horizontal]:px-0.5 data-[orientation=horizontal]:pt-2.5 data-[orientation=horizontal]:pb-0.5 data-[orientation=horizontal]:hover:h-4 data-[orientation=horizontal]:hover:pt-1.5"
+      class="w-4 py-0.5 pr-0.5 pl-2.5 hover:pl-2"
+      :class="scrollbarClass"
       orientation="vertical"
     >
       <ScrollAreaThumb
-        class="flex-1 transition-colors bg-neutral-400/50 hover:bg-neutral-500/50 dark:bg-neutral-500/50 dark:hover:bg-neutral-400/50 rounded-full relative before:content-[''] before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-full before:h-full before:min-w-10 before:min-h-10"
+        :class="[thumbClass, thumbHitAreaClass]"
       />
     </ScrollAreaScrollbar>
 
     <ScrollAreaScrollbar
-      class="flex select-none touch-none z-99 transition-[width,height,padding] duration-150 ease-out data-[state=visible]:animate-[fade-in_300ms_ease-in] data-[state=hidden]:animate-[fade-out_300ms_ease-out] data-[orientation=vertical]:w-4 data-[orientation=vertical]:py-0.5 data-[orientation=vertical]:pl-2.5 data-[orientation=vertical]:pr-0.5 data-[orientation=vertical]:hover:w-4 data-[orientation=vertical]:hover:pl-1.5 data-[orientation=horizontal]:flex-col data-[orientation=horizontal]:h-4 data-[orientation=horizontal]:px-0.5 data-[orientation=horizontal]:pt-2.5 data-[orientation=horizontal]:pb-0.5 data-[orientation=horizontal]:hover:h-4 data-[orientation=horizontal]:hover:pt-1.5"
+      class="h-4 flex-col px-0.5 pt-2.5 pb-0.5 hover:pt-1.5"
+      :class="scrollbarClass"
       orientation="horizontal"
     >
       <UTooltip
@@ -238,8 +250,7 @@ onActivated(() => {
         :disabled="!enableHorizontalTooltip"
       >
         <ScrollAreaThumb
-          class="flex-1 transition-colors bg-neutral-400/50 hover:bg-neutral-500/50 dark:bg-neutral-500/50 dark:hover:bg-neutral-400/50 rounded-full relative before:content-[''] before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-full before:h-full"
-          :class="enableHorizontalTooltip && 'before:min-w-10 before:min-h-10'"
+          :class="[thumbClass, enableHorizontalTooltip && thumbHitAreaClass]"
           @pointerenter="open = true"
           @pointerleave="open = false"
           @pointermove="
