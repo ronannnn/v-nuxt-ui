@@ -25,7 +25,11 @@ export function useTableToolbarOverflow() {
     const gap = Number.parseFloat(style.columnGap) || 0
     const available = bar.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd)
     const label = title.value
-    const labelWidth = label ? Math.min(label.scrollWidth, 112) + Number.parseFloat(getComputedStyle(label).marginInlineStart) : 0
+    let labelWidth = 0
+    if (label) {
+      const { marginInlineStart, marginInlineEnd } = getComputedStyle(label)
+      labelWidth = Math.min(label.scrollWidth, 112) + Number.parseFloat(marginInlineStart) + Number.parseFloat(marginInlineEnd)
+    }
     const widths = foldOrder.map(key => width(actions[key].value))
     const next = new Set<ToolbarAction>()
     let used = width(start.value) + labelWidth + gap + width(end.value)

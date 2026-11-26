@@ -1092,7 +1092,7 @@ defineExpose({ refresh, state, table, selectedIds })
           <h2
             v-if="title"
             ref="toolbarTitle"
-            class="w-max min-w-0 truncate text-sm font-semibold text-highlighted"
+            class="me-7 w-max min-w-0 truncate text-sm font-semibold text-highlighted"
             :class="{ 'ms-3': $slots['toolbar-start'] }"
           >
             {{ title }}
