@@ -11,7 +11,7 @@ import type {
 } from '#v/infra/contracts'
 import type { QuerySource } from '#v/infra/useResourceQuery'
 import { useInfraForm } from '#v/infra/useInfraForm'
-import type { VFormFieldProps } from '#v/types'
+import type { ResourceCardSlots, ResourceCardView, ResourceTableLayout, VFormFieldProps } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { useToast } from '#imports'
 import ResourceTable from './table/ResourceTable.vue'
@@ -21,6 +21,8 @@ import type { DescriptionItem } from './DescriptionList.vue'
 import RowHistoryDrawer from './RowHistoryDrawer.vue'
 import VersionConflictDialog from './VersionConflictDialog.vue'
 import ImportModal, { type ImportColumnDef } from './ImportModal.vue'
+
+defineSlots<ResourceCardSlots<T>>()
 
 const props = defineProps<{
   source: QuerySource<T> & {
@@ -37,6 +39,8 @@ const props = defineProps<{
   }
   resourceName?: string
   rowKey?: string
+  layout?: ResourceTableLayout
+  cardView?: ResourceCardView
   title: string
   settingsKey: string
   columns: TableColumn<T>[]
@@ -234,6 +238,8 @@ defineExpose({
       :title="title"
       :settings-key="settingsKey"
       :row-key="rowKey"
+      :layout="layout"
+      :card-view="cardView"
       :search-fields="searchFields"
       :filter-choices="filterChoices"
       :read-only="readOnly"

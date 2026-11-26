@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { ResourceCardSettings } from '#v/types'
 import type { Filter, Sort } from '#v/infra/contracts'
 import type { ColumnPreferences } from '#v/composables/table/useResourceColumnSettings'
 import type { ResourceFilterSnapshot } from '#v/composables/table/useResourceTableFilters'
@@ -10,7 +11,9 @@ import { filterOperatorLabels, type FilterChoice } from './filter/filterConditio
 const props = defineProps<{
   filters: ResourceFilterSnapshot
   sort: Sort[]
-  columns: ColumnPreferences
+  displayLayout?: string
+  cardSettings?: ResourceCardSettings
+  columns?: ColumnPreferences
   columnLabels: { key: string, label: string }[]
   widths: Record<string, number>
   fieldLabels: Record<string, string>
@@ -52,6 +55,7 @@ const filterSummary = computed(() => {
 })
 
 const layout = computed(() => {
+  if (!props.columns) return []
   const { order, visibility, pinning, sizing } = props.columns
   const byKey = new Map(props.columnLabels.map(column => [column.key, column.label]))
   const keys = [...new Set([...order, ...byKey.keys()])].filter(key => byKey.has(key))
@@ -101,7 +105,37 @@ const visibleCount = computed(() => layout.value.filter(column => !column.hidden
         {{ text('无排序条件', 'No sorting') }}
       </p>
     </section>
-    <section class="border-t border-default pt-2.5">
+    <section v-if="displayLayout" class="border-t border-default pt-2.5">
+      <h4 class="font-medium text-highlighted">
+        {{ text('显示布局', 'Display layout') }}
+      </h4>
+      <p class="mt-1 text-muted">
+        {{ displayLayout }}
+      </p>
+      <dl v-if="cardSettings" class="mt-1 space-y-1 text-xs text-muted">
+        <div v-if="cardSettings.columns" class="flex gap-2">
+          <dt>{{ text('每行卡片数', 'Cards per row') }}</dt>
+          <dd>{{ cardSettings.columns }}</dd>
+        </div>
+        <div v-if="cardSettings.titleField" class="flex gap-2">
+          <dt>{{ text('卡片标题', 'Card title') }}</dt>
+          <dd>{{ fieldLabels[cardSettings.titleField] ?? cardSettings.titleField }}</dd>
+        </div>
+        <div v-if="cardSettings.statusField" class="flex gap-2">
+          <dt>{{ text('卡片状态', 'Card status') }}</dt>
+          <dd>{{ fieldLabels[cardSettings.statusField] ?? cardSettings.statusField }}</dd>
+        </div>
+        <div v-if="cardSettings.fields.length" class="flex gap-2">
+          <dt class="shrink-0">
+            {{ text('卡片属性', 'Card properties') }}
+          </dt>
+          <dd class="min-w-0 wrap-anywhere">
+            {{ cardSettings.fields.map(key => fieldLabels[key] ?? key).join(' · ') }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+    <section v-if="columns" class="border-t border-default pt-2.5">
       <div class="flex flex-wrap items-baseline justify-between gap-x-2">
         <h4 class="font-medium text-highlighted">
           {{ text('列布局', 'Column layout') }}

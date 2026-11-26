@@ -55,6 +55,7 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   clearFilters?: () => void
   showAllColumns?: () => void
   fitAllColumnWidths?: () => void
+  canFitColumnWidths?: () => boolean
   viewActions?: () => DropdownMenuItem[]
   requestToolbarOverlay: (action: 'filter' | 'sort') => void
   onCreate: () => void
@@ -400,7 +401,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
             onSelect: () => options.showAllColumns?.()
           }]
         : []),
-      ...(options.fitAllColumnWidths
+      ...(options.fitAllColumnWidths && options.canFitColumnWidths?.() !== false
         ? [{
             label: text('全部适应宽度', 'Fit all column widths'),
             icon: 'i-lucide-columns-2',

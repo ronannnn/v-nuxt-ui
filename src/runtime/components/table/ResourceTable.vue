@@ -10,7 +10,7 @@ import {
   useTemplateRef,
   watch
 } from 'vue'
-import { createReusableTemplate, useLocalStorage, useTimeoutFn } from '@vueuse/core'
+import { createReusableTemplate, useElementSize, useLocalStorage, useTimeoutFn } from '@vueuse/core'
 import { useToast } from '#imports'
 import type { ContextMenuItem, DropdownMenuItem, TableColumn, TableRow } from '@nuxt/ui'
 import type {
@@ -29,8 +29,12 @@ import SavedViewPreview from './query/SavedViewPreview.vue'
 import { filterFieldItems, initialFilterCondition, type FilterChoice } from './query/filter/filterConditions'
 import QueryAdd from './query/QueryAdd.vue'
 import QueryPanel from './query/QueryPanel.vue'
-import type { Size } from '#v/types'
-import { queryFieldIcon, resourceTableMenuUi } from '#v/constants/table'
+import type { ResourceCardField, ResourceCardSettings, ResourceCardSlots, ResourceCardView, ResourceTableLayout, Size } from '#v/types'
+import { isResourceTableLayout, useResourceCardView } from '#v/composables/table/useResourceCardView'
+import CardList from './card-list/CardList.vue'
+import CardSettings from './card-list/CardSettings.vue'
+import LayoutTabs from './card-list/LayoutTabs.vue'
+import { queryFieldIcon, resourceCardLayouts, resourceTableMenuUi } from '#v/constants/table'
 import { hasFilterField, type ActiveFilterChip } from '#v/utils/tableFilterMeta'
 import { useResourceTableFilters, type ResourceFilterSnapshot } from '#v/composables/table/useResourceTableFilters'
 import { useResourceTableQueryPreferences, type AppliedTableQuery } from '#v/composables/table/useResourceTableQueryPreferences'
@@ -52,6 +56,8 @@ import ResourceTableDeleteModal from './ResourceTableDeleteModal.vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import ScrollArea from '#v/components/ScrollArea.vue'
 
+defineSlots<ResourceCardSlots<T>>()
+
 const props = withDefaults(defineProps<{
   source: QuerySource<T> & {
     delete?: (id: number) => Promise<void>
@@ -62,6 +68,8 @@ const props = withDefaults(defineProps<{
   /** Include identity in this key when preferences are user-specific. */
   settingsKey: string
   rowKey?: string
+  layout?: ResourceTableLayout
+  cardView?: ResourceCardView
   searchFields?: string[]
   filterChoices?: Record<string, FilterChoice[]>
   quickFilterFields?: string[]
@@ -208,6 +216,9 @@ const viewSaveOpen = ref(false)
 const viewManagerOpen = ref(false)
 const settingsOpen = ref(false)
 const columnsOpen = ref(false)
+const cardSettingsOpen = ref(false)
+const layoutMenuControl = useTemplateRef<HTMLElement>('layoutMenuControl')
+const layoutKeyboardOpen = ref(false)
 const orderOpen = ref(false)
 const highlightedSortField = ref<string>()
 watch(orderOpen, (open) => {
@@ -229,7 +240,10 @@ const table = useTemplateRef<{
     getRowModel: () => { rows: Array<{ original: T, toggleExpanded: () => void, toggleSelected: () => void }> }
   }
 }>('table')
+const tableRoot = useTemplateRef<HTMLElement>('tableRoot')
 const tableContainer = useTemplateRef<HTMLElement>('tableContainer')
+const cardContainer = useTemplateRef<HTMLElement>('cardContainer')
+const { width: containerWidth } = useElementSize(tableRoot)
 const displaySettings = useTableDisplaySettings()
 const tableAppearance = useTableAppearance()
 const effectiveButtonSize = computed(() => tableAppearance.value.size)
@@ -241,6 +255,7 @@ const route = useRoute()
 function closePanels() {
   settingsOpen.value = false
   columnsOpen.value = false
+  cardSettingsOpen.value = false
   filterOpen.value = false
   filterPickerOpen.value = false
   orderOpen.value = false
@@ -261,6 +276,40 @@ onBeforeRouteLeave(closePanels)
 onDeactivated(closePanels)
 const allowedColumn = (column: TableColumn<T>) => !('accessorKey' in column) || canColumn(String(column.accessorKey), 'view')
 const baseColumns = computed(() => props.columns.filter(allowedColumn))
+const cardFields = computed<ResourceCardField[]>(() => {
+  const fields = new Map<string, ResourceCardField>()
+  for (const column of baseColumns.value) {
+    if (!('accessorKey' in column) || typeof column.accessorKey !== 'string') continue
+    const key = column.accessorKey
+    fields.set(key, { key, label: typeof column.header === 'string' ? column.header : key })
+  }
+  return [...fields.values()]
+})
+const cardViews = useResourceCardView({
+  settingsKey: () => props.settingsKey,
+  tree: () => props.tree,
+  layout: () => props.layout,
+  cardView: () => props.cardView,
+  width: containerWidth,
+  fields: cardFields
+})
+const { activeLayout, layout: layoutMode, settings: cardSettings } = cardViews
+const isCards = computed(() => activeLayout.value === 'cards')
+const showLayoutMenu = computed(() => cardViews.switchable.value && can('view'))
+const showCardSettings = computed(() => cardViews.enabled.value && props.layout !== 'table' && can('view'))
+const cardSettingsLabel = computed(() => text('卡片设置', 'Card settings'))
+
+function openCardSettings() {
+  settingsOpen.value = false
+  columnsOpen.value = false
+  cardSettingsOpen.value = true
+}
+
+function layoutLabel(value?: ResourceTableLayout) {
+  const [zh, en] = resourceCardLayouts[isResourceTableLayout(value) ? value : 'table'].label
+  return text(zh, en)
+}
+
 const deniedColumns = computed(() => permission.value
   ? props.columns.filter(column => !allowedColumn(column)).map(describeColumn)
   : [])
@@ -339,6 +388,7 @@ const {
   refresh,
   showAllColumns,
   fitAllColumnWidths: () => fitAllColumnWidths(),
+  canFitColumnWidths: () => !isCards.value,
   viewActions: () => viewActions.value,
   requestToolbarOverlay,
   onCreate: () => emit('create'),
@@ -410,9 +460,9 @@ const {
 
 const { viewportWidth: measuredViewportWidth, tableHeight, verticalOverflow, pinnedShadowClasses } = useTableScrollEdges({
   container: tableContainer,
-  tableEl: (): HTMLElement | null | undefined => table.value?.tableRef,
+  tableEl: (): HTMLElement | null | undefined => isCards.value ? cardContainer.value : table.value?.tableRef,
   stickyExpanded: () => displaySettings.value.sticky,
-  watchSources: [tableWidth, items, expanded, displaySettings]
+  watchSources: [tableWidth, items, expanded, displaySettings, isCards]
 })
 watch(measuredViewportWidth, (w) => {
   viewportWidth.value = w
@@ -581,7 +631,9 @@ const orderOptions = computed(() => (metadata.value?.fields ?? [])
   .map(field => ({ value: field.key, label: fieldLabels.value[field.key] ?? field.key, icon: queryFieldIcon(field) })))
 interface SavedTableView extends AppliedTableQuery {
   name: string
-  columns: ColumnPreferences
+  columns?: ColumnPreferences
+  layout?: ResourceTableLayout
+  cardSettings?: ResourceCardSettings
 }
 const { allowsFilter, allowsSort } = useResourceTableQueryPreferences(
   () => props.settingsKey,
@@ -608,11 +660,14 @@ const pendingView = shallowRef<{
   widths: Record<string, number>
 }>()
 function openSaveView() {
+  const layout = layoutMode.value
   pendingView.value = {
     snapshot: {
       filters: JSON.parse(JSON.stringify(appliedSnapshot.value)) as ResourceFilterSnapshot,
       sort: sort.value.map(rule => ({ ...rule })),
-      columns: viewColumnSettings()
+      columns: layout === 'cards' ? undefined : viewColumnSettings(),
+      layout: cardViews.enabled.value ? layout : undefined,
+      cardSettings: layout === 'table' ? undefined : cardSettings.value
     },
     labels: [...configurable.value],
     widths: { ...settingsColumnWidths.value }
@@ -621,6 +676,13 @@ function openSaveView() {
 }
 const viewActions = computed<DropdownMenuItem[]>(() => can('view')
   ? [
+      ...(showCardSettings.value
+        ? [{
+            label: cardSettingsLabel.value,
+            icon: 'i-lucide-settings-2',
+            onSelect: openCardSettings
+          }]
+        : []),
       {
         label: text('保存当前视图', 'Save current view'),
         icon: 'i-lucide-bookmark-plus',
@@ -638,6 +700,29 @@ const viewActions = computed<DropdownMenuItem[]>(() => can('view')
         : [])
     ]
   : [])
+// The structural label and right-aligned UTabs follow Nuxt UI ThemeStudioPresetPicker.
+const menuItems = computed<DropdownMenuItem[][]>(() => showLayoutMenu.value
+  ? [[{
+      type: 'label',
+      slot: 'view-layout',
+      icon: resourceCardLayouts[layoutMode.value].icon,
+      label: text('显示方式', 'View layout'),
+      ui: { label: 'font-normal text-default' }
+    }], ...moreActions.value]
+  : moreActions.value)
+
+function onToolbarMenuAutoFocus(event: Event) {
+  if (!layoutKeyboardOpen.value || !showLayoutMenu.value) return
+  event.preventDefault()
+  nextTick(() => layoutMenuControl.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus())
+}
+
+function focusFirstMenuAction(event: KeyboardEvent) {
+  if (!(event.target instanceof HTMLElement)) return
+  event.target.closest('[role="menu"]')
+    ?.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])')?.focus()
+}
+
 function saveView(name: string) {
   if (!pendingView.value) return
   savedViews.value = [...savedViews.value.filter(item => item.name !== name), { name, ...pendingView.value.snapshot }]
@@ -658,7 +743,9 @@ function applyView(view: SavedTableView) {
     return
   }
   closePanels()
-  restoreColumnSettings(view.columns)
+  cardViews.setLayout(view.layout ?? 'table')
+  if (view.columns && layoutMode.value !== 'cards') restoreColumnSettings(view.columns)
+  if (view.cardSettings && layoutMode.value !== 'table') cardSettings.value = view.cardSettings
   quickFilterControls.value?.resetSearch(view.filters.search)
   restoreAppliedFilters(view.filters)
   sort.value = [...view.sort]
@@ -746,10 +833,9 @@ function triggerRowAction(action: 'detail' | 'edit' | 'expand' | 'select', row: 
   else if (action === 'select' && can('view')) row.toggleSelected()
 }
 
-function handleRowSelect(event: Event, row: { original: T, toggleExpanded: () => void, toggleSelected: () => void }) {
-  if (!props.rowClickAction || isInteractiveTarget(event.target)) return
-  if (window.getSelection()?.toString()) return
-  triggerRowAction(props.rowClickAction, row)
+function handleRowSelect(event: Event, row: TableRow<T>, action = props.rowClickAction) {
+  if (!action || isInteractiveTarget(event.target) || window.getSelection()?.toString()) return
+  triggerRowAction(action, row)
 }
 
 function handleTableDblclick(event: MouseEvent) {
@@ -763,6 +849,12 @@ function handleTableDblclick(event: MouseEvent) {
   const rowIndex = dataRows.indexOf(tr)
   const row = rowIndex >= 0 ? table.value?.tableApi?.getRowModel().rows[rowIndex] : undefined
   if (row) triggerRowAction(props.rowDblclickAction, row)
+}
+
+function handleCardDblclick(event: MouseEvent, row: TableRow<T>) {
+  if (props.rowDblclickAction && !isInteractiveTarget(event.target) && !window.getSelection()?.toString()) {
+    triggerRowAction(props.rowDblclickAction, row)
+  }
 }
 
 const contextMenuItems = ref<ContextMenuItem[][]>([])
@@ -796,7 +888,7 @@ function handleNonRowContextmenu(event: MouseEvent) {
     event.stopPropagation()
     return
   }
-  if (event.target.closest('tbody > tr:not(:has(> td[colspan]))')) return
+  if (event.target.closest('[data-card-row], tbody > tr:not(:has(> td[colspan]))')) return
   const headerEl = event.target.closest('thead th [data-header-col]')
   if (headerEl) {
     const key = headerEl.getAttribute('data-header-col')
@@ -952,7 +1044,7 @@ watch(activeResizingColId, (colId) => {
 function onGlobalKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
   if (event.composedPath().some(target => target instanceof Element && target.matches('[role="menu"], [role="listbox"], [role="dialog"]'))) return
-  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !columnsOpen.value && !filterOpen.value && !orderOpen.value && !viewSaveOpen.value && !viewManagerOpen.value) {
+  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !columnsOpen.value && !cardSettingsOpen.value && !filterOpen.value && !orderOpen.value && !viewSaveOpen.value && !viewManagerOpen.value) {
     clearBulkSelection()
   }
 }
@@ -969,6 +1061,7 @@ defineExpose({ refresh, state, table, selectedIds })
 
 <template>
   <section
+    ref="tableRoot"
     class="resource-table @container flex min-h-0 flex-col overflow-hidden divide-y divide-default bg-default"
     :class="{
       'flex-1': fill,
@@ -1173,12 +1266,31 @@ defineExpose({ refresh, state, table, selectedIds })
             :widths="settingsColumnWidths"
             :denied="deniedColumns"
             :reset-disabled="isDefaultColumnSettings"
+            :disable-fit-width="isCards"
             @reset="resetColumnSettings"
             @group="updateColumnGroup"
             @pin="fixColumn"
             @visibility="toggleColumn"
             @fit-width="fitColumnWidth"
             @reset-width="resetColumnWidth"
+          />
+          <CardSettings
+            v-if="showCardSettings"
+            v-model:open="cardSettingsOpen"
+            v-model="cardSettings"
+            :fields="cardFields"
+            @reset="cardViews.resetSettings"
+          />
+          <UButton
+            v-if="isCards && showCardSettings"
+            icon="i-lucide-settings-2"
+            :label="cardSettingsLabel"
+            :size="effectiveButtonSize"
+            :aria-expanded="cardSettingsOpen"
+            aria-haspopup="dialog"
+            color="neutral"
+            variant="ghost"
+            @click="openCardSettings"
           />
           <slot
             name="toolbar-end"
@@ -1189,9 +1301,9 @@ defineExpose({ refresh, state, table, selectedIds })
             <UDropdownMenu
               v-model:open="toolbarMenuOpen"
               :size="effectiveButtonSize"
-              :items="moreActions"
-              :content="{ align: 'end', onCloseAutoFocus: onToolbarMenuClose }"
-              :ui="resourceTableMenuUi"
+              :items="menuItems"
+              :content="{ align: 'end', onOpenAutoFocus: onToolbarMenuAutoFocus, onCloseAutoFocus: onToolbarMenuClose }"
+              :ui="showLayoutMenu ? { ...resourceTableMenuUi, content: 'w-56 max-w-[calc(100vw-1rem)]' } : resourceTableMenuUi"
             >
               <UButton
                 icon="i-lucide-ellipsis"
@@ -1201,7 +1313,18 @@ defineExpose({ refresh, state, table, selectedIds })
                 class="w-(--resource-toolbar-control-height) justify-center"
                 :aria-label="hiddenColumnCount > 0 ? text(`更多操作（已隐藏 ${hiddenColumnCount} 列）`, `More actions (${hiddenColumnCount} columns hidden)`) : text('更多操作', 'More actions')"
                 :title="hiddenColumnCount > 0 ? text(`已隐藏 ${hiddenColumnCount} 列`, `${hiddenColumnCount} columns hidden`) : undefined"
+                @keydown="layoutKeyboardOpen = ['Enter', ' ', 'ArrowUp', 'ArrowDown'].includes($event.key)"
+                @pointerdown="layoutKeyboardOpen = false"
               />
+              <template #view-layout-trailing>
+                <div ref="layoutMenuControl" class="-my-1.5 shrink-0" @keydown.down.stop.prevent="focusFirstMenuAction">
+                  <LayoutTabs
+                    :model-value="layoutMode"
+                    class="[&>div]:ring-0"
+                    @update:model-value="cardViews.setLayout"
+                  />
+                </div>
+              </template>
               <template #columns-trailing>
                 <UBadge
                   v-if="hiddenColumnCount > 0"
@@ -1266,17 +1389,51 @@ defineExpose({ refresh, state, table, selectedIds })
         v-else
         ref="tableContainer"
         class="relative min-h-0 overflow-hidden"
-        :class="fill ? 'flex flex-1 flex-col' : (loading && !items.length ? 'min-h-64' : '')"
-        @pointerdown="onHeaderPointerDown"
-        @dblclick="handleTableDblclick"
+        :class="fill ? 'flex flex-1 flex-col' : ((loading || isCards) && !items.length ? 'min-h-64' : '')"
+        @pointerdown="!isCards && onHeaderPointerDown($event)"
+        @dblclick="!isCards && handleTableDblclick($event)"
       >
-        <UContextMenu :items="contextMenuItems" :size="effectiveButtonSize">
+        <UContextMenu v-if="activeLayout" :items="contextMenuItems" :size="effectiveButtonSize">
           <ScrollArea
             :viewport-class="fill ? undefined : 'max-h-[640px]'"
             class="min-h-0"
+            :enable-horizontal="!isCards"
             @contextmenu.capture="handleNonRowContextmenu"
           >
+            <div v-if="isCards" ref="cardContainer">
+              <CardList
+                v-model:selection="selection"
+                v-model:expanded="expanded"
+                :items="items"
+                :columns="columns"
+                :fields="cardFields"
+                :settings="cardSettings"
+                :title="title ?? text('卡片列表', 'Card list')"
+                :loading="loading"
+                :selectable="can('view')"
+                :expandable="expandable"
+                :clickable="can('view') || !!rowClickAction || !!rowDblclickAction"
+                :row-id-of="rowIdOf"
+                :row-actions="rowActions"
+                :filter-choices="filterChoices"
+                :status-color="cardView?.statusColor"
+                @select="(event, row) => handleRowSelect(event, row, rowClickAction ?? 'select')"
+                @activate="handleCardDblclick"
+                @contextmenu="onRowContextmenu"
+              >
+                <template v-if="$slots.card" #card="slotProps">
+                  <slot name="card" v-bind="slotProps" />
+                </template>
+                <template v-if="$slots['card-field']" #card-field="slotProps">
+                  <slot name="card-field" v-bind="slotProps" />
+                </template>
+                <template v-if="$slots.expanded" #expanded="slotProps">
+                  <slot name="expanded" v-bind="slotProps" />
+                </template>
+              </CardList>
+            </div>
             <UTable
+              v-else
               ref="table"
               v-model:row-selection="selection"
               v-model:expanded="expanded"
@@ -1310,7 +1467,7 @@ defineExpose({ refresh, state, table, selectedIds })
               :style="{ '--resource-table-width': `${tableWidth}px` }"
               :class="pinnedShadowClasses"
             >
-              <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'footer-summary'].includes(name))" :key="name" #[name]="slotProps">
+              <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'footer-summary', 'card', 'card-field'].includes(name))" :key="name" #[name]="slotProps">
                 <slot :name="name" v-bind="slotProps || {}" />
               </template>
               <template v-if="expandable && !tree" #expanded="{ row }">
@@ -1371,7 +1528,7 @@ defineExpose({ refresh, state, table, selectedIds })
             </UTable>
           </ScrollArea>
         </UContextMenu>
-        <template v-if="resizeGuide">
+        <template v-if="!isCards && resizeGuide">
           <div
             class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-full bg-primary"
             :style="{ left: `${resizeGuide.left}px` }"
@@ -1383,7 +1540,7 @@ defineExpose({ refresh, state, table, selectedIds })
             {{ resizeGuide.width }}px
           </span>
         </template>
-        <template v-if="headerDragGuide">
+        <template v-if="!isCards && headerDragGuide">
           <div
             class="pointer-events-none absolute inset-y-0 z-30 w-0.5 -translate-x-1/2 bg-primary"
             :style="{ left: `${headerDragGuide.left}px` }"
@@ -1396,15 +1553,14 @@ defineExpose({ refresh, state, table, selectedIds })
           </span>
         </template>
         <div
-          v-if="loading && !items.length"
+          v-if="activeLayout === 'table' && loading && !items.length"
           class="pointer-events-none absolute inset-x-0 bottom-0 top-(--ui-table-header-height) z-10 overflow-hidden bg-default/80"
           aria-hidden="true"
         >
           <div
             v-for="rowIndex in 6"
             :key="rowIndex"
-            class="flex items-center gap-4 border-b border-default/60 px-4"
-            :style="{ height: 'var(--resource-row-height)' }"
+            class="flex h-(--resource-row-height) items-center gap-4 border-b border-default/60 px-4"
           >
             <USkeleton class="h-3.5 w-8 shrink-0" />
             <USkeleton class="h-3.5 w-1/4" />
@@ -1412,7 +1568,7 @@ defineExpose({ refresh, state, table, selectedIds })
             <USkeleton class="ms-auto h-3.5 w-20" />
           </div>
         </div>
-        <div v-else-if="!loading && !items.length" class="absolute inset-x-0 bottom-0 top-(--ui-table-header-height) flex items-center justify-center pointer-events-none">
+        <div v-else-if="activeLayout && !loading && !items.length" class="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center" :class="isCards ? 'top-0' : 'top-(--ui-table-header-height)'">
           <div class="flex max-w-sm flex-col items-center gap-3 px-6 py-8 text-center pointer-events-auto">
             <UIcon :name="activeFilterCount ? 'i-lucide-search-x' : 'i-lucide-inbox'" class="size-8 text-dimmed" />
             <h3 class="text-sm font-medium">
@@ -1513,7 +1669,9 @@ defineExpose({ refresh, state, table, selectedIds })
       <UModal
         v-model:open="viewSaveOpen"
         :title="text('保存当前视图', 'Save current view')"
-        :description="text('保存当前已生效的关键词、筛选、排序，以及列的显隐、顺序、宽度和固定位置。', 'Save the applied keyword, filters, sorting, and the visibility, order, width, and pinning of columns.')"
+        :description="cardViews.enabled.value
+          ? text('保存当前查询、排序、布局及显示设置。', 'Save the current filters, sorting, layout and display settings.')
+          : text('保存当前已生效的关键词、筛选、排序，以及列的显隐、顺序、宽度和固定位置。', 'Save the applied keyword, filters, sorting, and the visibility, order, width, and pinning of columns.')"
         :ui="{ content: 'max-w-lg', body: 'p-4 sm:p-5' }"
       >
         <template #body>
@@ -1532,6 +1690,8 @@ defineExpose({ refresh, state, table, selectedIds })
               :widths="pendingView.widths"
               :field-labels="filterLabels"
               :filter-choices="filterChoices"
+              :display-layout="pendingView.snapshot.layout && layoutLabel(pendingView.snapshot.layout)"
+              :card-settings="pendingView.snapshot.cardSettings"
             />
           </SaveQueryForm>
         </template>
@@ -1555,6 +1715,15 @@ defineExpose({ refresh, state, table, selectedIds })
                 @click="applyView(view)"
               >
                 <span class="min-w-0 truncate">{{ view.name }}</span>
+                <UBadge
+                  v-if="cardViews.enabled.value"
+                  class="shrink-0"
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                >
+                  {{ layoutLabel(view.layout) }}
+                </UBadge>
               </UButton>
               <UButton
                 color="neutral"
