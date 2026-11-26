@@ -29,8 +29,8 @@ const recordFields = computed(() => [
 </script>
 
 <template>
-  <div class="min-w-0 overflow-hidden bg-default">
-    <div class="flex min-w-0 items-center rounded-md border border-default bg-muted px-2">
+  <div class="@container min-w-0 overflow-hidden">
+    <div class="flex min-w-0 items-center rounded-md border border-default bg-muted px-2 in-[[data-resource-card]]:bg-muted/40">
       <UNavigationMenu
         :items="navigation"
         variant="pill"
@@ -39,8 +39,8 @@ const recordFields = computed(() => [
         :ui="{ root: 'py-1', item: 'py-0', list: 'gap-0', link: 'h-7 gap-1 px-2 py-1 text-xs after:-bottom-1', linkLeadingIcon: 'size-3.5' }"
       />
     </div>
-    <div v-if="active === 'profile'" class="grid min-w-0 gap-3 pt-3 xl:grid-cols-2">
-      <section v-for="section in sections" :key="section.title" class="min-w-0 overflow-hidden rounded-(--ui-radius) border border-default bg-default">
+    <div v-if="active === 'profile'" class="grid min-w-0 gap-3 pt-3 @xl:grid-cols-2">
+      <section v-for="section in sections" :key="section.title" class="min-w-0 overflow-hidden rounded-(--ui-radius) border border-default">
         <header class="flex min-h-11 items-center gap-2 border-b border-default px-4 py-2.5">
           <span class="flex size-6 items-center justify-center rounded-(--ui-radius) bg-primary/10 text-primary"><UIcon :name="section.icon" class="size-4" /></span>
           <h3 class="text-xs font-semibold text-highlighted">
@@ -64,7 +64,7 @@ const recordFields = computed(() => [
         </dl>
       </section>
     </div>
-    <dl v-else class="mt-3 grid gap-5 rounded-(--ui-radius) border border-default p-4 sm:grid-cols-3">
+    <dl v-else class="mt-3 grid gap-5 rounded-(--ui-radius) border border-default p-4 @md:grid-cols-3">
       <div v-for="field in recordFields" :key="field.label" class="flex min-w-0 flex-col gap-1">
         <dt class="text-xs leading-4 text-muted">
           {{ field.label }}

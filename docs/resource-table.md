@@ -57,3 +57,31 @@
 - `tree` 使用 `parentKey` 和 `treeColumn` 构建层级，默认分别为 `parentId`、`name`。通用 `buildRowTree` 也可将平铺记录转换为带 `subRows` 的表格数据。生产场景需要按业务选择完整树或子节点加载策略。
 
 接口、权限和迁移见 [infra 接入](infra.md)。UI 实例可在工作台侧栏的用户、组织、菜单和订单页查看。
+
+## 卡片列表
+
+`VResourceTable` 和 `VResourceManager` 支持 `layout="cards"` 固定显示卡片。使用 `layout="auto"` 时，表格容器小于 640px 显示卡片，达到 640px 显示表格。显式传入 `layout` 会锁定模式。只传 `cardView` 时，可从「更多操作」的首行切换布局，设置按 `settingsKey` 保存。树形资源使用树表。
+
+```vue
+<VResourceTable
+  :source="source"
+  :columns="columns"
+  settings-key="orders"
+  layout="cards"
+  :card-view="{ columns: 3, titleField: 'title', statusField: 'status', fields: ['customer', 'amount'] }"
+>
+  <template #card-field="{ field, value }">
+    {{ field.key === 'amount' ? formatAmount(value) : value }}
+  </template>
+</VResourceTable>
+```
+
+`cardView.defaultLayout` 设置首次使用时的布局。`cardView.columns` 设置每行的默认卡片数，可选 1–4，默认 1，窄容器会自动减少。卡片工具栏的「卡片设置」可调整列数、标题、状态和显示的属性。拖动属性手柄可排序，拖入「已显示」或「已隐藏」可更改可见性。也可在已显示属性的手柄上用 Alt + ↑ / ↓ 排序。修改即时保存，候选字段来自有查看权限的业务列。
+
+`#card="{ row, title, status, fields }"` 替换卡片正文，外层提供勾选、操作及展开。`#card-field="{ row, field, value }"` 自定义单个属性。两种布局共用 `#expanded="{ row }"`，切换时保留展开、选中及分页状态。
+
+卡片属性旁可复制完整显示值。单击卡片正文或在卡片上按空格可切换勾选，也可通过 `rowClickAction` 配置单击行为。
+
+`cardView.statusColor` 可按当前状态字段及其值返回 Nuxt UI 徽标颜色，默认使用中性色。
+
+视图会保存查询、排序及当前布局的显示设置。「跟随宽度」会同时保存列布局和卡片字段设置。已保存视图列表会标出布局。

@@ -8,11 +8,23 @@ import { InfraError } from '#v/infra/client'
 import { createDirtyPatch } from '#v/infra/query'
 import { TIME_ZONE } from '#v/constants/time'
 import type { ResourcePermission } from '#v/infra/contracts'
-import type { VFormFieldProps } from '#v/types'
+import type { ResourceCardView, VFormFieldProps } from '#v/types'
 import { adminResources, type DemoRow } from '../../../shared/resources'
 
 const props = defineProps<{ resource: string, embedded?: boolean }>()
 const config = computed(() => adminResources[props.resource]!)
+const tree = computed(() => ['menus', 'departments'].includes(props.resource))
+const cardViews: Record<string, ResourceCardView> = {
+  users: { columns: 3, titleField: 'nickname', fields: ['username', 'email', 'department'] },
+  orders: { columns: 3, defaultLayout: 'auto', titleField: 'title', statusField: 'status', fields: ['customer', 'amount', 'region'] },
+  audit: { titleField: 'actor', statusField: 'result', fields: ['action', 'resource', 'createdAt'] }
+}
+const cardView = computed<ResourceCardView | undefined>(() => tree.value
+  ? undefined
+  : {
+      ...cardViews[props.resource],
+      statusColor: ({ key, value }) => statusFields.includes(key) ? statusColor(String(value)) : 'neutral'
+    })
 const { text, number, locale } = useLibraryLocale()
 const filterChoices = computed(() => Object.fromEntries(config.value.fields.filter(field => field.options).map(field => [field.key, field.options!.map(option => ({ value: option.value, label: text(...option.label) }))])))
 const workspace = useWorkspace()
@@ -126,6 +138,12 @@ function valueLabel(key: string, value: unknown) {
 function textCell(value: string, className?: string) {
   return h(TableCellText, { text: value, class: className })
 }
+const statusFields = ['status', 'effect', 'result']
+function statusColor(value: string) {
+  if (['active', 'allow', 'success'].includes(value)) return 'success'
+  if (['inactive', 'deny', 'denied'].includes(value)) return 'neutral'
+  return 'warning'
+}
 const columns = computed<TableColumn<DemoRow>[]>(() => [
   {
     accessorKey: 'id',
@@ -139,15 +157,11 @@ const columns = computed<TableColumn<DemoRow>[]>(() => [
       header: text(...field.label),
       cell: ({ row }: any) => {
         const value = row.original[field.key]
-        if (['status', 'effect', 'result'].includes(field.key))
+        if (statusFields.includes(field.key))
           return h(
             TableCellBadge,
             {
-              color: ['active', 'allow', 'success'].includes(value)
-                ? 'success'
-                : ['inactive', 'deny', 'denied'].includes(value)
-                    ? 'neutral'
-                    : 'warning',
+              color: statusColor(String(value)),
               variant: 'outline'
             },
             () => valueLabel(field.key, value)
@@ -275,14 +289,13 @@ async function showDetail(row: DemoRow) {
       :title="text(...config.label)"
       :settings-key="settingsKey"
       :search-fields="config.search"
-      :show-quick-search="resource === 'orders'"
-      :quick-filter-fields="resource === 'orders' ? ['status', 'region'] : undefined"
+      :card-view="cardView"
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
       :row-menu-items="rowMenuItems"
       :bulk-menu-items="bulkMenuItems"
-      :expandable="!['menus', 'departments'].includes(resource)"
-      :tree="['menus', 'departments'].includes(resource)"
+      :expandable="!tree"
+      :tree="tree"
       row-dblclick-action="detail"
       @create="edit()"
       @edit="edit"
@@ -291,6 +304,12 @@ async function showDetail(row: DemoRow) {
     >
       <template v-if="!embedded" #toolbar-start>
         <DashboardWorkspaceHeading />
+      </template>
+      <template v-if="resource === 'orders'" #card-field="{ field, value }">
+        <span v-if="field.key === 'amount' && typeof value === 'number'" class="font-medium tabular-nums">
+          {{ number(value, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 }) }}
+        </span>
+        <span v-else>{{ valueLabel(field.key, value) }}</span>
       </template>
       <template #expanded="{ row }">
         <DashboardResourceExpansion :row="row.original" :config="config" :value-label="valueLabel" />
