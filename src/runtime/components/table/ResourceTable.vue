@@ -44,13 +44,11 @@ import { useTableScrollEdges } from '#v/composables/table/useTableScrollEdges'
 import TablePagination from './pagination/Pagination.vue'
 import SortEditor from './query/sort/Editor.vue'
 import { tableControlHeight, type TableDensity } from '#v/constants/tableSizes'
-import TableColumnSettings from './ColumnSettings.vue'
+import TableSettings from './TableSettings.vue'
 import { describeColumn, useResourceColumnSettings, type ColumnPreferences } from '#v/composables/table/useResourceColumnSettings'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { useTableToolbarOverflow } from '#v/composables/table/useTableToolbarOverflow'
-import { defaultTableDisplaySettings, useTableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
-import TableSettingsPanel from './SettingsPanel.vue'
-import TableDisplaySettings from './DisplaySettings.vue'
+import { useTableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
 import BulkActionBar from './BulkActionBar.vue'
 import ResourceTableDeleteModal from './ResourceTableDeleteModal.vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
@@ -75,6 +73,7 @@ const props = withDefaults(defineProps<{
   quickFilterFields?: string[]
   title?: string
   expandable?: boolean
+  bulkExpand?: boolean
   accordion?: boolean
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
@@ -216,7 +215,6 @@ const filterSaveOpen = ref(false)
 const viewSaveOpen = ref(false)
 const viewManagerOpen = ref(false)
 const settingsOpen = ref(false)
-const columnsOpen = ref(false)
 const cardSettingsOpen = ref(false)
 const layoutMenuControl = useTemplateRef<HTMLElement>('layoutMenuControl')
 const layoutKeyboardOpen = ref(false)
@@ -255,7 +253,6 @@ const tableTextClass = computed(() => tableAppearance.value.text)
 const route = useRoute()
 function closePanels() {
   settingsOpen.value = false
-  columnsOpen.value = false
   cardSettingsOpen.value = false
   filterOpen.value = false
   filterPickerOpen.value = false
@@ -298,13 +295,25 @@ const { activeLayout, layout: layoutMode, settings: cardSettings } = cardViews
 const isCards = computed(() => activeLayout.value === 'cards')
 const showLayoutMenu = computed(() => cardViews.switchable.value && can('view'))
 const showCardSettings = computed(() => cardViews.enabled.value && props.layout !== 'table' && can('view'))
-const cardSettingsLabel = computed(() => text('卡片设置', 'Card settings'))
+const tableSettingsDisabled = computed(() => layoutMode.value === 'cards')
+const cardSettingsDisabled = computed(() => layoutMode.value === 'table')
+
+function openTableSettings() {
+  if (tableSettingsDisabled.value) return
+  cardSettingsOpen.value = false
+  settingsOpen.value = true
+}
 
 function openCardSettings() {
+  if (!showCardSettings.value || cardSettingsDisabled.value) return
   settingsOpen.value = false
-  columnsOpen.value = false
   cardSettingsOpen.value = true
 }
+
+watch(layoutMode, (mode) => {
+  if (mode === 'cards') settingsOpen.value = false
+  if (mode === 'table') cardSettingsOpen.value = false
+})
 
 function layoutLabel(value?: ResourceTableLayout) {
   const [zh, en] = resourceCardLayouts[isResourceTableLayout(value) ? value : 'table'].label
@@ -359,8 +368,7 @@ const {
   bulkSelectionMenuItems,
   rowActions,
   moreActions,
-  hiddenColumnCount,
-  toolbarActions
+  hiddenColumnCount
 } = useResourceTableActions<T>({
   source: () => props.source,
   title: () => props.title,
@@ -373,6 +381,7 @@ const {
   total,
   page,
   expandable: () => props.expandable,
+  bulkExpand: () => props.bulkExpand === true,
   tree: () => props.tree,
   accordion: () => props.accordion,
   loading,
@@ -382,14 +391,9 @@ const {
   configurable,
   visibility,
   overflowed,
-  settingsOpen,
-  columnsOpen,
   can,
   canColumn,
   refresh,
-  showAllColumns,
-  fitAllColumnWidths: () => fitAllColumnWidths(),
-  canFitColumnWidths: () => !isCards.value,
   viewActions: () => viewActions.value,
   requestToolbarOverlay,
   onCreate: () => emit('create'),
@@ -677,13 +681,6 @@ function openSaveView() {
 }
 const viewActions = computed<DropdownMenuItem[]>(() => can('view')
   ? [
-      ...(showCardSettings.value
-        ? [{
-            label: cardSettingsLabel.value,
-            icon: 'i-lucide-settings-2',
-            onSelect: openCardSettings
-          }]
-        : []),
       {
         label: text('保存当前视图', 'Save current view'),
         icon: 'i-lucide-bookmark-plus',
@@ -701,16 +698,39 @@ const viewActions = computed<DropdownMenuItem[]>(() => can('view')
         : [])
     ]
   : [])
-// The structural label and right-aligned UTabs follow Nuxt UI ThemeStudioPresetPicker.
-const menuItems = computed<DropdownMenuItem[][]>(() => showLayoutMenu.value
-  ? [[{
-      type: 'label',
-      slot: 'view-layout',
-      icon: resourceCardLayouts[layoutMode.value].icon,
-      label: text('显示方式', 'View layout'),
-      ui: { label: 'font-normal text-default' }
-    }], ...moreActions.value]
-  : moreActions.value)
+const settingsGroup = computed<DropdownMenuItem[]>(() => {
+  const actions: DropdownMenuItem[] = [
+    { type: 'label', label: text('布局', 'Layout') },
+    {
+      label: text('表格设置', 'Table settings'),
+      icon: 'i-lucide-settings-2',
+      slot: 'table-settings',
+      disabled: tableSettingsDisabled.value,
+      onSelect: openTableSettings
+    }
+  ]
+  if (showCardSettings.value) {
+    actions.push({
+      label: text('卡片设置', 'Card settings'),
+      icon: 'i-lucide-settings-2',
+      disabled: cardSettingsDisabled.value,
+      onSelect: openCardSettings
+    })
+  }
+  if (hiddenColumnCount.value > 0) {
+    actions.push({ label: text('显示全部列', 'Show all columns'), icon: 'i-lucide-eye', onSelect: showAllColumns })
+  }
+  return actions
+})
+const toolbarActionGroups = computed(() => [settingsGroup.value, ...moreActions.value])
+const toolbarActions = computed(() => toolbarActionGroups.value.flat().filter(item => item.type !== 'label'))
+const menuItems = computed(() => {
+  if (!showLayoutMenu.value) return toolbarActionGroups.value
+  const layoutGroup = [...settingsGroup.value]
+  // A structural label lets the tabs switch layouts without closing the menu.
+  layoutGroup.splice(1, 0, { type: 'label', slot: 'view-layout' })
+  return [layoutGroup, ...moreActions.value]
+})
 
 function onToolbarMenuAutoFocus(event: Event) {
   if (!layoutKeyboardOpen.value || !showLayoutMenu.value) return
@@ -808,10 +828,6 @@ function onToolbarMenuClose(event: Event) {
   event.preventDefault()
   openToolbarOverlay(action)
 }
-
-const isDisplayAtDefault = computed(() =>
-  JSON.stringify(displaySettings.value) === JSON.stringify(defaultTableDisplaySettings)
-)
 
 watch(expanded, (next, prev) => {
   if (!props.accordion || typeof next !== 'object' || next === null) return
@@ -1045,7 +1061,7 @@ watch(activeResizingColId, (colId) => {
 function onGlobalKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
   if (event.composedPath().some(target => target instanceof Element && target.matches('[role="menu"], [role="listbox"], [role="dialog"]'))) return
-  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !columnsOpen.value && !cardSettingsOpen.value && !filterOpen.value && !orderOpen.value && !viewSaveOpen.value && !viewManagerOpen.value) {
+  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !cardSettingsOpen.value && !filterOpen.value && !orderOpen.value && !viewSaveOpen.value && !viewManagerOpen.value) {
     clearBulkSelection()
   }
 }
@@ -1283,31 +1299,22 @@ defineExpose({ refresh, state, table, selectedIds })
           />
         </div>
         <div ref="toolbarEnd" class="flex shrink-0 items-center gap-1">
-          <TableSettingsPanel
+          <TableSettings
             v-model:open="settingsOpen"
-            :title="text('表格设置', 'Table settings')"
-            :description="text('应用于所有表格，修改自动保存。', 'Applies to all tables. Changes save automatically.')"
-            :reset-label="text('重置设置', 'Reset settings')"
-            :reset-disabled="isDisplayAtDefault"
-            @reset="displaySettings = { ...defaultTableDisplaySettings }"
-          >
-            <ScrollArea class="min-h-0 flex-1" :enable-horizontal="false">
-              <TableDisplaySettings v-model="displaySettings" class="min-h-full bg-muted/40 p-5" />
-            </ScrollArea>
-          </TableSettingsPanel>
-          <TableColumnSettings
-            v-model:open="columnsOpen"
+            v-model:appearance="displaySettings"
             :columns="baseColumns"
             :settings="settingsColumns"
             :widths="settingsColumnWidths"
             :denied="deniedColumns"
-            :reset-disabled="isDefaultColumnSettings"
+            :reset-columns-disabled="isDefaultColumnSettings"
             :disable-fit-width="isCards"
-            @reset="resetColumnSettings"
+            :fit-all-disabled="loading || !items.length"
+            @reset-columns="resetColumnSettings"
             @group="updateColumnGroup"
             @pin="fixColumn"
             @visibility="toggleColumn"
             @fit-width="fitColumnWidth"
+            @fit-all-widths="fitAllColumnWidths"
             @reset-width="resetColumnWidth"
           />
           <CardSettings
@@ -1322,21 +1329,10 @@ defineExpose({ refresh, state, table, selectedIds })
               <ReuseCardGrid :items="previewItems" :preview="true" />
             </template>
           </CardSettings>
-          <UButton
-            v-if="isCards && showCardSettings"
-            icon="i-lucide-settings-2"
-            :label="cardSettingsLabel"
-            :size="effectiveButtonSize"
-            :aria-expanded="cardSettingsOpen"
-            aria-haspopup="dialog"
-            color="neutral"
-            variant="ghost"
-            @click="openCardSettings"
-          />
           <slot
             name="toolbar-end"
             :actions="toolbarActions"
-            :action-groups="moreActions"
+            :action-groups="toolbarActionGroups"
             size="sm"
           >
             <UDropdownMenu
@@ -1344,10 +1340,13 @@ defineExpose({ refresh, state, table, selectedIds })
               :size="effectiveButtonSize"
               :items="menuItems"
               :content="{ align: 'end', onOpenAutoFocus: onToolbarMenuAutoFocus, onCloseAutoFocus: onToolbarMenuClose }"
-              :ui="showLayoutMenu ? { ...resourceTableMenuUi, content: 'w-56 max-w-[calc(100vw-1rem)]' } : resourceTableMenuUi"
+              :ui="{
+                ...resourceTableMenuUi,
+                content: showLayoutMenu ? 'w-64 max-w-[calc(100vw-1rem)]' : 'min-w-44 w-max max-w-[calc(100vw-1rem)]'
+              }"
             >
               <UButton
-                icon="i-lucide-ellipsis"
+                icon="i-lucide-settings"
                 color="neutral"
                 variant="ghost"
                 size="sm"
@@ -1357,16 +1356,12 @@ defineExpose({ refresh, state, table, selectedIds })
                 @keydown="layoutKeyboardOpen = ['Enter', ' ', 'ArrowUp', 'ArrowDown'].includes($event.key)"
                 @pointerdown="layoutKeyboardOpen = false"
               />
-              <template #view-layout-trailing>
-                <div ref="layoutMenuControl" class="-my-1.5 shrink-0" @keydown.down.stop.prevent="focusFirstMenuAction">
-                  <LayoutTabs
-                    :model-value="layoutMode"
-                    class="[&>div]:ring-0"
-                    @update:model-value="cardViews.setLayout"
-                  />
+              <template #view-layout>
+                <div ref="layoutMenuControl" class="w-full" @keydown.down.stop.prevent="focusFirstMenuAction">
+                  <LayoutTabs :model-value="layoutMode" @update:model-value="cardViews.setLayout" />
                 </div>
               </template>
-              <template #columns-trailing>
+              <template #table-settings-trailing>
                 <UBadge
                   v-if="hiddenColumnCount > 0"
                   :label="text(`${hiddenColumnCount} 隐藏`, `${hiddenColumnCount} hidden`)"

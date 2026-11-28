@@ -7,8 +7,10 @@ import { resourceCardColumnCounts, resourceCardDensities, resourceCardGaps } fro
 import ScrollArea from '#v/components/ScrollArea.vue'
 import SettingsRow from '#v/components/dashboard/SettingsRow.vue'
 import SettingsSection from '#v/components/dashboard/SettingsSection.vue'
+import SearchInput from '#v/components/SearchInput.vue'
 import FieldSettingsItem from '../field-settings/FieldSettingsItem.vue'
 import FieldSettingsList from '../field-settings/FieldSettingsList.vue'
+import { useFieldSettingsSearch } from '../field-settings/useFieldSettingsSearch'
 import SettingsPanel from '../SettingsPanel.vue'
 
 type LayoutSettingKey = 'columns' | 'gap' | 'density'
@@ -78,13 +80,15 @@ const statusOptions = computed(() => [
   ...options.value.filter(item => item.value !== settings.value.titleField)
 ])
 const available = computed(() => props.fields.filter(({ key }) => key !== settings.value.titleField && key !== settings.value.statusField))
+const { search, searching, matches } = useFieldSettingsSearch(open)
+const matchingFields = computed(() => available.value.filter(({ key, label }) => matches(label, key)))
 const groups = computed(() => {
-  if (!available.value.length) return []
+  if (!matchingFields.value.length) return []
   const order = settings.value.fields
-  const byKey = new Map(available.value.map(field => [field.key, field]))
+  const byKey = new Map(matchingFields.value.map(field => [field.key, field]))
   return [
     { key: 'shown' as const, fields: order.flatMap(key => byKey.get(key) ?? []) },
-    { key: 'hidden' as const, fields: available.value.filter(({ key }) => !order.includes(key)) }
+    { key: 'hidden' as const, fields: matchingFields.value.filter(({ key }) => !order.includes(key)) }
   ]
 })
 
@@ -133,18 +137,10 @@ function toggleFullWidth(key: string) {
     v-model:open="open"
     :title="text('卡片设置', 'Card settings')"
     :description="text('自定义卡片布局和显示内容，修改立即生效。', 'Customize the grid and card contents. Changes apply immediately.')"
+    :navigation="navigation"
     :reset-label="text('恢复默认', 'Reset defaults')"
     @reset="emit('reset')"
   >
-    <div class="relative z-10 shrink-0 border-b border-default px-4">
-      <UNavigationMenu
-        :items="navigation"
-        :aria-label="text('卡片设置', 'Card settings')"
-        variant="pill"
-        highlight
-        class="-mx-2.5 -mb-px"
-      />
-    </div>
     <ScrollArea class="min-h-0 flex-1" viewport-class="bg-muted/40">
       <div class="p-4">
         <SettingsSection v-if="section === 'layout'">
@@ -194,6 +190,11 @@ function toggleFullWidth(key: string) {
             <h2 :id="`${id}-properties`" class="text-sm font-medium text-muted">
               {{ text('正文属性', 'Body properties') }}
             </h2>
+            <SearchInput
+              v-model="search"
+              :label="text('搜索属性', 'Search properties')"
+              class="w-full"
+            />
             <SettingsSection v-if="groups.length" compact>
               <FieldSettingsList
                 v-for="group in groups"
@@ -202,6 +203,7 @@ function toggleFullWidth(key: string) {
                 :count="group.fields.length"
                 :group="dragGroup"
                 :sort="group.key === 'shown'"
+                :drag-disabled="searching"
                 @move="moveProperty"
               >
                 <FieldSettingsItem
@@ -232,8 +234,8 @@ function toggleFullWidth(key: string) {
                 </FieldSettingsItem>
               </FieldSettingsList>
             </SettingsSection>
-            <p v-else class="text-sm text-muted">
-              {{ text('暂无其他可用属性。', 'No other properties are available.') }}
+            <p v-else class="text-sm text-muted" role="status">
+              {{ searching ? text('没有匹配的属性', 'No matching properties') : text('暂无其他可用属性。', 'No other properties are available.') }}
             </p>
           </section>
         </div>

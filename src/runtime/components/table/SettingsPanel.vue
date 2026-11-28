@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import type { NavigationMenuItem } from '@nuxt/ui'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
-defineProps<{ title: string, description: string, resetLabel: string, resetDisabled?: boolean }>()
+defineProps<{
+  title: string
+  description: string
+  navigation?: NavigationMenuItem[]
+  resetLabel: string
+  resetDisabled?: boolean
+}>()
 const emit = defineEmits<{ reset: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { text } = useLibraryLocale()
@@ -22,26 +29,39 @@ const { text } = useLibraryLocale()
   >
     <template #body>
       <div class="flex min-h-0 flex-1 flex-col">
+        <div v-if="navigation?.length" class="relative z-10 shrink-0 border-b border-default px-4">
+          <UNavigationMenu
+            :items="navigation"
+            :aria-label="title"
+            variant="pill"
+            highlight
+            class="-mx-2.5 -mb-px"
+          />
+        </div>
         <slot />
       </div>
     </template>
     <template #footer>
       <div class="flex w-full items-center justify-between gap-3">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-rotate-ccw"
-          :disabled="resetDisabled"
-          :label="resetLabel"
-          @click="emit('reset')"
-        />
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-rotate-ccw"
+            :disabled="resetDisabled"
+            :label="resetLabel"
+            @click="emit('reset')"
+          />
+          <slot name="footer-actions" />
+        </div>
         <UButton
           size="sm"
           color="neutral"
           variant="subtle"
           icon="i-lucide-panel-right-close"
           :label="text('收起', 'Close panel')"
+          class="shrink-0"
           @click="open = false"
         />
       </div>

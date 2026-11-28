@@ -4,6 +4,7 @@ import { useTimeoutFn } from '@vueuse/core'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { QuickFilterRule } from '#v/composables/table/useResourceTableFilters'
+import SearchInput from '#v/components/SearchInput.vue'
 import type { FilterChoice } from './filter/filterConditions'
 
 const props = defineProps<{
@@ -74,14 +75,11 @@ defineExpose({ focusControl, resetSearch })
       class="w-full @min-[32rem]:w-64"
       @submit.prevent="submitSearch"
     >
-      <UInput
+      <SearchInput
         v-model="keyword"
-        type="search"
-        icon="i-lucide-search"
-        size="sm"
         class="w-full"
         :placeholder="text('搜索记录…', 'Search records…')"
-        :aria-label="text('搜索记录', 'Search records')"
+        :label="text('搜索记录', 'Search records')"
         @update:model-value="start()"
       />
     </form>

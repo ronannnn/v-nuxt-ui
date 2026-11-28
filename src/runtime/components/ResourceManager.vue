@@ -52,6 +52,7 @@ const props = defineProps<{
   readOnly?: boolean
   fill?: boolean
   expandable?: boolean
+  bulkExpand?: boolean
   tree?: boolean
   paginationMode?: 'offset' | 'cursor'
   showQuickSearch?: boolean
@@ -245,6 +246,7 @@ defineExpose({
       :read-only="readOnly"
       :fill="fill"
       :expandable="expandable"
+      :bulk-expand="bulkExpand"
       :tree="tree"
       :pagination-mode="paginationMode"
       :show-quick-search="showQuickSearch"

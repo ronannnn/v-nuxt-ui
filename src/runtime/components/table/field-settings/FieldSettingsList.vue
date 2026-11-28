@@ -11,12 +11,14 @@ const props = withDefaults(defineProps<{
   emptyDescription?: string
   group: string
   sort?: boolean
+  dragDisabled?: boolean
 }>(), { sort: true })
 const emit = defineEmits<{ move: [key: string, from: Region, to: Region, newIndex: number] }>()
 const list = useTemplateRef<HTMLElement>('list')
 const motion = usePreferredReducedMotion()
 let sortable: Sortable | undefined
 let disposed = false
+let originalNextSibling: ChildNode | null = null
 
 onMounted(async () => {
   const { default: SortableCtor } = await import('sortablejs')
@@ -25,6 +27,7 @@ onMounted(async () => {
     group: props.group,
     handle: '[data-field-settings-handle]',
     sort: props.sort,
+    disabled: props.dragDisabled,
     animation: motion.value === 'reduce' ? 0 : 150,
     forceFallback: true,
     fallbackOnBody: true,
@@ -33,22 +36,29 @@ onMounted(async () => {
     fallbackClass: 'sortable-fallback',
     delay: 120,
     delayOnTouchOnly: true,
+    onChoose({ item }) {
+      originalNextSibling = item.nextSibling
+    },
     onEnd({ item, from, to, oldIndex, newIndex }) {
+      // Restore the node before Vue's slot boundary, even when it was the last row.
+      const anchor = originalNextSibling
+      originalNextSibling = null
+      if (item.parentNode !== from || item.nextSibling !== anchor) {
+        from.insertBefore(item, anchor?.parentNode === from ? anchor : null)
+      }
+
       const key = item.dataset.fieldSettingsKey
       const fromRegion = from.dataset.fieldSettingsRegion as Region | undefined
       const toRegion = to.dataset.fieldSettingsRegion as Region | undefined
       if (!key || !fromRegion || !toRegion || oldIndex == null || newIndex == null) return
       if (from === to && oldIndex === newIndex) return
-
-      // Restore the node before Vue reconciles either list from the new order.
-      item.remove()
-      from.insertBefore(item, from.children[oldIndex] ?? null)
       emit('move', key, fromRegion, toRegion, newIndex)
     }
   })
 })
 
 watch(() => props.sort, sort => sortable?.option('sort', sort))
+watch(() => props.dragDisabled, disabled => sortable?.option('disabled', disabled))
 watch(motion, value => sortable?.option('animation', value === 'reduce' ? 0 : 150))
 onBeforeUnmount(() => {
   disposed = true
@@ -69,6 +79,7 @@ onBeforeUnmount(() => {
         class="peer flex select-none flex-col"
         :class="[
           name && 'gap-0.5',
+          dragDisabled && '[&_[data-field-settings-handle]]:hidden',
           count || emptyDescription ? 'min-h-8' : 'in-[body:has(.sortable-fallback)]:min-h-8'
         ]"
       >

@@ -8,10 +8,23 @@ export const resourceCardDensities = [
   { value: 'standard', label: ['标准', 'Standard'] },
   { value: 'comfortable', label: ['宽松', 'Spacious'] }
 ] as const
+export const resourceCardBreakpoint = 640
 export const resourceCardLayouts = {
-  table: { label: ['表格', 'Table'], icon: 'i-lucide-table-2' },
-  cards: { label: ['卡片', 'Cards'], icon: 'i-lucide-layout-list' },
-  auto: { label: ['跟随宽度', 'Follow width'], icon: 'i-lucide-monitor-smartphone' }
+  auto: {
+    label: ['跟随宽度', 'Follow width'],
+    description: ['空间宽时显示表格，空间窄时显示卡片', 'Shows a table in wide spaces and cards in narrow spaces'],
+    icon: 'i-lucide-monitor-smartphone'
+  },
+  table: {
+    label: ['表格', 'Table'],
+    description: ['始终显示为表格', 'Always use table view'],
+    icon: 'i-lucide-table-2'
+  },
+  cards: {
+    label: ['卡片', 'Cards'],
+    description: ['始终显示为卡片', 'Always use card view'],
+    icon: 'i-lucide-layout-list'
+  }
 } as const
 
 export function queryFieldIcon(field: Pick<FieldMetadata, 'type' | 'enum'>) {

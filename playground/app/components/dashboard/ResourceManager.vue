@@ -55,24 +55,12 @@ function rowMenuItems(row: DemoRow): DropdownMenuItem[] {
     { label: text('复制信息', 'Copy information'), icon: 'i-lucide-copy', children: copyItems }
   ]
 }
-function bulkMenuItems(rows: DemoRow[]): DropdownMenuItem[] {
-  if (props.resource !== 'users') return []
-  return [{
-    label: text('复制所选用户 ID', 'Copy selected user IDs'),
-    icon: 'i-lucide-hash',
-    onSelect: () => copyUserValue(rows.map(row => row.id).join('\n'), 'bulk')
-  }]
-}
-const bulkCopyError = ref('')
-async function copyUserValue(value: string, scope: 'row' | 'bulk' = 'row') {
-  if (scope === 'bulk') bulkCopyError.value = ''
+async function copyUserValue(value: string) {
   try {
     await navigator.clipboard.writeText(value)
-    if (scope === 'row') toast.add({ title: text('已复制', 'Copied'), color: 'success', icon: 'i-lucide-check' })
+    toast.add({ title: text('已复制', 'Copied'), color: 'success', icon: 'i-lucide-check' })
   } catch {
-    const title = text('无法复制到剪贴板', 'Could not copy to clipboard')
-    if (scope === 'bulk') bulkCopyError.value = title
-    else toast.add({ title, color: 'error' })
+    toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
   }
 }
 const table = useTemplateRef('table')
@@ -272,14 +260,6 @@ async function showDetail(row: DemoRow) {
 
 <template>
   <div :class="embedded ? 'space-y-5' : 'flex min-h-0 flex-1 flex-col overflow-hidden'">
-    <UAlert
-      v-if="bulkCopyError"
-      color="error"
-      variant="soft"
-      :title="bulkCopyError"
-      close
-      @update:open="bulkCopyError = ''"
-    />
     <ProResourceTable
       ref="table"
       :key="settingsKey"
@@ -293,7 +273,6 @@ async function showDetail(row: DemoRow) {
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
       :row-menu-items="rowMenuItems"
-      :bulk-menu-items="bulkMenuItems"
       :expandable="!tree"
       :tree="tree"
       row-dblclick-action="detail"

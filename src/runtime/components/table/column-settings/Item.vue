@@ -1,13 +1,13 @@
-<script setup lang="ts" generic="T">
+<script setup lang="ts">
 import { computed } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import { getColumnKey } from '#v/utils/columns'
-import type { Column, VColumn } from '#v/types'
+import type { Column } from '#v/types'
 import FieldSettingsItem from '../field-settings/FieldSettingsItem.vue'
 
 const props = defineProps<{
-  columns: VColumn<T>[]
   stgCol: Column
+  label: string
+  resizable: boolean
   onFixCol: (col: Column, fixType: Column['fixed']) => void
   onToggleChecked?: (col: Column) => void
   width?: number
@@ -16,12 +16,10 @@ const props = defineProps<{
   onResetWidth?: (key: string) => void
 }>()
 const { text } = useLibraryLocale()
-const column = computed(() => props.columns.find(col => getColumnKey(col) === props.stgCol.accessorKey))
-const label = computed(() => typeof column.value?.header === 'string' ? column.value.header : props.stgCol.accessorKey)
-const checked = defineModel<boolean | undefined>('checked', { required: true })
+const checked = computed(() => props.stgCol.checked !== false)
 const visibilityLabel = computed(() => {
   if (props.disableHide) return text('至少保留一列显示', 'Keep at least one column visible')
-  return checked.value === false ? text('显示该列', 'Show column') : text('隐藏该列', 'Hide column')
+  return checked.value ? text('隐藏该列', 'Hide column') : text('显示该列', 'Show column')
 })
 const menuItems = computed(() => [
   [
@@ -34,7 +32,7 @@ const menuItems = computed(() => [
       ? [{
           label: text('适应内容宽度', 'Fit to content'),
           icon: 'i-lucide-columns-2',
-          disabled: checked.value === false || column.value?.enableResizing === false,
+          disabled: !checked.value || !props.resizable,
           onSelect: () => props.onFitWidth?.(props.stgCol.accessorKey)
         }]
       : []),
@@ -47,10 +45,6 @@ const menuItems = computed(() => [
       : [])
   ]
 ].filter(group => group.length))
-
-function handleToggleChecked() {
-  props.onToggleChecked?.(props.stgCol)
-}
 </script>
 
 <template>
@@ -59,23 +53,23 @@ function handleToggleChecked() {
     :field-key="stgCol.accessorKey"
     :data-column-key="stgCol.accessorKey"
     :label="label"
-    :visible="checked !== false"
+    :visible="checked"
     :visibility-label="visibilityLabel"
     :visibility-disabled="disableHide"
     visibility-tooltip
-    @toggle="handleToggleChecked"
+    @toggle="onToggleChecked?.(stgCol)"
   >
     <template v-if="width != null" #details>
       <span
         class="shrink-0 text-[11px] tabular-nums text-dimmed"
-        :class="checked === false && 'opacity-60'"
+        :class="!checked && 'opacity-60'"
       >
         {{ width }}px
       </span>
     </template>
     <template #actions>
       <UDropdownMenu
-        size="xs"
+        size="sm"
         :items="menuItems"
         :content="{ align: 'end' }"
       >

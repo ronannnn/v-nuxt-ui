@@ -33,6 +33,7 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   total?: Ref<number | undefined>
   page: Ref<number>
   expandable?: MaybeRefOrGetter<boolean | undefined>
+  bulkExpand?: MaybeRefOrGetter<boolean | undefined>
   tree?: MaybeRefOrGetter<boolean | undefined>
   accordion?: MaybeRefOrGetter<boolean | undefined>
   loading: Ref<boolean>
@@ -46,15 +47,20 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   /** @deprecated The more menu no longer controls applied filters or sorting. */
   sort?: Ref<Sort[]>
   overflowed: Ref<Set<string>>
-  settingsOpen: Ref<boolean>
-  columnsOpen: Ref<boolean>
+  /** @deprecated Manage settings in the host toolbar. */
+  settingsOpen?: Ref<boolean>
+  /** @deprecated Manage settings in the host toolbar. */
+  columnsOpen?: Ref<boolean>
   can: (action: string) => boolean
   canColumn: (field: string, action: 'view' | 'edit' | 'create' | 'export' | 'filter' | 'sort') => boolean
   refresh: (force?: boolean) => Promise<void>
   /** @deprecated The more menu no longer clears filters. */
   clearFilters?: () => void
+  /** @deprecated Manage settings in the host toolbar. */
   showAllColumns?: () => void
+  /** @deprecated Manage settings in the host toolbar. */
   fitAllColumnWidths?: () => void
+  /** @deprecated Manage settings in the host toolbar. */
   canFitColumnWidths?: () => boolean
   viewActions?: () => DropdownMenuItem[]
   requestToolbarOverlay: (action: 'filter' | 'sort') => void
@@ -284,7 +290,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
         ? [{ label: text('复制为 JSON', 'Copy as JSON'), icon: 'i-lucide-braces', onSelect: copySelectedJson }]
         : [])
     ]
-    if (toValue(options.expandable) && !toValue(options.tree) && !toValue(options.accordion)) {
+    if (toValue(options.bulkExpand) !== false && toValue(options.expandable) && !toValue(options.tree) && !toValue(options.accordion)) {
       utilityGroup.push(
         { label: text('展开所选详情', 'Expand selected'), icon: 'i-lucide-chevrons-up-down', onSelect: () => setSelectedExpanded(true) },
         { label: text('收起所选详情', 'Collapse selected'), icon: 'i-lucide-chevrons-down-up', onSelect: () => setSelectedExpanded(false) }
@@ -366,7 +372,39 @@ export function useResourceTableActions<T extends Record<string, any>>(
   })
 
   const hiddenColumnCount = computed(() => options.configurable.value.filter(({ key }) => options.visibility.value[key] === false).length)
-  const hasHiddenColumns = computed(() => hiddenColumnCount.value > 0)
+
+  function legacySettingsActions(): DropdownMenuItem[] {
+    const { settingsOpen, columnsOpen, showAllColumns, fitAllColumnWidths, canFitColumnWidths } = options
+    const actions: DropdownMenuItem[] = []
+    if (settingsOpen) {
+      actions.push({
+        label: text('表格设置', 'Table settings'),
+        icon: 'i-lucide-settings-2',
+        onSelect: () => {
+          if (columnsOpen) columnsOpen.value = false
+          settingsOpen.value = true
+        }
+      })
+    }
+    if (columnsOpen) {
+      actions.push({
+        label: text('列设置', 'Columns'),
+        icon: 'i-lucide-columns-3',
+        slot: 'columns',
+        onSelect: () => {
+          if (settingsOpen) settingsOpen.value = false
+          columnsOpen.value = true
+        }
+      })
+    }
+    if (showAllColumns && hiddenColumnCount.value > 0) {
+      actions.push({ label: text('显示全部列', 'Show all columns'), icon: 'i-lucide-eye', onSelect: () => showAllColumns() })
+    }
+    if (fitAllColumnWidths && canFitColumnWidths?.() !== false) {
+      actions.push({ label: text('全部适应宽度', 'Fit all column widths'), icon: 'i-lucide-columns-2', onSelect: () => fitAllColumnWidths() })
+    }
+    return actions
+  }
 
   const moreActions = computed<DropdownMenuItem[][]>(() => {
     const groups: DropdownMenuItem[][] = []
@@ -376,39 +414,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
 
     addGroup(text('快捷操作', 'Quick actions'), overflowActions.value)
     addGroup(text('视图', 'Views'), options.viewActions?.() ?? [])
-    addGroup(text('表格布局', 'Table layout'), [
-      {
-        label: text('表格设置', 'Table settings'),
-        icon: 'i-lucide-settings-2',
-        onSelect: () => {
-          options.columnsOpen.value = false
-          options.settingsOpen.value = true
-        }
-      },
-      {
-        label: text('列设置', 'Columns'),
-        icon: 'i-lucide-columns-3',
-        slot: 'columns' as const,
-        onSelect: () => {
-          options.settingsOpen.value = false
-          options.columnsOpen.value = true
-        }
-      },
-      ...(options.showAllColumns && hasHiddenColumns.value
-        ? [{
-            label: text('显示全部列', 'Show all columns'),
-            icon: 'i-lucide-eye',
-            onSelect: () => options.showAllColumns?.()
-          }]
-        : []),
-      ...(options.fitAllColumnWidths && options.canFitColumnWidths?.() !== false
-        ? [{
-            label: text('全部适应宽度', 'Fit all column widths'),
-            icon: 'i-lucide-columns-2',
-            onSelect: () => options.fitAllColumnWidths?.()
-          }]
-        : [])
-    ])
+    addGroup(text('表格布局', 'Table layout'), legacySettingsActions())
 
     const recordActions: DropdownMenuItem[] = []
     if (selectedIds.value.length) {
@@ -435,7 +441,6 @@ export function useResourceTableActions<T extends Record<string, any>>(
     }
     return groups
   })
-
   const toolbarActions = computed(() => moreActions.value.flat().filter(item => item.type !== 'label'))
 
   return {

@@ -1,7 +1,7 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import type { ResourceCardField, ResourceCardSettings, ResourceCardView, ResourceTableLayout } from '#v/types'
-import { resourceCardColumnCounts, resourceCardDensities, resourceCardGaps, resourceCardLayouts } from '#v/constants/table'
+import { resourceCardBreakpoint, resourceCardColumnCounts, resourceCardDensities, resourceCardGaps, resourceCardLayouts } from '#v/constants/table'
 
 interface Preferences {
   layout?: ResourceTableLayout
@@ -34,7 +34,7 @@ export function useResourceCardView(options: {
     if (layout.value !== 'auto') return layout.value
     const width = toValue(options.width)
     if (!width) return previous
-    return width < 640 ? 'cards' : 'table'
+    return width < resourceCardBreakpoint ? 'cards' : 'table'
   })
   const available = computed(() => new Set(toValue(options.fields).map(field => field.key)))
 
