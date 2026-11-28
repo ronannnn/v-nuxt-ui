@@ -15,6 +15,15 @@ import { triggerFileDownload } from '#v/utils/download/tagA'
 import { exportResourceExcel } from '#v-resource-excel'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
+const exportSubmenuUi = {
+  content: 'min-w-0 w-32',
+  item: 'items-center',
+  itemWrapper: 'flex-row items-baseline justify-between gap-2',
+  itemLabel: 'shrink-0'
+}
+type ExportFormat = 'xlsx' | 'csv'
+type ExportScope = 'query' | 'all'
+
 export interface ResourceActionSource<T> {
   delete?: (id: number) => Promise<void>
   batchDelete?: (ids: number[]) => Promise<void>
@@ -191,7 +200,8 @@ export function useResourceTableActions<T extends Record<string, any>>(
     options.expanded.value = base
   }
 
-  async function exportData(format: 'xlsx' | 'csv', selected?: T[]) {
+  async function exportData(format: ExportFormat, target: T[] | ExportScope = 'query') {
+    const selected = Array.isArray(target) ? target : undefined
     const source = toValue(options.source)
     const title = toValue(options.title)
     const settingsKey = toValue(options.settingsKey)
@@ -207,13 +217,15 @@ export function useResourceTableActions<T extends Record<string, any>>(
     try {
       const rows = selected ? [...selected] : []
       if (!selected) {
-        await source.exportAll?.(options.request.value, (row) => {
+        await source.exportAll?.(target === 'all' ? {} : options.request.value, (row) => {
           rows.push(row)
           exportCount.value = rows.length
         }, controller.signal)
       }
       if (controller.signal.aborted) return
-      const suffix = selected ? text(' - 所选记录', ' - Selected rows') : ''
+      const suffix = selected
+        ? text(' - 所选记录', ' - Selected rows')
+        : target === 'all' ? text(' - 全部记录', ' - All records') : ''
       const filename = ((title?.trim() || settingsKey) + suffix).replace(/[\\/:*?"<>|]/g, '-')
       if (format === 'xlsx') await exportResourceExcel?.(columns, rows, filename, controller.signal)
       else {
@@ -240,27 +252,22 @@ export function useResourceTableActions<T extends Record<string, any>>(
 
   const canCopySelected = computed(() => copyColumns.value.length > 0)
   const canExportSelected = computed(() => options.can('export') && exportColumns.value.length > 0)
+  const exportDisabled = computed(() => busy.value || !canExportSelected.value)
   const canBulkDelete = computed(() => {
     const source = toValue(options.source)
     return options.can('delete') && !toValue(options.readOnly) && Boolean(source.delete || source.batchDelete)
   })
-  function exportFormatItems(rows?: T[]): DropdownMenuItem[] {
-    const disabled = busy.value || !exportColumns.value.length
+  function exportFormatItems(target: T[] | ExportScope): DropdownMenuItem[] {
+    const selected = Array.isArray(target)
+    const item = (format: ExportFormat, label: string, icon: string): DropdownMenuItem => ({
+      label: selected ? text(`所选记录 · ${label}`, `Selected rows · ${label}`) : label,
+      icon,
+      disabled: exportDisabled.value,
+      onSelect: () => exportData(format, target)
+    })
     return [
-      ...(typeof exportResourceExcel === 'function'
-        ? [{
-            label: rows ? text('所选记录 · Excel', 'Selected rows · Excel') : text('查询结果 · Excel', 'Matching results · Excel'),
-            icon: 'i-lucide-file-spreadsheet',
-            disabled,
-            onSelect: () => exportData('xlsx', rows)
-          }]
-        : []),
-      {
-        label: rows ? text('所选记录 · CSV', 'Selected rows · CSV') : text('查询结果 · CSV', 'Matching results · CSV'),
-        icon: 'i-lucide-file-text',
-        disabled,
-        onSelect: () => exportData('csv', rows)
-      }
+      ...(typeof exportResourceExcel === 'function' ? [item('xlsx', 'Excel', 'i-lucide-file-spreadsheet')] : []),
+      item('csv', 'CSV', 'i-lucide-file-text')
     ]
   }
   const exportSelectedMenuItems = computed<DropdownMenuItem[][]>(() => selectedRows.value.length
@@ -313,11 +320,10 @@ export function useResourceTableActions<T extends Record<string, any>>(
       }
     ]
     if (options.can('export')) {
-      const disabled = busy.value || !canExportSelected.value
       common.splice(1, 0, {
         label: text('导出所选', 'Export selected'),
         icon: 'i-lucide-download',
-        disabled,
+        disabled: exportDisabled.value,
         children: exportFormatItems(rows)
       })
     }
@@ -437,7 +443,24 @@ export function useResourceTableActions<T extends Record<string, any>>(
     }
     addGroup(text('记录操作', 'Record actions'), recordActions)
     if (options.can('export') && toValue(options.source).exportAll) {
-      addGroup(text('导出全部匹配结果', 'Export all matching results'), exportFormatItems())
+      addGroup(text('数据导出', 'Export data'), [
+        {
+          label: text('当前结果', 'Current results'),
+          description: text('沿用查询和排序', 'Filters and sort'),
+          icon: 'i-lucide-list-filter',
+          disabled: exportDisabled.value,
+          ui: exportSubmenuUi,
+          children: exportFormatItems('query')
+        },
+        {
+          label: text('全部记录', 'All records'),
+          description: text('忽略查询和排序', 'No filters or sort'),
+          icon: 'i-lucide-database',
+          disabled: exportDisabled.value,
+          ui: exportSubmenuUi,
+          children: exportFormatItems('all')
+        }
+      ])
     }
     return groups
   })

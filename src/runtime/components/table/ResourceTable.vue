@@ -1657,7 +1657,7 @@ defineExpose({ refresh, state, table, selectedIds })
           <div class="flex min-w-0 items-center gap-0.5 @min-[22rem]:gap-1 @min-[30rem]:gap-2">
             <div class="flex min-w-0 items-center gap-1.5 text-muted" role="status">
               <UIcon name="i-lucide-loader-circle" class="hidden size-3.5 shrink-0 text-primary @min-[22rem]:inline-block motion-safe:animate-spin" />
-              <span class="truncate" :title="text(`正在导出查询结果 · 已读取 ${exportCount} 条`, `Exporting matching results · ${exportCount} rows read`)">
+              <span class="truncate" :title="text(`正在导出 · 已读取 ${exportCount} 条`, `Exporting · ${exportCount} rows read`)">
                 {{ text('导出中', 'Exporting') }}<span class="sr-only @min-[30rem]:not-sr-only">{{ text(` · 已读取 ${exportCount} 条`, ` · ${exportCount} rows read`) }}</span>
               </span>
             </div>
