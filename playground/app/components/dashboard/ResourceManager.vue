@@ -123,6 +123,12 @@ function valueLabel(key: string, value: unknown) {
       ? '—'
       : String(value)
 }
+function deleteRecordLabel(row: DemoRow) {
+  const field = config.value.search[0]
+  if (!field || !grants.value?.columns[field]?.view) return
+  const value = row[field]
+  if (value != null && value !== '') return valueLabel(field, value)
+}
 function textCell(value: string, className?: string) {
   return h(TableCellText, { text: value, class: className })
 }
@@ -273,6 +279,7 @@ async function showDetail(row: DemoRow) {
       :filter-choices="filterChoices"
       :read-only="config.readOnly"
       :row-menu-items="rowMenuItems"
+      :display-fn-in-delete-modal="deleteRecordLabel"
       :expandable="!tree"
       :tree="tree"
       row-dblclick-action="detail"

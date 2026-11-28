@@ -58,6 +58,7 @@ const props = defineProps<{
   showQuickSearch?: boolean
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
+  displayFnInDeleteModal?: (row: T) => string | undefined
   defaults?: Partial<T>
 }>()
 
@@ -252,6 +253,7 @@ defineExpose({
       :show-quick-search="showQuickSearch"
       :row-menu-items="mergedRowMenuItems"
       :bulk-menu-items="bulkMenuItems"
+      :display-fn-in-delete-modal="displayFnInDeleteModal"
       @create="openCreate"
       @edit="openEdit"
       @detail="openDetail"

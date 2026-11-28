@@ -21,6 +21,7 @@ const props = defineProps<{
   clickable?: boolean
   rowIdOf: (row: T) => string | number
   rowActions: (row: T) => DropdownMenuItem[][]
+  pendingDeleteIds?: ReadonlySet<number>
   filterChoices?: Record<string, FilterChoice[]>
   statusColor?: ResourceCardView['statusColor']
 }>()
@@ -156,9 +157,9 @@ const cards = computed(() => rows.value.map((row) => {
       :key="card.row.id"
       data-resource-card
       class="@container flex min-w-0 flex-col rounded-lg border"
-      :class="card.row.getIsSelected()
-        ? 'border-primary/50 bg-primary/5'
-        : 'border-default bg-default'"
+      :class="pendingDeleteIds?.has(Number(card.row.id))
+        ? 'border-error/45 bg-error/6'
+        : card.row.getIsSelected() ? 'border-primary/50 bg-primary/5' : 'border-default bg-default'"
     >
       <div
         data-card-row

@@ -108,31 +108,55 @@ export function useResourceTableActions<T extends Record<string, any>>(
   const rowIdOf = (row: T): string | number => (row as Record<string, any>)[toValue(options.rowKey) ?? 'id']
   const selectedRows = computed(() => options.items.value.filter(row => options.selection.value[String(rowIdOf(row))]))
   const selectedIds = computed(() => selectedRows.value.map(row => Number(rowIdOf(row))))
+  const canBulkDelete = computed(() => {
+    const source = toValue(options.source)
+    return options.can('delete') && !toValue(options.readOnly) && Boolean(source.delete || source.batchDelete)
+  })
 
   function askDelete(ids: number[]) {
-    deleteIds.value = ids
+    if (busy.value || confirmOpen.value || !canBulkDelete.value) return
+    const pending = [...new Set(ids.filter(Number.isFinite))]
+    if (!pending.length) return
+    deleteIds.value = pending
     operationError.value = ''
     confirmOpen.value = true
   }
 
   async function remove() {
-    if (busy.value) return
+    if (busy.value || !deleteIds.value.length || !canBulkDelete.value) return
     const source = toValue(options.source)
+    const ids = [...deleteIds.value]
     busy.value = true
     operationError.value = ''
+    let deleted = 0
     try {
-      if (source.batchDelete && (deleteIds.value.length > 1 || !source.delete)) {
-        await source.batchDelete(deleteIds.value)
+      if (source.batchDelete && (ids.length > 1 || !source.delete)) {
+        await source.batchDelete(ids)
       } else if (source.delete) {
-        for (const id of deleteIds.value) await source.delete(id)
+        for (const id of ids) {
+          await source.delete(id)
+          deleted += 1
+        }
       }
-      const deletedAllOnPage = options.page.value > 1 && deleteIds.value.length >= options.items.value.length
+      const pageRows = options.items.value
+      const deletedIds = new Set(ids)
+      const deletedAllOnPage = options.page.value > 1 && pageRows.length > 0
+        && pageRows.every(row => deletedIds.has(Number(rowIdOf(row))))
       options.selection.value = {}
       confirmOpen.value = false
       if (deletedAllOnPage) options.page.value -= 1
       else await options.refresh()
     } catch (e) {
       operationError.value = (e as Error).message
+      if (deleted > 0 && deleted < ids.length) {
+        // Retry only records the source has not deleted yet.
+        deleteIds.value = ids.slice(deleted)
+        const completed = new Set(ids.slice(0, deleted).map(String))
+        options.selection.value = Object.fromEntries(
+          Object.entries(options.selection.value).filter(([id]) => !completed.has(id))
+        )
+        await options.refresh().catch(() => undefined)
+      }
     } finally {
       busy.value = false
     }
@@ -253,10 +277,6 @@ export function useResourceTableActions<T extends Record<string, any>>(
   const canCopySelected = computed(() => copyColumns.value.length > 0)
   const canExportSelected = computed(() => options.can('export') && exportColumns.value.length > 0)
   const exportDisabled = computed(() => busy.value || !canExportSelected.value)
-  const canBulkDelete = computed(() => {
-    const source = toValue(options.source)
-    return options.can('delete') && !toValue(options.readOnly) && Boolean(source.delete || source.batchDelete)
-  })
   function exportFormatItems(target: T[] | ExportScope): DropdownMenuItem[] {
     const selected = Array.isArray(target)
     const item = (format: ExportFormat, label: string, icon: string): DropdownMenuItem => ({
@@ -341,7 +361,6 @@ export function useResourceTableActions<T extends Record<string, any>>(
   })
 
   function rowActions(row: T): DropdownMenuItem[][] {
-    const source = toValue(options.source)
     const isReadOnly = Boolean(toValue(options.readOnly))
     const basic: DropdownMenuItem[] = [
       { label: text('查看详情', 'View details'), icon: 'i-lucide-eye', onSelect: () => options.onDetail(row) }
@@ -350,9 +369,9 @@ export function useResourceTableActions<T extends Record<string, any>>(
       basic.push({ label: text('编辑记录', 'Edit record'), icon: 'i-lucide-clipboard-pen-line', onSelect: () => options.onEdit(row) })
     }
     const actions = [basic, ...menuGroups(options.rowMenuItems?.(row))]
-    if (options.can('delete') && source.delete && !isReadOnly) {
+    if (canBulkDelete.value) {
       actions.push([
-        { label: text('删除记录', 'Delete record'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => askDelete([Number(rowIdOf(row))]) }
+        { label: text('删除记录', 'Delete record'), icon: 'i-lucide-trash-2', color: 'error', disabled: busy.value, onSelect: () => askDelete([Number(rowIdOf(row))]) }
       ])
     }
     return actions

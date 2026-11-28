@@ -77,6 +77,7 @@ const props = withDefaults(defineProps<{
   accordion?: boolean
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
+  displayFnInDeleteModal?: (row: T) => string | undefined
   readOnly?: boolean
   fill?: boolean
   tree?: boolean
@@ -262,6 +263,7 @@ function closePanels() {
   filterSaveOpen.value = false
   viewSaveOpen.value = false
   viewManagerOpen.value = false
+  confirmOpen.value = false
 }
 watch(filterOpen, (open) => {
   if (!open) filterSaveOpen.value = false
@@ -399,6 +401,19 @@ const {
   onCreate: () => emit('create'),
   onEdit: row => emit('edit', row),
   onDetail: row => emit('detail', row)
+})
+
+const pendingDeleteIds = computed(() => new Set(confirmOpen.value ? deleteIds.value : []))
+const deleteTableMeta = { class: { tr: (row: TableRow<T>) => pendingDeleteIds.value.has(Number(row.id)) ? 'resource-pending-delete' : '' } }
+const deleteRecords = computed(() => {
+  const ids = deleteIds.value
+  const display = props.displayFnInDeleteModal
+  if (!display || !ids.length) return ids.map(id => ({ id }))
+  const rows = new Map(items.value.map(row => [Number(rowIdOf(row)), row]))
+  return ids.map((id) => {
+    const row = rows.get(id)
+    return { id, label: row && display(row)?.trim() }
+  })
 })
 
 const showQueryExportProgress = ref(false)
@@ -1114,6 +1129,7 @@ defineExpose({ refresh, state, table, selectedIds })
           :clickable="!preview && (can('view') || !!rowClickAction || !!rowDblclickAction)"
           :row-id-of="rowIdOf"
           :row-actions="rowActions"
+          :pending-delete-ids="preview ? undefined : pendingDeleteIds"
           :filter-choices="filterChoices"
           :status-color="cardView?.statusColor"
           @update:selection="value => { if (!preview) selection = value }"
@@ -1456,6 +1472,7 @@ defineExpose({ refresh, state, table, selectedIds })
               :get-sub-rows="tree ? row => row.subRows : undefined"
               :columns="columns"
               :default-column="defaultColumn"
+              :meta="deleteTableMeta"
               :get-row-id="(row) => String(rowIdOf(row))"
               :loading="loading"
               :sorting-options="{ manualSorting: true }"
@@ -1745,7 +1762,7 @@ defineExpose({ refresh, state, table, selectedIds })
       </UModal>
       <ResourceTableDeleteModal
         v-model:open="confirmOpen"
-        :count="deleteIds.length"
+        :records="deleteRecords"
         :busy="busy"
         :error="operationError"
         @confirm="remove"
@@ -1788,6 +1805,10 @@ defineExpose({ refresh, state, table, selectedIds })
 }
 .resource-striped :deep(tbody > tr:nth-child(even of :not(:has(> td[colspan]))):not([data-selected=true]) > td:not([colspan])) {
   background-color: var(--ui-bg-muted);
+}
+.resource-table :deep(tbody > tr.resource-pending-delete > td) {
+  background-color: color-mix(in oklab, var(--ui-error) 6%, var(--ui-bg)) !important;
+  transition: none;
 }
 .resource-no-row-lines :deep(tbody > tr > td) { border-bottom-width: 0; }
 .resource-vertical-lines :deep(th:not(:last-child)),
