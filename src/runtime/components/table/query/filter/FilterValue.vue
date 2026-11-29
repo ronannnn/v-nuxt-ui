@@ -129,6 +129,7 @@ const tableAppearance = useTableAppearance()
   <InlineDatePicker
     v-if="date && !unary"
     v-model="calendarValue"
+    :size="tableAppearance.size"
     :range="model.op === 'between'"
     :multiple="list"
     :clear="!list"

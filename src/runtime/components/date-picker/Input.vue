@@ -124,8 +124,9 @@ defineExpose({
       <UButton
         color="neutral"
         variant="link"
-        :size="size ?? 'sm'"
+        :size="size === 'lg' ? 'md' : size === 'md' ? 'sm' : 'xs'"
         icon="i-lucide-circle-x"
+        :ui="{ leadingIcon: 'size-3.5' }"
         :aria-label="text('清空输入', 'Clear input')"
         @mousedown.prevent
         @click="handleClear"

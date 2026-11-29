@@ -1,6 +1,9 @@
 import { watch } from 'vue'
 import { StorageSerializers, useLocalStorage } from '@vueuse/core'
+import type { ResourceCardSettings, ResourceTableLayout } from '#v/types'
 import type { Sort } from '#v/infra/contracts'
+import type { ColumnPreferences } from './useResourceColumnSettings'
+import type { TableDisplaySettings } from './useTableDisplaySettings'
 import { validateQuery } from '#v/infra/query'
 import type { useResourceQuery } from '#v/infra/useResourceQuery'
 import { collectFilterFields } from '#v/utils/tableFilterMeta'
@@ -9,6 +12,14 @@ import type { ResourceFilterSnapshot, useResourceTableFilters } from './useResou
 export interface AppliedTableQuery {
   filters: ResourceFilterSnapshot
   sort: Sort[]
+}
+
+export interface SavedTableView extends AppliedTableQuery {
+  name: string
+  columns?: ColumnPreferences
+  displaySettings?: TableDisplaySettings
+  layout?: ResourceTableLayout
+  cardSettings?: ResourceCardSettings
 }
 
 type ResourceQuery = Pick<ReturnType<typeof useResourceQuery>, 'filter' | 'sort' | 'metadata' | 'permission' | 'can' | 'canColumn'>

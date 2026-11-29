@@ -21,15 +21,14 @@ import type { QuerySource } from '#v/infra/useResourceQuery'
 import { useResourceQuery } from '#v/infra/useResourceQuery'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import ActiveFilterBar from './query/ActiveFilterBar.vue'
-import QuickFilters from './query/QuickFilters.vue'
 import FilterGroup from './query/filter/FilterGroup.vue'
 import SaveQueryForm from './query/filter/SaveQueryForm.vue'
 import SavedGroupBadges from './query/filter/SavedGroupBadges.vue'
-import SavedViewPreview from './query/SavedViewPreview.vue'
+import SavedViewsModal, { type PendingSavedView } from './query/SavedViewsModal.vue'
 import { filterFieldItems, initialFilterCondition, type FilterChoice } from './query/filter/filterConditions'
 import QueryAdd from './query/QueryAdd.vue'
 import QueryPanel from './query/QueryPanel.vue'
-import type { ResourceCardField, ResourceCardSettings, ResourceCardSlots, ResourceCardView, ResourceTableLayout, Size } from '#v/types'
+import type { ResourceCardField, ResourceCardSlots, ResourceCardView, ResourceTableLayout, Size } from '#v/types'
 import { isResourceTableLayout, useResourceCardView } from '#v/composables/table/useResourceCardView'
 import CardList from './card-list/CardList.vue'
 import CardSettings from './card-list/CardSettings.vue'
@@ -37,7 +36,7 @@ import LayoutTabs from './card-list/LayoutTabs.vue'
 import { queryFieldIcon, resourceCardLayouts, resourceTableMenuUi } from '#v/constants/table'
 import { hasFilterField, type ActiveFilterChip } from '#v/utils/tableFilterMeta'
 import { useResourceTableFilters, type ResourceFilterSnapshot } from '#v/composables/table/useResourceTableFilters'
-import { useResourceTableQueryPreferences, type AppliedTableQuery } from '#v/composables/table/useResourceTableQueryPreferences'
+import { useResourceTableQueryPreferences, type SavedTableView } from '#v/composables/table/useResourceTableQueryPreferences'
 import { useResourceTableColumns } from '#v/composables/table/useResourceTableColumns'
 import { useResourceTableActions } from '#v/composables/table/useResourceTableActions'
 import { useTableScrollEdges } from '#v/composables/table/useTableScrollEdges'
@@ -45,10 +44,10 @@ import TablePagination from './pagination/Pagination.vue'
 import SortEditor from './query/sort/Editor.vue'
 import { tableControlHeight, type TableDensity } from '#v/constants/tableSizes'
 import TableSettings from './TableSettings.vue'
-import { describeColumn, useResourceColumnSettings, type ColumnPreferences } from '#v/composables/table/useResourceColumnSettings'
+import { describeColumn, useResourceColumnSettings } from '#v/composables/table/useResourceColumnSettings'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { useTableToolbarOverflow } from '#v/composables/table/useTableToolbarOverflow'
-import { useTableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
+import { defaultTableDisplaySettings, useTableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
 import BulkActionBar from './BulkActionBar.vue'
 import ResourceTableDeleteModal from './ResourceTableDeleteModal.vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
@@ -70,7 +69,6 @@ const props = withDefaults(defineProps<{
   cardView?: ResourceCardView
   searchFields?: string[]
   filterChoices?: Record<string, FilterChoice[]>
-  quickFilterFields?: string[]
   title?: string
   expandable?: boolean
   bulkExpand?: boolean
@@ -95,8 +93,6 @@ const props = withDefaults(defineProps<{
   density?: TableDensity
   rowHeight?: number
   paginationMode?: 'offset' | 'cursor'
-  /** Show a keyword search for supported fields in searchFields. */
-  showQuickSearch?: boolean
   rowClickAction?: 'detail' | 'edit' | 'expand' | 'select'
   rowDblclickAction?: 'detail' | 'edit' | 'expand'
   showRowQuickActions?: boolean
@@ -165,7 +161,6 @@ const tableFilters = useResourceTableFilters<T>({
   filter
 })
 const {
-  search,
   rules,
   ruleLogic,
   filterWidth,
@@ -177,10 +172,7 @@ const {
   activeFilterChips,
   activeRuleLogic,
   appliedSnapshot,
-  quickRules,
   restoreAppliedFilters,
-  setQuickFilter,
-  setQuickSearch,
   activeSavedName,
   resetFilterDraft,
   saveFilterGroup,
@@ -189,7 +181,6 @@ const {
   applyFilterDraft,
   removeActiveFilterChip
 } = tableFilters
-const quickFilterControls = useTemplateRef('quickFilterControls')
 const selection = ref<Record<string, boolean>>({})
 const expanded = ref<true | Record<string, boolean>>({})
 const filterOpen = ref(false)
@@ -213,17 +204,28 @@ watch([filterOpen, filterGroup], ([open, group]) => {
   if (open && group && pendingFilterFocus.value) consumePendingFilterFocus()
 }, { flush: 'post' })
 const filterSaveOpen = ref(false)
-const viewSaveOpen = ref(false)
 const viewManagerOpen = ref(false)
+const viewManagerMode = ref<'create' | 'manage'>('create')
 const settingsOpen = ref(false)
 const cardSettingsOpen = ref(false)
 const layoutMenuControl = useTemplateRef<HTMLElement>('layoutMenuControl')
 const layoutKeyboardOpen = ref(false)
 const orderOpen = ref(false)
-const highlightedSortField = ref<string>()
-watch(orderOpen, (open) => {
-  if (!open) highlightedSortField.value = undefined
-})
+const pendingSortHighlight = ref<string>()
+const sortEditor = useTemplateRef('sortEditor')
+function consumePendingSortHighlight() {
+  const field = pendingSortHighlight.value
+  if (!field || !sortEditor.value) return
+  pendingSortHighlight.value = undefined
+  sortEditor.value.highlightField(field)
+}
+function onSortAutoFocus() {
+  consumePendingSortHighlight()
+}
+watch([orderOpen, sortEditor], ([open, editor]) => {
+  if (!open) pendingSortHighlight.value = undefined
+  else if (editor && pendingSortHighlight.value) consumePendingSortHighlight()
+}, { flush: 'post' })
 const toolbarMenuOpen = ref(false)
 const { overflowed, actionAttrs } = useTableToolbarOverflow()
 let pendingToolbarOverlay: 'filter' | 'sort' | undefined
@@ -261,7 +263,6 @@ function closePanels() {
   pendingToolbarOverlay = undefined
   toolbarMenuOpen.value = false
   filterSaveOpen.value = false
-  viewSaveOpen.value = false
   viewManagerOpen.value = false
   confirmOpen.value = false
 }
@@ -338,7 +339,6 @@ const {
   fixColumn,
   reorderColumn,
   toggleColumn,
-  showAllColumns,
   resetColumnSettings,
   viewColumnSettings,
   restoreColumnSettings
@@ -349,7 +349,9 @@ const {
 
 const {
   rowIdOf,
+  selectedRows,
   selectedIds,
+  pageSelectedCount,
   operationError,
   busy,
   exporting,
@@ -403,16 +405,31 @@ const {
   onDetail: row => emit('detail', row)
 })
 
+function fallbackRowLabel(row: T) {
+  const candidates = [cardSettings.value.titleField, 'name', 'title', 'displayName', 'username', 'email', 'label']
+  const record = row as Record<string, unknown>
+  for (const key of candidates) {
+    if (!key) continue
+    const val = record[key]
+    if (typeof val === 'string' && val.trim()) return val.trim()
+    if (typeof val === 'number' && Number.isFinite(val)) return String(val)
+  }
+  return undefined
+}
+
 const pendingDeleteIds = computed(() => new Set(confirmOpen.value ? deleteIds.value : []))
 const deleteTableMeta = { class: { tr: (row: TableRow<T>) => pendingDeleteIds.value.has(Number(row.id)) ? 'resource-pending-delete' : '' } }
 const deleteRecords = computed(() => {
   const ids = deleteIds.value
   const display = props.displayFnInDeleteModal
-  if (!display || !ids.length) return ids.map(id => ({ id }))
-  const rows = new Map(items.value.map(row => [Number(rowIdOf(row)), row]))
+  if (!ids.length) return []
+  const rows = new Map<number, T>()
+  for (const row of selectedRows.value) rows.set(Number(rowIdOf(row)), row)
+  for (const row of items.value) rows.set(Number(rowIdOf(row)), row)
   return ids.map((id) => {
     const row = rows.get(id)
-    return { id, label: row && display(row)?.trim() }
+    const customLabel = row && display?.(row)?.trim()
+    return { id, label: customLabel || (row && fallbackRowLabel(row)) }
   })
 })
 
@@ -509,26 +526,8 @@ const eligibleSearchFields = computed(() => {
     .map(field => field.key))
   return [...new Set(props.searchFields)].filter(field => supported.has(field))
 })
-const showRecordSearch = computed(() => !!props.showQuickSearch && eligibleSearchFields.value.length > 0)
-const quickFields = computed(() => (props.quickFilterFields ?? []).flatMap((key) => {
-  const field = filterMetadata.value?.fields.find(item => item.key === key)
-  if (!field?.operators?.includes('eq')) return []
-  const choices = props.filterChoices?.[key] ?? field.enum?.map(value => ({ label: value, value }))
-    ?? (field.type === 'boolean' ? [{ value: true, label: text('是', 'Yes') }, { value: false, label: text('否', 'No') }] : [])
-  return choices.length ? [{ key, label: filterLabels.value[key] ?? key, choices }] : []
-}))
-const draftQuickSummary = computed(() => [
-  ...(search.value.trim() ? [`${text('关键词', 'Keyword')}: ${search.value.trim()}`] : []),
-  ...quickRules.value.map(({ field, value }) => {
-    const choices = quickFields.value.find(item => item.key === field)?.choices ?? props.filterChoices?.[field]
-    const label = choices?.find(item => item.value === value)?.label ?? String(value)
-    return `${filterLabels.value[field] ?? field}: ${label}`
-  })
-].join(' · '))
 function editActiveFilter(chip: ActiveFilterChip) {
-  if (chip.kind === 'search' || chip.kind === 'quick') {
-    if (quickFilterControls.value?.focusControl(chip.field)) return
-  } else if (chip.field) {
+  if (chip.field && chip.kind !== 'search' && chip.kind !== 'quick') {
     openFilterField(chip.field)
     return
   }
@@ -573,9 +572,9 @@ const initialFilterItems = computed<DropdownMenuItem[]>(() => {
   }))
 })
 const showFilterEditor = computed(() =>
-  filterOpen.value || rules.value.length > 0 || !!search.value.trim() || activeFilterCount.value > 0
+  filterOpen.value || rules.value.length > 0 || activeFilterCount.value > 0
 )
-const hasDraftFilter = computed(() => !!(draftFilterCount.value || search.value.trim() || quickRules.value.length))
+const hasDraftFilter = computed(() => draftFilterCount.value > 0)
 const clearsActiveFilter = computed(() => !rules.value.length && !hasDraftFilter.value && activeFilterCount.value > 0)
 const canApplyFilter = computed(() => hasDraftFilter.value || clearsActiveFilter.value)
 function openFilterPanelFromMenu(event: Event) {
@@ -615,7 +614,7 @@ function saveNamedQuery(name: string) {
 }
 
 function clearFilters() {
-  quickFilterControls.value?.resetSearch('')
+  selection.value = {}
   resetFilterDraft()
   applyFilters()
 }
@@ -624,6 +623,7 @@ function applyFiltersOnEnter(event: KeyboardEvent) {
     applyFilters()
 }
 function applyFilters() {
+  selection.value = {}
   applyFilterDraft()
   filterOpen.value = false
   refreshFirstPage()
@@ -635,7 +635,6 @@ function updatePageSize(size: number) {
   pageSize.value = size
 }
 watch([page, pageSize], () => {
-  selection.value = {}
   expanded.value = {}
   void refresh()
 })
@@ -649,12 +648,6 @@ onMounted(() => {
 const orderOptions = computed(() => (metadata.value?.fields ?? [])
   .filter(field => field.sortable && Object.hasOwn(fieldLabels.value, field.key) && canColumn(field.key, 'sort'))
   .map(field => ({ value: field.key, label: fieldLabels.value[field.key] ?? field.key, icon: queryFieldIcon(field) })))
-interface SavedTableView extends AppliedTableQuery {
-  name: string
-  columns?: ColumnPreferences
-  layout?: ResourceTableLayout
-  cardSettings?: ResourceCardSettings
-}
 const { allowsFilter, allowsSort } = useResourceTableQueryPreferences(
   () => props.settingsKey,
   state,
@@ -665,6 +658,7 @@ watch(() => props.settingsKey, () => {
   closePanels()
   selection.value = {}
   expanded.value = {}
+  appliedViewName.value = undefined
   resetFilterDraft()
   applyFilterDraft()
   sort.value = []
@@ -673,42 +667,115 @@ watch(() => props.settingsKey, () => {
   if (wasFirstPage) void refresh()
 })
 const savedViews = useLocalStorage<SavedTableView[]>(() => `v:resource-table-layouts:${props.settingsKey}`, [])
-const viewNames = computed(() => savedViews.value.map(view => view.name))
-const pendingView = shallowRef<{
-  snapshot: Omit<SavedTableView, 'name'>
-  labels: { key: string, label: string }[]
-  widths: Record<string, number>
-}>()
-function openSaveView() {
+const appliedViewName = ref<string>()
+const pendingView = shallowRef<PendingSavedView>()
+
+function capturePendingView(): PendingSavedView {
   const layout = layoutMode.value
-  pendingView.value = {
+  return {
     snapshot: {
       filters: JSON.parse(JSON.stringify(appliedSnapshot.value)) as ResourceFilterSnapshot,
       sort: sort.value.map(rule => ({ ...rule })),
       columns: layout === 'cards' ? undefined : viewColumnSettings(),
+      displaySettings: layout === 'cards' ? undefined : { ...displaySettings.value },
       layout: cardViews.enabled.value ? layout : undefined,
       cardSettings: layout === 'table' ? undefined : cardSettings.value
     },
     labels: [...configurable.value],
     widths: { ...settingsColumnWidths.value }
   }
-  viewSaveOpen.value = true
 }
+
+function openViewModal(mode: 'create' | 'manage') {
+  pendingView.value = capturePendingView()
+  viewManagerMode.value = mode
+  viewManagerOpen.value = true
+}
+
+const activeViewName = computed(() => {
+  const serialized = JSON.stringify(capturePendingView().snapshot)
+  return savedViews.value.find((view) => {
+    const { name: _name, ...snapshot } = view
+    return JSON.stringify(snapshot) === serialized
+  })?.name
+})
+
+const currentActiveView = computed(() =>
+  activeViewName.value
+  ?? (appliedViewName.value && savedViews.value.some(view => view.name === appliedViewName.value) ? appliedViewName.value : undefined)
+)
+
+const isActiveViewModified = computed(() =>
+  Boolean(currentActiveView.value && currentActiveView.value !== activeViewName.value)
+)
+
+const activeViewMenuItems = computed<DropdownMenuItem[][]>(() => {
+  const activeName = currentActiveView.value
+  const activeSaved = activeName ? savedViews.value.find(view => view.name === activeName) : undefined
+  const viewsGroup: DropdownMenuItem[] = [
+    { type: 'label', label: text('切换视图', 'Switch view') },
+    {
+      label: text('默认视图（初始状态）', 'Default view'),
+      type: 'checkbox' as const,
+      checked: !currentActiveView.value,
+      onSelect: resetToDefaultView
+    },
+    ...savedViews.value.map(view => ({
+      label: view.name,
+      type: 'checkbox' as const,
+      checked: view.name === currentActiveView.value,
+      onSelect: () => applyView(view)
+    }))
+  ]
+  const manageGroup: DropdownMenuItem[] = [
+    ...(isActiveViewModified.value && activeSaved
+      ? [
+          {
+            label: text('用当前配置更新此视图', 'Update view with current'),
+            icon: 'i-lucide-refresh-cw',
+            onSelect: () => saveView({ name: activeSaved.name, snapshot: capturePendingView().snapshot })
+          },
+          {
+            label: text('还原为此视图配置', 'Revert to saved view'),
+            icon: 'i-lucide-rotate-ccw',
+            onSelect: () => applyView(activeSaved)
+          }
+        ]
+      : []),
+    ...(!currentActiveView.value
+      ? [{
+          label: text('恢复初始状态', 'Reset to default'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: resetToDefaultView
+        }]
+      : []),
+    {
+      label: text('保存为新视图', 'Save as new view'),
+      icon: 'i-lucide-bookmark-plus',
+      onSelect: () => openViewModal('create')
+    },
+    {
+      label: text('管理全部视图', 'Manage views'),
+      icon: 'i-lucide-layout-list',
+      onSelect: () => openViewModal('manage')
+    }
+  ]
+  return [viewsGroup, manageGroup]
+})
+
 const viewActions = computed<DropdownMenuItem[]>(() => can('view')
   ? [
       {
         label: text('保存当前视图', 'Save current view'),
         icon: 'i-lucide-bookmark-plus',
         disabled: loading.value,
-        onSelect: openSaveView
+        onSelect: () => openViewModal('create')
       },
       ...(savedViews.value.length
         ? [{
             label: text('已保存视图', 'Saved views'),
             icon: 'i-lucide-layout-list',
-            onSelect: () => {
-              viewManagerOpen.value = true
-            }
+            onSelect: () => openViewModal('manage')
           }]
         : [])
     ]
@@ -732,18 +799,15 @@ const settingsGroup = computed<DropdownMenuItem[]>(() => {
       onSelect: openCardSettings
     })
   }
-  if (hiddenColumnCount.value > 0) {
-    actions.push({ label: text('显示全部列', 'Show all columns'), icon: 'i-lucide-eye', onSelect: showAllColumns })
-  }
   return actions
 })
 const toolbarActionGroups = computed(() => [settingsGroup.value, ...moreActions.value])
 const toolbarActions = computed(() => toolbarActionGroups.value.flat().filter(item => item.type !== 'label'))
-const menuItems = computed(() => {
+const menuItems = computed<DropdownMenuItem[][]>(() => {
   if (!showLayoutMenu.value) return toolbarActionGroups.value
   const layoutGroup = [...settingsGroup.value]
   // A structural label lets the tabs switch layouts without closing the menu.
-  layoutGroup.splice(1, 0, { type: 'label', slot: 'view-layout' })
+  layoutGroup.splice(1, 0, { type: 'label' as const, slot: 'view-layout' })
   return [layoutGroup, ...moreActions.value]
 })
 
@@ -759,14 +823,23 @@ function focusFirstMenuAction(event: KeyboardEvent) {
     ?.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])')?.focus()
 }
 
-function saveView(name: string) {
-  if (!pendingView.value) return
-  savedViews.value = [...savedViews.value.filter(item => item.name !== name), { name, ...pendingView.value.snapshot }]
-  viewSaveOpen.value = false
+function saveView(payload: { name: string, snapshot: Omit<SavedTableView, 'name'>, previousName?: string }) {
+  const { name, snapshot, previousName } = payload
+  const nextItem: SavedTableView = { name, ...snapshot }
+  const replaceKey = previousName ?? name
+  const replaceIndex = savedViews.value.findIndex(item => item.name === replaceKey)
+  const filtered = savedViews.value.filter(item => item.name !== name && item.name !== previousName)
+  if (replaceIndex >= 0) {
+    filtered.splice(Math.min(replaceIndex, filtered.length), 0, nextItem)
+    savedViews.value = filtered
+  } else {
+    savedViews.value = [...filtered, nextItem]
+  }
+  appliedViewName.value = name
 }
 function removeView(name: string) {
   savedViews.value = savedViews.value.filter(view => view.name !== name)
-  if (!savedViews.value.length) viewManagerOpen.value = false
+  if (appliedViewName.value === name) appliedViewName.value = undefined
 }
 function applyView(view: SavedTableView) {
   if (!metadata.value || loading.value) return
@@ -779,12 +852,27 @@ function applyView(view: SavedTableView) {
     return
   }
   closePanels()
+  selection.value = {}
   cardViews.setLayout(view.layout ?? 'table')
   if (view.columns && layoutMode.value !== 'cards') restoreColumnSettings(view.columns)
+  if (view.displaySettings && layoutMode.value !== 'cards') displaySettings.value = { ...defaultTableDisplaySettings, ...view.displaySettings }
   if (view.cardSettings && layoutMode.value !== 'table') cardSettings.value = view.cardSettings
-  quickFilterControls.value?.resetSearch(view.filters.search)
   restoreAppliedFilters(view.filters)
   sort.value = [...view.sort]
+  appliedViewName.value = view.name
+  void refreshFirstPage()
+}
+function resetToDefaultView() {
+  if (loading.value) return
+  closePanels()
+  selection.value = {}
+  cardViews.reset()
+  resetColumnSettings()
+  displaySettings.value = { ...defaultTableDisplaySettings }
+  resetFilterDraft()
+  applyFilterDraft()
+  sort.value = []
+  appliedViewName.value = undefined
   void refreshFirstPage()
 }
 watch(() => props.paginationMode, (mode) => {
@@ -795,7 +883,6 @@ watch(() => props.paginationMode, (mode) => {
   void refresh()
 })
 function refreshFirstPage(): Promise<void> {
-  selection.value = {}
   resetCursor()
   if (activePaginationMode.value === 'offset' && page.value !== 1) {
     page.value = 1
@@ -805,20 +892,22 @@ function refreshFirstPage(): Promise<void> {
 }
 function onPrevCursor() {
   if (prevCursorPage()) {
-    selection.value = {}
     expanded.value = {}
     void refresh()
   }
 }
 function onNextCursor() {
   if (nextCursorPage()) {
-    selection.value = {}
     expanded.value = {}
     void refresh()
   }
 }
 function openSortField(field: string) {
-  highlightedSortField.value = field
+  if (orderOpen.value) {
+    void nextTick(() => sortEditor.value?.highlightField(field))
+    return
+  }
+  pendingSortHighlight.value = field
   openToolbarOverlay('sort')
 }
 function openToolbarOverlay(action: 'filter' | 'sort') {
@@ -1076,7 +1165,7 @@ watch(activeResizingColId, (colId) => {
 function onGlobalKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
   if (event.composedPath().some(target => target instanceof Element && target.matches('[role="menu"], [role="listbox"], [role="dialog"]'))) return
-  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !cardSettingsOpen.value && !filterOpen.value && !orderOpen.value && !viewSaveOpen.value && !viewManagerOpen.value) {
+  if (event.key === 'Escape' && selectedIds.value.length && !confirmOpen.value && !settingsOpen.value && !cardSettingsOpen.value && !filterOpen.value && !orderOpen.value && !viewManagerOpen.value) {
     clearBulkSelection()
   }
 }
@@ -1125,6 +1214,7 @@ defineExpose({ refresh, state, table, selectedIds })
           :loading="!preview && loading"
           :preview="preview"
           :selectable="!preview && can('view')"
+          :click-to-select="!rowClickAction || rowClickAction === 'select'"
           :expandable="!preview && expandable"
           :clickable="!preview && (can('view') || !!rowClickAction || !!rowDblclickAction)"
           :row-id-of="rowIdOf"
@@ -1153,18 +1243,49 @@ defineExpose({ refresh, state, table, selectedIds })
         ref="toolbar"
         class="resource-toolbar relative flex min-h-(--ui-header-height) shrink-0 items-center gap-1 border-b border-default px-4 pe-(--resource-toolbar-inset)"
       >
-        <div class="flex min-w-0 flex-1 items-center">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
           <div v-if="$slots['toolbar-start']" ref="toolbarStart" class="flex shrink-0 items-center">
             <slot name="toolbar-start" />
           </div>
           <h2
             v-if="title"
             ref="toolbarTitle"
-            class="me-7 w-max min-w-0 truncate text-sm font-semibold text-highlighted"
-            :class="{ 'ms-3': $slots['toolbar-start'] }"
+            class="w-max max-w-48 shrink-0 truncate text-sm font-semibold text-highlighted"
+            :class="$slots['toolbar-start'] && 'ms-2'"
           >
             {{ title }}
           </h2>
+          <UDropdownMenu
+            v-if="can('view')"
+            :items="activeViewMenuItems"
+            :size="effectiveButtonSize"
+            :content="{ align: 'start' }"
+            :ui="{
+              ...resourceTableMenuUi,
+              item: 'items-center',
+              content: 'min-w-44 w-max max-w-[calc(100vw-1rem)]'
+            }"
+          >
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-bookmark"
+              trailing-icon="i-lucide-chevron-down"
+              :label="currentActiveView || text('默认视图', 'Default view')"
+              class="me-4 min-w-0 max-w-44 shrink"
+              :class="currentActiveView ? 'text-highlighted' : 'text-muted hover:text-highlighted'"
+              :ui="{
+                label: 'truncate',
+                leadingIcon: currentActiveView && !isActiveViewModified ? 'text-primary' : 'text-dimmed',
+                trailingIcon: 'text-dimmed'
+              }"
+              :title="isActiveViewModified ? text('当前视图配置已修改', 'View modified') : undefined"
+              :aria-label="currentActiveView
+                ? text(`当前视图：${currentActiveView}`, `Current view: ${currentActiveView}`)
+                : text('默认视图', 'Default view')"
+            />
+          </UDropdownMenu>
         </div>
         <div
           v-if="can('create') && !readOnly"
@@ -1236,7 +1357,7 @@ defineExpose({ refresh, state, table, selectedIds })
             :dirty="isDraftDirty"
             show-apply-shortcut
             :clear-disabled="!rules.length && !hasDraftFilter"
-            :apply-disabled="!canApplyFilter"
+            :apply-disabled="!canApplyFilter || !isDraftDirty"
             :empty-state="!rules.length && !hasDraftFilter ? {
               icon: 'i-lucide-list-filter',
               title: text('暂无查询条件', 'No filter rules'),
@@ -1252,9 +1373,8 @@ defineExpose({ refresh, state, table, selectedIds })
             <template #trigger>
               <ReuseFilterTrigger />
             </template>
-            <template #above-footer>
+            <template v-if="savedFilterNames.length" #sidebar>
               <SavedGroupBadges
-                v-if="savedFilterNames.length"
                 :names="savedFilterNames"
                 :active-name="activeSavedName"
                 @load="loadNamedFilterGroup"
@@ -1268,7 +1388,7 @@ defineExpose({ refresh, state, table, selectedIds })
                 :content="{ side: 'bottom', align: 'end', sideOffset: 8 }"
               >
                 <UButton
-                  :size="effectiveButtonSize"
+                  size="xs"
                   color="neutral"
                   variant="ghost"
                   icon="i-lucide-bookmark-plus"
@@ -1286,9 +1406,6 @@ defineExpose({ refresh, state, table, selectedIds })
               </UPopover>
             </template>
             <template #default="{ addTarget }">
-              <p v-if="draftQuickSummary" class="mb-3 text-xs wrap-anywhere text-muted">
-                {{ draftQuickSummary }}
-              </p>
               <FilterGroup
                 v-if="filterMetadata"
                 ref="filterGroup"
@@ -1305,11 +1422,12 @@ defineExpose({ refresh, state, table, selectedIds })
         </div>
         <div ref="toolbarSort" class="flex w-max shrink-0" v-bind="actionAttrs('sort')">
           <SortEditor
+            ref="sortEditor"
             v-model:open="orderOpen"
             :model-value="sort"
             :fields="orderOptions"
-            :highlighted-field="highlightedSortField"
             :loading="loading"
+            @focus="onSortAutoFocus"
             @update:open="value => { if (value) { filterOpen = false; filterPickerOpen = false } }"
             @update:model-value="value => { sort = value; refreshFirstPage() }"
           />
@@ -1358,6 +1476,7 @@ defineExpose({ refresh, state, table, selectedIds })
               :content="{ align: 'end', onOpenAutoFocus: onToolbarMenuAutoFocus, onCloseAutoFocus: onToolbarMenuClose }"
               :ui="{
                 ...resourceTableMenuUi,
+                item: 'items-center',
                 content: showLayoutMenu ? 'w-64 max-w-[calc(100vw-1rem)]' : 'min-w-44 w-max max-w-[calc(100vw-1rem)]'
               }"
             >
@@ -1383,29 +1502,21 @@ defineExpose({ refresh, state, table, selectedIds })
                   :label="text(`${hiddenColumnCount} 隐藏`, `${hiddenColumnCount} hidden`)"
                   color="neutral"
                   variant="subtle"
-                  size="md"
+                  size="xs"
+                  class="self-center"
                 />
               </template>
             </UDropdownMenu>
           </slot>
         </div>
       </div>
-      <QuickFilters
-        v-if="showRecordSearch || quickFields.length"
-        ref="quickFilterControls"
-        :search="showRecordSearch ? appliedSnapshot.search : undefined"
-        :fields="quickFields"
-        :rules="appliedSnapshot.quickRules"
-        @search="value => { if (setQuickSearch(value)) void refreshFirstPage() }"
-        @filter="(field, value) => { if (setQuickFilter(field, value)) void refreshFirstPage() }"
-      />
       <ActiveFilterBar
         :rule-logic="activeRuleLogic"
         :chips="activeFilterChips"
         :sort="sort"
         :field-labels="filterLabels"
         :disabled="loading"
-        @remove-chip="chip => { if (removeActiveFilterChip(chip)) void refreshFirstPage() }"
+        @remove-chip="chip => { if (removeActiveFilterChip(chip)) { selection = {}; void refreshFirstPage() } }"
         @edit-filter="editActiveFilter"
         @remove-sort="field => { sort = sort.filter(item => item.field !== field); refreshFirstPage() }"
         @edit-sort="openSortField"
@@ -1627,7 +1738,8 @@ defineExpose({ refresh, state, table, selectedIds })
           </div>
         </div>
         <BulkActionBar
-          :selected="selectedIds.length"
+          :selected="items.length || loading ? selectedIds.length : 0"
+          :page-selected="pageSelectedCount"
           :total="items.length"
           :table-height="tableHeight"
           :in-flow="!fill && !verticalOverflow"
@@ -1690,76 +1802,21 @@ defineExpose({ refresh, state, table, selectedIds })
           </div>
         </template>
       </TablePagination>
-      <UModal
-        v-model:open="viewSaveOpen"
-        :title="text('保存当前视图', 'Save current view')"
-        :description="cardViews.enabled.value
-          ? text('保存当前查询、排序、布局及显示设置。', 'Save the current filters, sorting, layout and display settings.')
-          : text('保存当前已生效的关键词、筛选、排序，以及列的显隐、顺序、宽度和固定位置。', 'Save the applied keyword, filters, sorting, and the visibility, order, width, and pinning of columns.')"
-        :ui="{ content: 'max-w-lg', body: 'p-4 sm:p-5' }"
-      >
-        <template #body>
-          <SaveQueryForm
-            view
-            :names="viewNames"
-            @save="saveView"
-            @cancel="viewSaveOpen = false"
-          >
-            <SavedViewPreview
-              v-if="pendingView"
-              :filters="pendingView.snapshot.filters"
-              :sort="pendingView.snapshot.sort"
-              :columns="pendingView.snapshot.columns"
-              :column-labels="pendingView.labels"
-              :widths="pendingView.widths"
-              :field-labels="filterLabels"
-              :filter-choices="filterChoices"
-              :display-layout="pendingView.snapshot.layout && layoutLabel(pendingView.snapshot.layout)"
-              :card-settings="pendingView.snapshot.cardSettings"
-            />
-          </SaveQueryForm>
-        </template>
-      </UModal>
-      <UModal
+      <SavedViewsModal
         v-model:open="viewManagerOpen"
-        :title="text('已保存视图', 'Saved views')"
-        :description="text('选择要应用到此表格的视图。', 'Choose a view to apply to this table.')"
-        :ui="{ content: 'max-w-sm', body: 'max-h-[50vh] overflow-y-auto' }"
-      >
-        <template #body>
-          <ul class="divide-y divide-default">
-            <li v-for="view in savedViews" :key="view.name" class="flex min-w-0 items-center gap-2 py-1">
-              <UButton
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-bookmark"
-                class="min-w-0 flex-1"
-                :disabled="loading"
-                :aria-label="`${text('应用视图', 'Apply view')} ${view.name}`"
-                @click="applyView(view)"
-              >
-                <span class="min-w-0 truncate">{{ view.name }}</span>
-                <UBadge
-                  v-if="cardViews.enabled.value"
-                  class="shrink-0"
-                  color="neutral"
-                  variant="subtle"
-                  size="sm"
-                >
-                  {{ layoutLabel(view.layout) }}
-                </UBadge>
-              </UButton>
-              <UButton
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-trash-2"
-                :aria-label="`${text('删除视图', 'Delete view')} ${view.name}`"
-                @click="removeView(view.name)"
-              />
-            </li>
-          </ul>
-        </template>
-      </UModal>
+        :views="savedViews"
+        :initial-mode="viewManagerMode"
+        :initial-view-name="activeViewName"
+        :pending-view="pendingView"
+        :field-labels="filterLabels"
+        :filter-choices="filterChoices"
+        :layout-enabled="cardViews.enabled.value"
+        :layout-label="layoutLabel"
+        :loading="loading"
+        @save="saveView"
+        @apply="applyView"
+        @remove="removeView"
+      />
       <ResourceTableDeleteModal
         v-model:open="confirmOpen"
         :records="deleteRecords"

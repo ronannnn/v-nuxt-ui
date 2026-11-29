@@ -1,114 +1,101 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
-import { createReusableTemplate, useResizeObserver } from '@vueuse/core'
-import type { DropdownMenuItem } from '@nuxt/ui'
+import { computed, ref, watch } from 'vue'
+import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import { querySidebarItemActive, querySidebarItemCardIdle } from '#v/constants/table'
+import ScrollArea from '#v/components/ScrollArea.vue'
 
 const props = defineProps<{ names: string[], activeName?: string }>()
 const emit = defineEmits<{ load: [name: string], remove: [name: string] }>()
 const { text } = useLibraryLocale()
-const [DefineBadge, ReuseBadge] = createReusableTemplate<{ name: string }>()
-const row = useTemplateRef<HTMLElement>('row')
-const measure = useTemplateRef<HTMLElement>('measure')
-const overflowSize = useTemplateRef<HTMLElement>('overflowSize')
-const visibleCount = ref(0)
+const tableAppearance = useTableAppearance()
 
-function updateVisibleCount() {
-  if (!props.names.length) {
-    visibleCount.value = 0
-    return
-  }
-  if (!row.value || !measure.value || !overflowSize.value) return
-  const width = Number.parseFloat(getComputedStyle(row.value).width)
-  if (!width) return
-  const gap = Number.parseFloat(getComputedStyle(measure.value).columnGap) || 0
-  const widths = Array.from(measure.value.children, item => Number.parseFloat(getComputedStyle(item).width))
-  const fullWidth = widths.reduce((sum, size) => sum + size, 0) + gap * Math.max(0, widths.length - 1)
-  if (fullWidth <= width) {
-    visibleCount.value = widths.length
-    return
-  }
-  const remaining = width - overflowSize.value.offsetWidth
-  let occupied = 0
-  let count = 0
-  for (const size of widths) {
-    occupied += size + gap
-    if (occupied > remaining) break
-    count++
-  }
-  visibleCount.value = count
-}
-useResizeObserver([row, measure, overflowSize], updateVisibleCount)
-watch(() => props.names, updateVisibleCount, { flush: 'post' })
+const search = ref('')
+const showSearch = computed(() => props.names.length >= 6)
+const filteredNames = computed(() => {
+  if (!showSearch.value) return props.names
+  const keyword = search.value.trim().toLowerCase()
+  if (!keyword) return props.names
+  return props.names.filter(name => name.toLowerCase().includes(keyword))
+})
 
-const overflowItems = computed<DropdownMenuItem[]>(() => props.names.slice(visibleCount.value).map(name => ({
-  label: name,
-  icon: 'i-lucide-bookmark',
-  children: [
-    { label: text('载入条件', 'Load conditions'), icon: 'i-lucide-corner-down-left', onSelect: () => emit('load', name) },
-    { label: text('删除', 'Delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => emit('remove', name) }
-  ]
-})))
+watch(showSearch, (visible) => {
+  if (!visible) search.value = ''
+})
 </script>
 
 <template>
-  <div class="flex items-center gap-2.5 border-t border-default px-4 py-2">
-    <DefineBadge v-slot="{ name }">
-      <UBadge
-        size="md"
-        :color="name === activeName ? 'primary' : 'neutral'"
-        variant="subtle"
-        class="max-w-40 shrink-0 gap-0 p-0"
+  <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
+      <span class="text-[11px] font-medium text-dimmed">
+        {{ text(`已保存查询 · ${names.length}`, `Saved queries · ${names.length}`) }}
+      </span>
+    </div>
+    <div v-if="showSearch" class="shrink-0 px-3 pt-3">
+      <UInput
+        v-model="search"
+        :size="tableAppearance.size"
+        icon="i-lucide-search"
+        :placeholder="text('搜索查询…', 'Search…')"
+        :aria-label="text('搜索已保存查询', 'Search saved queries')"
+        class="w-full"
+        :ui="{ trailing: 'pe-1.5' }"
       >
-        <button
-          type="button"
-          class="min-w-0 cursor-pointer truncate rounded-s py-0.5 pe-1 ps-2 hover:bg-accented/60 focus-visible:outline focus-visible:outline-offset-[-1px] focus-visible:outline-primary"
-          :title="name"
-          :aria-label="`${text('载入已保存查询', 'Load saved query')} ${name}`"
-          @click="emit('load', name)"
+        <template v-if="search" #trailing>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-x"
+            class="size-4 p-0"
+            :ui="{ leadingIcon: 'size-3' }"
+            :aria-label="text('清空搜索', 'Clear search')"
+            @click="search = ''"
+          />
+        </template>
+      </UInput>
+    </div>
+    <div class="min-h-0 flex-1 overflow-hidden">
+      <ScrollArea :enable-horizontal="false">
+        <ul
+          v-if="filteredNames.length"
+          class="space-y-1"
+          :class="showSearch ? 'px-3 pt-2 pb-3' : 'p-3'"
         >
-          {{ name }}
-        </button>
-        <button
-          type="button"
-          class="flex h-full min-h-5 shrink-0 cursor-pointer items-center rounded-e px-1 hover:bg-error/10 hover:text-error focus-visible:outline focus-visible:outline-offset-[-1px] focus-visible:outline-error"
-          :aria-label="`${text('删除已保存查询', 'Delete saved query')} ${name}`"
-          @click="emit('remove', name)"
-        >
-          <UIcon name="i-lucide-x" class="size-3" />
-        </button>
-      </UBadge>
-    </DefineBadge>
-
-    <span class="shrink-0 text-xs text-muted">{{ text('已保存查询', 'Saved queries') }}</span>
-    <div ref="row" class="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-      <!-- Measure identical badges without wrapping or exposing duplicate controls. -->
-      <div
-        ref="measure"
-        aria-hidden="true"
-        inert
-        class="invisible absolute start-0 top-0 flex w-max gap-1.5"
-      >
-        <ReuseBadge v-for="name in names" :key="name" :name="name" />
-      </div>
-      <span ref="overflowSize" aria-hidden="true" class="invisible absolute size-6" />
-      <ReuseBadge v-for="name in names.slice(0, visibleCount)" :key="name" :name="name" />
-      <UDropdownMenu
-        v-if="overflowItems.length"
-        :items="overflowItems"
-        size="xs"
-        :modal="false"
-        :content="{ align: 'end' }"
-      >
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-ellipsis"
-          class="size-6 shrink-0 justify-center p-0"
-          :aria-label="`${text('更多已保存查询', 'More saved queries')} (${overflowItems.length})`"
-        />
-      </UDropdownMenu>
+          <li v-for="name in filteredNames" :key="name">
+            <div
+              class="group flex items-center gap-1 rounded-md transition-colors"
+              :class="name === activeName ? querySidebarItemActive : querySidebarItemCardIdle"
+            >
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-s-md py-1.5 ps-2.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-primary"
+                :title="name"
+                :aria-label="`${text('载入已保存查询', 'Load saved query')} ${name}`"
+                @click="emit('load', name)"
+              >
+                <UIcon
+                  name="i-lucide-bookmark"
+                  class="size-3.5 shrink-0"
+                  :class="name === activeName ? 'text-primary' : 'text-dimmed group-hover:text-muted'"
+                />
+                <span class="truncate">{{ name }}</span>
+              </button>
+              <button
+                type="button"
+                class="me-1.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-dimmed opacity-0 transition-opacity hover:bg-error/10 hover:text-error group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-error"
+                :aria-label="`${text('删除已保存查询', 'Delete saved query')} ${name}`"
+                @click="emit('remove', name)"
+              >
+                <UIcon name="i-lucide-trash-2" class="size-3" />
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="px-3 py-4 text-center text-xs text-muted">
+          {{ text('无匹配查询', 'No matching queries') }}
+        </p>
+      </ScrollArea>
     </div>
   </div>
 </template>

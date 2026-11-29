@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import type { ResourceCardSettings } from '#v/types'
 import { resourceCardDensities } from '#v/constants/table'
+import { tableSpacingOptions } from '#v/constants/tableSizes'
 import type { Filter, Sort } from '#v/infra/contracts'
 import type { ColumnPreferences } from '#v/composables/table/useResourceColumnSettings'
+import type { TableDisplaySettings } from '#v/composables/table/useTableDisplaySettings'
 import type { ResourceFilterSnapshot } from '#v/composables/table/useResourceTableFilters'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { formatFilterChipValue } from '#v/utils/tableFilterMeta'
@@ -14,6 +16,7 @@ const props = defineProps<{
   sort: Sort[]
   displayLayout?: string
   cardSettings?: ResourceCardSettings
+  displaySettings?: TableDisplaySettings
   columns?: ColumnPreferences
   columnLabels: { key: string, label: string }[]
   widths: Record<string, number>
@@ -44,14 +47,14 @@ function describeRule(rule: Filter): string {
   return [label, operator ? text(...operator) : rule.op, value].filter(Boolean).join(' ')
 }
 
-const filterSummary = computed(() => {
+const filterTags = computed(() => {
   const { search, quickRules, rules, logic } = props.filters
   const connector = logic === 'or' ? orLabel.value : andLabel.value
   const advanced = rules.map(describeRule).join(` ${connector} `)
   return [
-    ...(search ? [text(`关键词「${search}」`, `Keyword “${search}”`)] : []),
-    ...quickRules.map(rule => text(`快捷筛选 · ${describeRule(rule)}`, `Quick filter · ${describeRule(rule)}`)),
-    ...(advanced ? [text(`高级条件 · ${advanced}`, `Advanced filters · ${advanced}`)] : [])
+    ...(search ? [{ kind: text('关键词', 'Keyword'), text: search }] : []),
+    ...quickRules.map(rule => ({ kind: text('快捷', 'Quick'), text: describeRule(rule) })),
+    ...(advanced ? [{ kind: text('条件', 'Rules'), text: advanced }] : [])
   ]
 })
 
@@ -63,10 +66,10 @@ const layout = computed(() => {
   const pinned = new Set([...pinning.left, ...pinning.right])
   return [...pinning.left, ...keys.filter(key => !pinned.has(key)), ...pinning.right].map(key => ({
     key,
-    label: byKey.get(key),
+    label: byKey.get(key) ?? key,
     hidden: visibility[key] === false,
     pin: pinning.left.includes(key) ? text('左固定', 'Pinned left') : pinning.right.includes(key) ? text('右固定', 'Pinned right') : '',
-    width: props.widths[key] ?? sizing[key],
+    width: sizing[key] ?? props.widths[key],
     defaultWidth: !Object.hasOwn(sizing, key)
   }))
 })
@@ -78,109 +81,198 @@ const cardDensityLabel = computed(() => {
   const label = resourceCardDensities.find(({ value }) => value === props.cardSettings?.density)?.label
   return label && text(label[0], label[1])
 })
+const cardSummary = computed(() => {
+  if (!props.cardSettings) return ''
+  return [
+    props.cardSettings.columns ? text(`每行 ${props.cardSettings.columns} 栏`, `${props.cardSettings.columns} cols`) : undefined,
+    props.cardSettings.gap ? text(`间距 ${props.cardSettings.gap}px`, `${props.cardSettings.gap}px gap`) : undefined,
+    cardDensityLabel.value ? text(`${cardDensityLabel.value}密度`, cardDensityLabel.value) : undefined,
+    props.cardSettings.titleField ? text(`标题「${props.fieldLabels[props.cardSettings.titleField] ?? props.cardSettings.titleField}」`, `Title: ${props.fieldLabels[props.cardSettings.titleField] ?? props.cardSettings.titleField}`) : undefined,
+    props.cardSettings.statusField ? text(`状态「${props.fieldLabels[props.cardSettings.statusField] ?? props.cardSettings.statusField}」`, `Status: ${props.fieldLabels[props.cardSettings.statusField] ?? props.cardSettings.statusField}`) : undefined
+  ].filter(Boolean).join(' · ')
+})
+const sizeTagLabels = [
+  ['特小', 'XS'],
+  ['小', 'SM'],
+  ['中', 'MD'],
+  ['大', 'LG']
+] as const
+const tableAppearanceTags = computed(() => {
+  const ds = props.displaySettings
+  if (!ds) return []
+  const rowIdx = tableSpacingOptions.rowHeight.indexOf(ds.rowHeight as typeof tableSpacingOptions.rowHeight[number])
+  const headerIdx = tableSpacingOptions.headerHeight.indexOf(ds.headerHeight as typeof tableSpacingOptions.headerHeight[number])
+  return [
+    rowIdx >= 0 ? text(`行高 ${sizeTagLabels[rowIdx]![0]}`, `Row ${sizeTagLabels[rowIdx]![1]}`) : `${ds.rowHeight}px`,
+    headerIdx >= 0 ? text(`表头 ${sizeTagLabels[headerIdx]![0]}`, `Header ${sizeTagLabels[headerIdx]![1]}`) : `${ds.headerHeight}px`,
+    ...(ds.striped ? [text('斑马纹', 'Striped')] : []),
+    ...(ds.verticalLines ? [text('列分隔线', 'Column lines')] : []),
+    ...(ds.wrap ? [text('自动换行', 'Wrap text')] : []),
+    ...(!ds.rowLines ? [text('隐藏行线', 'No row lines')] : []),
+    ...(!ds.sticky ? [text('表头不固定', 'Unsticky header')] : [])
+  ]
+})
 </script>
 
 <template>
   <div
-    class="max-h-[min(48dvh,28rem)] space-y-3 overflow-y-auto overscroll-contain rounded-md border border-default px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+    class="divide-y divide-default/80 text-xs"
     role="region"
-    :aria-label="text('待保存内容', 'View preview')"
-    tabindex="0"
+    :aria-label="text('视图内容', 'View preview')"
   >
-    <section>
-      <h4 class="font-medium text-highlighted">
-        {{ text('筛选', 'Filters') }}
-      </h4>
-      <ul v-if="filterSummary.length" class="mt-1 list-disc space-y-0.5 ps-5 text-muted">
-        <li v-for="(item, index) in filterSummary" :key="index" class="wrap-anywhere">
-          {{ item }}
-        </li>
-      </ul>
-      <p v-else class="mt-1 text-muted">
+    <section class="pb-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 font-medium text-highlighted">
+          <UIcon name="i-lucide-list-filter" class="size-3.5 text-muted" />
+          <h4>{{ text('筛选', 'Filters') }}</h4>
+        </div>
+        <span class="text-[11px] tabular-nums text-dimmed">
+          {{ filterTags.length ? text(`${filterTags.length} 项`, `${filterTags.length} active`) : text('无', 'None') }}
+        </span>
+      </div>
+      <div v-if="filterTags.length" class="mt-2 flex flex-wrap gap-1.5">
+        <span
+          v-for="(item, index) in filterTags"
+          :key="index"
+          class="inline-flex max-w-full items-baseline gap-1.5 rounded-md bg-elevated px-2 py-1 text-xs"
+        >
+          <span class="shrink-0 text-[11px] font-medium text-dimmed">{{ item.kind }}</span>
+          <span class="min-w-0 wrap-anywhere text-default">{{ item.text }}</span>
+        </span>
+      </div>
+      <p v-else class="mt-1.5 text-xs text-muted">
         {{ text('无筛选条件', 'No filters') }}
       </p>
     </section>
-    <section class="border-t border-default pt-2.5">
-      <h4 class="font-medium text-highlighted">
-        {{ text('排序', 'Sorting') }}
-      </h4>
-      <ol v-if="sort.length" class="mt-1 list-decimal space-y-0.5 ps-5 text-muted">
-        <li v-for="rule in sort" :key="rule.field" class="wrap-anywhere">
-          {{ fieldLabels[rule.field] ?? rule.field }} · {{ rule.direction === 'asc' ? text('升序', 'Ascending') : text('降序', 'Descending') }}
-        </li>
-      </ol>
-      <p v-else class="mt-1 text-muted">
+
+    <section class="py-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 font-medium text-highlighted">
+          <UIcon name="i-lucide-arrow-up-down" class="size-3.5 text-muted" />
+          <h4>{{ text('排序', 'Sorting') }}</h4>
+        </div>
+        <span class="text-[11px] tabular-nums text-dimmed">
+          {{ sort.length ? text(`${sort.length} 项`, `${sort.length} rules`) : text('无', 'None') }}
+        </span>
+      </div>
+      <div v-if="sort.length" class="mt-2 flex flex-wrap gap-1.5">
+        <span
+          v-for="(rule, index) in sort"
+          :key="rule.field"
+          class="inline-flex items-center gap-1 rounded-md bg-elevated px-2 py-1 text-xs text-default"
+        >
+          <span v-if="sort.length > 1" class="tabular-nums text-[11px] text-dimmed">{{ index + 1 }}.</span>
+          <span>{{ fieldLabels[rule.field] ?? rule.field }}</span>
+          <UIcon
+            :name="rule.direction === 'asc' ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-wide-narrow'"
+            class="size-3 text-primary"
+          />
+          <span class="text-[11px] text-muted">{{ rule.direction === 'asc' ? text('升序', 'Asc') : text('降序', 'Desc') }}</span>
+        </span>
+      </div>
+      <p v-else class="mt-1.5 text-xs text-muted">
         {{ text('无排序条件', 'No sorting') }}
       </p>
     </section>
-    <section v-if="displayLayout" class="border-t border-default pt-2.5">
-      <h4 class="font-medium text-highlighted">
-        {{ text('显示布局', 'Display layout') }}
-      </h4>
-      <p class="mt-1 text-muted">
-        {{ displayLayout }}
-      </p>
-      <dl v-if="cardSettings" class="mt-1 space-y-1 text-xs text-muted">
-        <div v-if="cardSettings.columns" class="flex gap-2">
-          <dt>{{ text('每行卡片数', 'Cards per row') }}</dt>
-          <dd>{{ cardSettings.columns }}</dd>
+
+    <section v-if="columns || tableAppearanceTags.length" class="py-3.5 last:pb-0">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 font-medium text-highlighted">
+          <UIcon name="i-lucide-table-2" class="size-3.5 text-muted" />
+          <h4>{{ text('表格设置', 'Table settings') }}</h4>
         </div>
-        <div v-if="cardSettings.gap" class="flex gap-2">
-          <dt>{{ text('卡片间距', 'Card gap') }}</dt>
-          <dd>{{ cardSettings.gap }} px</dd>
-        </div>
-        <div v-if="cardDensityLabel" class="flex gap-2">
-          <dt>{{ text('内容密度', 'Content density') }}</dt>
-          <dd>{{ cardDensityLabel }}</dd>
-        </div>
-        <div v-if="cardSettings.titleField" class="flex gap-2">
-          <dt>{{ text('卡片标题', 'Card title') }}</dt>
-          <dd>{{ fieldLabels[cardSettings.titleField] ?? cardSettings.titleField }}</dd>
-        </div>
-        <div v-if="cardSettings.statusField" class="flex gap-2">
-          <dt>{{ text('卡片状态', 'Card status') }}</dt>
-          <dd>{{ fieldLabels[cardSettings.statusField] ?? cardSettings.statusField }}</dd>
-        </div>
-        <div v-if="cardSettings.fields.length" class="flex gap-2">
-          <dt class="shrink-0">
-            {{ text('卡片属性', 'Card properties') }}
+        <span v-if="cardSettings || displayLayout" class="text-[11px] text-dimmed">
+          {{ cardSettings ? text('宽屏生效', 'Wide screens') : displayLayout }}
+        </span>
+      </div>
+
+      <dl class="mt-2.5 grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5">
+        <template v-if="tableAppearanceTags.length">
+          <dt class="text-[11px] text-dimmed">
+            {{ text('外观', 'Appearance') }}
           </dt>
-          <dd class="min-w-0 wrap-anywhere">
-            {{ cardSettings.fields.map(key => fieldLabels[key] ?? key).join(' · ') }}
+          <dd class="text-xs text-default">
+            {{ tableAppearanceTags.join(' · ') }}
           </dd>
-        </div>
-        <div v-if="fullWidthCardLabels.length" class="flex gap-2">
-          <dt class="shrink-0">
-            {{ text('整行属性', 'Full-width properties') }}
+        </template>
+
+        <template v-if="columns && layout.length">
+          <dt class="text-[11px] text-dimmed">
+            {{ text('列配置', 'Columns') }}
           </dt>
-          <dd class="min-w-0 wrap-anywhere">
-            {{ fullWidthCardLabels.join(' · ') }}
+          <dd class="flex flex-wrap items-center gap-1.5">
+            <span
+              v-for="column in layout"
+              :key="column.key"
+              :title="column.hidden ? text('已隐藏', 'Hidden') : (column.width != null ? `${column.width}px` : undefined)"
+              class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs"
+              :class="column.hidden
+                ? 'border border-dashed border-default bg-default text-dimmed'
+                : 'bg-elevated text-default'"
+            >
+              <UIcon v-if="column.hidden" name="i-lucide-eye-off" class="size-3 shrink-0 text-dimmed" />
+              <span>{{ column.label }}</span>
+              <span v-if="column.pin" class="text-[10px] text-dimmed">{{ column.pin }}</span>
+            </span>
+            <span class="ms-0.5 text-[11px] tabular-nums text-dimmed">
+              {{ `${visibleCount}/${layout.length}` }}
+            </span>
           </dd>
-        </div>
+        </template>
       </dl>
     </section>
-    <section v-if="columns" class="border-t border-default pt-2.5">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-2">
-        <h4 class="font-medium text-highlighted">
-          {{ text('列布局', 'Column layout') }}
-        </h4>
-        <span class="text-xs text-muted">{{ text(`显示 ${visibleCount} / ${layout.length} 列`, `${visibleCount} / ${layout.length} visible`) }}</span>
+
+    <section v-if="cardSettings" class="py-3.5 last:pb-0">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 font-medium text-highlighted">
+          <UIcon name="i-lucide-layout-grid" class="size-3.5 text-muted" />
+          <h4>{{ text('卡片设置', 'Card settings') }}</h4>
+        </div>
+        <span v-if="columns || tableAppearanceTags.length || displayLayout" class="text-[11px] text-dimmed">
+          {{ columns || tableAppearanceTags.length ? text('窄屏生效', 'Narrow screens') : displayLayout }}
+        </span>
       </div>
-      <ol class="mt-1 list-decimal divide-y divide-default ps-5 text-muted">
-        <li v-for="column in layout" :key="column.key">
-          <div class="flex items-start justify-between gap-2 py-1">
-            <div class="min-w-0 wrap-anywhere">
-              <span :class="!column.hidden && 'text-default'">{{ column.label }}</span>
-              <span v-if="column.hidden || column.pin" class="ms-1 text-xs">
-                {{ [column.hidden ? text('已隐藏', 'Hidden') : '', column.pin].filter(Boolean).join(' · ') }}
-              </span>
-            </div>
-            <span v-if="column.width != null" class="shrink-0 text-xs tabular-nums leading-5">
-              <template v-if="column.defaultWidth">{{ text('默认', 'Default') }} · </template>{{ column.width }} px
+
+      <dl class="mt-2.5 grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5">
+        <template v-if="cardSummary">
+          <dt class="text-[11px] text-dimmed">
+            {{ text('样式', 'Style') }}
+          </dt>
+          <dd class="text-xs leading-relaxed text-default">
+            {{ cardSummary }}
+          </dd>
+        </template>
+
+        <template v-if="cardSettings.fields.length">
+          <dt class="text-[11px] text-dimmed">
+            {{ text('属性', 'Fields') }}
+          </dt>
+          <dd class="flex flex-wrap gap-1.5">
+            <span
+              v-for="key in cardSettings.fields"
+              :key="key"
+              class="inline-flex items-center rounded-md bg-elevated px-2 py-0.5 text-xs text-default"
+            >
+              {{ fieldLabels[key] ?? key }}
             </span>
-          </div>
-        </li>
-      </ol>
+          </dd>
+        </template>
+
+        <template v-if="fullWidthCardLabels.length">
+          <dt class="text-[11px] text-dimmed">
+            {{ text('整行', 'Full-width') }}
+          </dt>
+          <dd class="flex flex-wrap gap-1.5">
+            <span
+              v-for="label in fullWidthCardLabels"
+              :key="label"
+              class="inline-flex items-center rounded-md bg-elevated px-2 py-0.5 text-xs text-default"
+            >
+              {{ label }}
+            </span>
+          </dd>
+        </template>
+      </dl>
     </section>
   </div>
 </template>

@@ -5,6 +5,7 @@ import type { Filter, QueryMetadata } from '#v/infra/contracts'
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { focusElement } from '#v/utils/focus'
+import { queryRuleHighlightActive, queryRuleHighlightBase, queryRuleHighlightIdle } from '#v/constants/table'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import FilterValue from './FilterValue.vue'
 import QueryAdd from '../QueryAdd.vue'
@@ -121,8 +122,13 @@ function highlightField(field: string): boolean {
       highlightedKeys.value = new Set()
       highlightTimer = undefined
     }, 1800)
-    if (!foundChild || matched[0]) {
-      focusRule(matched[0]!, { openSelect: false })
+    if (!foundChild && matched[0]) {
+      void nextTick(() => {
+        const row = root.value?.querySelector<HTMLElement>(`[data-filter-key="${groupId}-${keyFor(matched[0]!)}"]`)
+        if (!row) return
+        row.scrollIntoView({ block: 'nearest' })
+        row.focus({ preventScroll: true })
+      })
     }
   }
   return true
@@ -179,8 +185,8 @@ const tableAppearance = useTableAppearance()
 <template>
   <div
     ref="root"
-    class="@container min-w-0 space-y-2.5"
-    :class="depth ? ['rounded-lg border border-default p-2.5', depth % 2 === 1 ? 'bg-muted/40' : 'bg-default'] : ''"
+    class="@container min-w-0 space-y-2"
+    :class="depth ? ['rounded-lg border border-accented p-2.5', depth % 2 === 1 ? 'bg-muted/35' : 'bg-default'] : ''"
     :role="depth ? 'group' : undefined"
     :aria-label="depth ? text('条件组', 'Condition group') : undefined"
   >
@@ -191,19 +197,20 @@ const tableAppearance = useTableAppearance()
         variant="outline"
         icon="i-lucide-trash-2"
         :aria-label="group ? text('移除条件组', 'Remove group') : text('移除条件', 'Remove condition')"
-        class="min-h-(--table-query-control-height) w-(--table-query-control-height) shrink-0 self-stretch justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
+        class="size-(--table-query-control-height) shrink-0 justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
+        :class="group && 'self-start'"
         @click="remove(index)"
       />
     </DefineRemove>
-    <div class="space-y-2 empty:hidden" :class="!depth && model.length > 1 && '-ms-1'">
+    <div class="space-y-2 empty:hidden">
       <div
         v-for="(rule, index) in model"
         :key="keyFor(rule)"
         :data-filter-key="`${groupId}-${keyFor(rule)}`"
-        class="-mx-1.5 -my-1 flex min-w-0 flex-col gap-1.5 rounded-md px-1.5 py-1 ring-1 ring-inset transition-[background-color,box-shadow] duration-700 ease-out @min-[25rem]:flex-row @min-[25rem]:items-start"
-        :class="highlightedKeys.has(keyFor(rule)) ? 'bg-primary/10 ring-primary/45 duration-200' : 'bg-transparent ring-transparent'"
+        tabindex="-1"
+        class="flex min-w-0 flex-col gap-1.5 outline-none @min-[25rem]:flex-row @min-[25rem]:items-start"
       >
-        <div v-if="model.length > 1" class="flex min-h-(--table-query-control-height) w-10 shrink-0 items-center justify-center">
+        <div v-if="model.length > 1" class="flex min-h-(--table-query-control-height) w-9 shrink-0 items-center justify-center">
           <UButton
             v-if="index >= 1"
             :size="tableAppearance.size"
@@ -225,6 +232,7 @@ const tableAppearance = useTableAppearance()
           data-filter-fields
           :size="tableAppearance.size"
           class="flex min-w-0 flex-1"
+          :class="[queryRuleHighlightBase, highlightedKeys.has(keyFor(rule)) ? queryRuleHighlightActive : queryRuleHighlightIdle]"
         >
           <USelectMenu
             data-filter-field
@@ -277,7 +285,7 @@ const tableAppearance = useTableAppearance()
           <ReuseRemove :index="index" :group="true" />
         </div>
         <div v-else class="flex min-w-0 flex-1 items-start gap-1.5">
-          <div class="flex min-h-(--table-query-control-height) min-w-0 flex-1 items-center rounded-md border border-default px-2">
+          <div class="flex min-h-(--table-query-control-height) min-w-0 flex-1 items-center rounded-md border border-accented px-2">
             <span class="text-xs text-muted">{{ text('已保存的规则', 'Saved rule') }}</span>
           </div>
           <ReuseRemove :index="index" />

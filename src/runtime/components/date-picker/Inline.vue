@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { DateRange, DateValue } from 'reka-ui'
+import type { InputProps } from '@nuxt/ui'
 import { computed, ref, useTemplateRef } from 'vue'
 import { now } from '@internationalized/date'
 import { useDate } from '#v/composables/useDate'
@@ -17,7 +18,9 @@ const props = defineProps<{
   disabled?: boolean
   roundedNone?: boolean
   joinOnStart?: boolean
+  size?: InputProps['size']
 }>()
+const controlSize = computed(() => props.size ?? tableAppearance.value.size)
 const calendarValue = defineModel<DateValue | DateValue[] | DateRange | null | undefined>({ required: true })
 const app = useApp()
 const { text } = useLibraryLocale()
@@ -58,7 +61,7 @@ const dateRangeShortcuts = [date.lastWeekDateShortcut, date.lastMonthDateShortcu
     <UButton
       v-if="multiple"
       data-filter-value
-      :size="tableAppearance.size"
+      :size="controlSize"
       color="neutral"
       variant="outline"
       icon="i-lucide-calendar"
@@ -78,12 +81,12 @@ const dateRangeShortcuts = [date.lastWeekDateShortcut, date.lastMonthDateShortcu
         v-if="range"
         class="w-full min-w-0"
         :class="joinOnStart && 'flex-1'"
-        :size="tableAppearance.size"
+        :size="controlSize"
       >
         <DatePickerInput
           ref="startDateStrValueInput"
           v-model:value="startDateStrValue"
-          :size="tableAppearance.size"
+          :size="controlSize"
           :aria-label="text('开始日期', 'Start date')"
           :disabled="disabled"
           icon=""
@@ -93,13 +96,13 @@ const dateRangeShortcuts = [date.lastWeekDateShortcut, date.lastMonthDateShortcu
           @focus="onOpenCalendar"
           @blur="onCloseCalendar"
         />
-        <UBadge :size="tableAppearance.size" variant="outline" color="neutral">
+        <UBadge :size="controlSize === 'xs' ? 'sm' : controlSize" variant="outline" color="neutral">
           ~
         </UBadge>
         <DatePickerInput
           ref="endDateStrValueInput"
           v-model:value="endDateStrValue"
-          :size="tableAppearance.size"
+          :size="controlSize"
           :aria-label="text('结束日期', 'End date')"
           :disabled="disabled"
           icon=""
@@ -115,7 +118,7 @@ const dateRangeShortcuts = [date.lastWeekDateShortcut, date.lastMonthDateShortcu
         v-else
         ref="singleDateStrValueInput"
         v-model:value="singleDateStrValue"
-        :size="tableAppearance.size"
+        :size="controlSize"
         :aria-label="text('日期', 'Date')"
         :disabled="disabled"
         icon=""

@@ -29,7 +29,7 @@ const tableAppearance = useTableAppearance()
     <slot>
       <UButton
         data-query-add
-        :size="tableAppearance.size"
+        size="xs"
         color="neutral"
         variant="outline"
         icon="i-lucide-plus"

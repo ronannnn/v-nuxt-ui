@@ -109,7 +109,7 @@ const groupOr = computed(() => props.ruleLogic === 'or'
       color="neutral"
       variant="ghost"
       icon="i-lucide-x"
-      class="ms-auto h-6 px-1.5 text-xs text-muted hover:text-highlighted"
+      class="ms-auto text-muted hover:text-highlighted"
       :disabled="disabled"
       :label="text('清空', 'Clear')"
       @click="emit('clear-all')"
