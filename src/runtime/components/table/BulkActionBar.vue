@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { resourceTableMenuUi } from '#v/constants/table'
 
-defineProps<{
+const props = defineProps<{
   selected: number
+  pageSelected?: number
   total: number
   tableHeight: number
   inFlow: boolean
@@ -16,7 +18,7 @@ defineProps<{
   canCopy: boolean
   canExport: boolean
   canDelete: boolean
-  selectionItems: DropdownMenuItem[]
+  selectionItems: DropdownMenuItem[][]
   exportItems: DropdownMenuItem[][]
   moreItems: DropdownMenuItem[][]
 }>()
@@ -24,6 +26,21 @@ const emit = defineEmits<{ copy: [], delete: [], clear: [] }>()
 const { text, number } = useLibraryLocale()
 const appearance = useTableAppearance()
 const menuContent = { align: 'center', side: 'top', sideOffset: 8, collisionPadding: 12 } as const
+
+const currentPageSelected = computed(() => props.pageSelected ?? props.selected)
+const hasOtherPageSelections = computed(() => props.selected > currentPageSelected.value)
+const selectionLabel = computed(() => {
+  if (hasOtherPageSelections.value) {
+    return text(
+      `已选 ${number(props.selected)} 项（本页 ${number(currentPageSelected.value)}）`,
+      `${number(props.selected)} selected (${number(currentPageSelected.value)} on page)`
+    )
+  }
+  if (props.total > 0) {
+    return text(`已选 ${number(props.selected)} / ${number(props.total)}`, `${number(props.selected)} / ${number(props.total)} selected`)
+  }
+  return text(`已选 ${number(props.selected)} 项`, `${number(props.selected)} selected`)
+})
 </script>
 
 <template>
@@ -49,7 +66,7 @@ const menuContent = { align: 'center', side: 'top', sideOffset: 8, collisionPadd
           :items="selectionItems"
           :size="appearance.size"
           :content="menuContent"
-          :ui="resourceTableMenuUi"
+          :ui="{ ...resourceTableMenuUi, item: 'items-center' }"
         >
           <UButton
             :size="appearance.size"
@@ -59,10 +76,31 @@ const menuContent = { align: 'center', side: 'top', sideOffset: 8, collisionPadd
             trailing-icon="i-lucide-chevron-down"
             class="justify-self-start tabular-nums"
             :disabled="loading"
-            :aria-label="text(`本页已选 ${number(selected)} / ${number(total)} 项，选择操作`, `${number(selected)} / ${number(total)} selected on this page, selection actions`)"
+            :aria-label="`${selectionLabel}，${text('选择操作', 'selection actions')}`"
           >
-            <span role="status">{{ text(`已选 ${number(selected)} / ${number(total)}`, `${number(selected)} / ${number(total)} selected`) }}</span>
+            <span role="status">{{ selectionLabel }}</span>
           </UButton>
+          <template #clear-other-trailing>
+            <UBadge
+              v-if="hasOtherPageSelections"
+              :label="currentPageSelected > 0
+                ? text(`移除其余 ${selected - currentPageSelected} 项`, `Drop ${selected - currentPageSelected}`)
+                : text(`${selected - currentPageSelected} 项`, `${selected - currentPageSelected}`)"
+              color="neutral"
+              variant="subtle"
+              size="xs"
+              class="self-center tabular-nums"
+            />
+          </template>
+          <template #clear-all-trailing>
+            <UBadge
+              :label="text(`共 ${selected} 项`, `${selected} total`)"
+              color="error"
+              variant="subtle"
+              size="xs"
+              class="self-center tabular-nums"
+            />
+          </template>
         </UDropdownMenu>
 
         <USeparator orientation="vertical" class="mx-0.5 hidden h-4 @min-[38rem]:block" />

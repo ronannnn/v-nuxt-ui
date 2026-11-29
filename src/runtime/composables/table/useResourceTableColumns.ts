@@ -197,30 +197,47 @@ export function useResourceTableColumns<T extends Record<string, any>>(
             'aria-label': text('全选当前页', 'Select page')
           }),
         cell: ({ row, table }) =>
-          h(UCheckbox, {
-            'size': 'md',
-            'modelValue': row.getIsSelected(),
-            'onMousedown': (event: MouseEvent) => {
+          h('div', {
+            class: '-mx-4 flex h-full w-12 items-center justify-center',
+            onMousedown: (event: MouseEvent) => {
               pendingShiftSelect = event.shiftKey
               if (event.shiftKey) event.preventDefault()
-            },
-            'onUpdate:modelValue': (v: unknown) => {
-              const checked = Boolean(v)
-              const rows = table.getRowModel().rows
-              const currentIndex = rows.indexOf(row)
-              if (pendingShiftSelect && lastSelectedRowIndex !== null && currentIndex >= 0) {
-                for (const idx of computeRangeSelectionIndices(lastSelectedRowIndex, currentIndex)) {
-                  const targetRow = rows[idx]
-                  if (targetRow && targetRow.getCanSelect()) targetRow.toggleSelected(checked)
+            }
+          }, [
+            h(UCheckbox, {
+              'size': 'md',
+              'modelValue': row.getIsSelected(),
+              'onMousedown': (event: MouseEvent) => {
+                pendingShiftSelect = event.shiftKey
+                if (event.shiftKey) event.preventDefault()
+              },
+              'onUpdate:modelValue': (v: unknown) => {
+                const checked = Boolean(v)
+                const rows = table.getRowModel().rows
+                const currentIndex = rows.indexOf(row)
+                const anchorIndex = lastSelectedRowIndex ?? rows.findIndex(item => item.getIsSelected())
+                if (pendingShiftSelect && anchorIndex >= 0 && currentIndex >= 0) {
+                  const indices = computeRangeSelectionIndices(anchorIndex, currentIndex)
+                  table.setRowSelection((old) => {
+                    const next = { ...old }
+                    for (const idx of indices) {
+                      const targetRow = rows[idx]
+                      if (!targetRow || !targetRow.getCanSelect()) continue
+                      next[targetRow.id] = checked
+                    }
+                    return checked
+                      ? next
+                      : Object.fromEntries(Object.entries(next).filter(([, val]) => val))
+                  })
+                } else {
+                  row.toggleSelected(checked)
                 }
-              } else {
-                row.toggleSelected(checked)
-              }
-              if (currentIndex >= 0) lastSelectedRowIndex = currentIndex
-              pendingShiftSelect = false
-            },
-            'aria-label': text('选择行', 'Select row')
-          })
+                if (currentIndex >= 0) lastSelectedRowIndex = currentIndex
+                pendingShiftSelect = false
+              },
+              'aria-label': text('选择行', 'Select row')
+            })
+          ])
       })
     }
 

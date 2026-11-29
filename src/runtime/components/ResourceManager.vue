@@ -55,7 +55,6 @@ const props = defineProps<{
   bulkExpand?: boolean
   tree?: boolean
   paginationMode?: 'offset' | 'cursor'
-  showQuickSearch?: boolean
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
   displayFnInDeleteModal?: (row: T) => string | undefined
@@ -250,7 +249,6 @@ defineExpose({
       :bulk-expand="bulkExpand"
       :tree="tree"
       :pagination-mode="paginationMode"
-      :show-quick-search="showQuickSearch"
       :row-menu-items="mergedRowMenuItems"
       :bulk-menu-items="bulkMenuItems"
       :display-fn-in-delete-modal="displayFnInDeleteModal"

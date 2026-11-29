@@ -174,7 +174,7 @@ function onColumnMove(key: string, _from: ColumnRegion, to: ColumnRegion, newInd
         </div>
       </ScrollArea>
     </div>
-    <template v-if="section === 'columns' && !disableFitWidth" #footer-actions>
+    <template v-if="section === 'columns'" #footer-actions>
       <UButton
         size="sm"
         color="neutral"
@@ -182,8 +182,8 @@ function onColumnMove(key: string, _from: ColumnRegion, to: ColumnRegion, newInd
         icon="i-lucide-columns-2"
         :label="text('适应列宽', 'Fit widths')"
         :aria-label="text('按当前页内容适应列宽', 'Fit columns to page contents')"
-        :title="text('按当前页内容适应列宽', 'Fit columns to page contents')"
-        :disabled="!canFitAll"
+        :title="disableFitWidth ? text('当前为卡片布局，切换至表格布局后可用', 'Switch to table layout to fit column widths') : text('按当前页内容适应列宽', 'Fit columns to page contents')"
+        :disabled="disableFitWidth || !canFitAll"
         @click="emit('fitAllWidths')"
       />
     </template>

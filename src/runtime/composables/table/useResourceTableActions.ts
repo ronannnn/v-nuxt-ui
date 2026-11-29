@@ -2,7 +2,9 @@ import {
   computed,
   onBeforeUnmount,
   ref,
+  shallowRef,
   toValue,
+  watch,
   type ComputedRef,
   type MaybeRefOrGetter,
   type Ref
@@ -106,8 +108,45 @@ export function useResourceTableActions<T extends Record<string, any>>(
   })
 
   const rowIdOf = (row: T): string | number => (row as Record<string, any>)[toValue(options.rowKey) ?? 'id']
-  const selectedRows = computed(() => options.items.value.filter(row => options.selection.value[String(rowIdOf(row))]))
-  const selectedIds = computed(() => selectedRows.value.map(row => Number(rowIdOf(row))))
+  const selectedRowCache = shallowRef<Map<string, T>>(new Map())
+
+  watch(() => toValue(options.settingsKey), () => {
+    selectedRowCache.value = new Map()
+  })
+
+  watch([() => options.items.value, () => options.selection.value], ([pageItems, currentSelection]) => {
+    const next = new Map(selectedRowCache.value)
+    let changed = false
+    for (const key of next.keys()) {
+      if (!currentSelection[key]) {
+        next.delete(key)
+        changed = true
+      }
+    }
+    for (const row of pageItems) {
+      const key = String(rowIdOf(row))
+      if (currentSelection[key] && next.get(key) !== row) {
+        next.set(key, row)
+        changed = true
+      }
+    }
+    if (changed) selectedRowCache.value = next
+  }, { immediate: true, flush: 'sync' })
+
+  const selectedKeys = computed(() =>
+    Object.keys(options.selection.value).filter(key => options.selection.value[key])
+  )
+  const pageSelectedRows = computed(() =>
+    options.items.value.filter(row => options.selection.value[String(rowIdOf(row))])
+  )
+  const pageSelectedCount = computed(() => pageSelectedRows.value.length)
+  const selectedRows = computed<T[]>(() => {
+    const currentByKey = new Map(options.items.value.map(row => [String(rowIdOf(row)), row]))
+    return selectedKeys.value
+      .map(key => currentByKey.get(key) ?? selectedRowCache.value.get(key))
+      .filter((row): row is T => row !== undefined)
+  })
+  const selectedIds = computed(() => selectedKeys.value.map(Number).filter(Number.isFinite))
   const canBulkDelete = computed(() => {
     const source = toValue(options.source)
     return options.can('delete') && !toValue(options.readOnly) && Boolean(source.delete || source.batchDelete)
@@ -139,10 +178,12 @@ export function useResourceTableActions<T extends Record<string, any>>(
         }
       }
       const pageRows = options.items.value
-      const deletedIds = new Set(ids)
+      const deletedSet = new Set(ids.map(String))
       const deletedAllOnPage = options.page.value > 1 && pageRows.length > 0
-        && pageRows.every(row => deletedIds.has(Number(rowIdOf(row))))
-      options.selection.value = {}
+        && pageRows.every(row => deletedSet.has(String(rowIdOf(row))))
+      options.selection.value = Object.fromEntries(
+        Object.entries(options.selection.value).filter(([id, checked]) => checked && !deletedSet.has(id))
+      )
       confirmOpen.value = false
       if (deletedAllOnPage) options.page.value -= 1
       else await options.refresh()
@@ -202,18 +243,34 @@ export function useResourceTableActions<T extends Record<string, any>>(
   }
 
   function selectAllOnPage() {
-    const next: Record<string, boolean> = {}
+    const next = { ...options.selection.value }
     for (const row of options.items.value) next[String(rowIdOf(row))] = true
     options.selection.value = next
   }
 
+  function clearPageSelection() {
+    const pageKeys = new Set(options.items.value.map(row => String(rowIdOf(row))))
+    options.selection.value = Object.fromEntries(
+      Object.entries(options.selection.value).filter(([id, checked]) => checked && !pageKeys.has(id))
+    )
+  }
+
   function invertSelectionOnPage() {
-    const next: Record<string, boolean> = {}
-    for (const row of options.items.value) {
-      const id = String(rowIdOf(row))
+    const pageKeys = new Set(options.items.value.map(row => String(rowIdOf(row))))
+    const next = Object.fromEntries(
+      Object.entries(options.selection.value).filter(([id, checked]) => checked && !pageKeys.has(id))
+    )
+    for (const id of pageKeys) {
       if (!options.selection.value[id]) next[id] = true
     }
     options.selection.value = next
+  }
+
+  function keepOnlyCurrentPageSelection() {
+    const pageKeys = new Set(options.items.value.map(row => String(rowIdOf(row))))
+    options.selection.value = Object.fromEntries(
+      Object.entries(options.selection.value).filter(([id, checked]) => checked && pageKeys.has(id))
+    )
   }
 
   function setSelectedExpanded(expand: boolean) {
@@ -300,15 +357,54 @@ export function useResourceTableActions<T extends Record<string, any>>(
     selectedRows.value.length ? menuGroups(options.bulkMenuItems?.([...selectedRows.value])) : []
   )
 
-  const bulkSelectionMenuItems = computed<DropdownMenuItem[]>(() => [
-    {
-      label: text('全选本页', 'Select all on page'),
-      icon: 'i-lucide-check-check',
-      disabled: selectedRows.value.length >= options.items.value.length,
-      onSelect: selectAllOnPage
-    },
-    { label: text('反选本页', 'Invert selection on page'), icon: 'i-lucide-arrow-left-right', onSelect: invertSelectionOnPage }
-  ])
+  const bulkSelectionMenuItems = computed<DropdownMenuItem[][]>(() => {
+    const hasCurrentPageItems = options.items.value.length > 0
+    const otherPagesCount = Math.max(0, selectedIds.value.length - pageSelectedCount.value)
+    const currentPageGroup: DropdownMenuItem[] = [
+      { type: 'label', label: text('当前页', 'Current page') },
+      {
+        label: text('全选本页', 'Select all on page'),
+        icon: 'i-lucide-check-check',
+        disabled: !hasCurrentPageItems || pageSelectedCount.value >= options.items.value.length,
+        onSelect: selectAllOnPage
+      },
+      {
+        label: text('反选本页', 'Invert selection on page'),
+        icon: 'i-lucide-arrow-left-right',
+        disabled: !hasCurrentPageItems,
+        onSelect: invertSelectionOnPage
+      },
+      {
+        label: text('取消本页选择', 'Deselect current page'),
+        icon: 'i-lucide-square-minus',
+        disabled: pageSelectedCount.value === 0,
+        onSelect: clearPageSelection
+      }
+    ]
+    const crossPageGroup: DropdownMenuItem[] = [
+      { type: 'label', label: text('跨页与全局', 'Across pages') },
+      ...(otherPagesCount > 0
+        ? [{
+            label: pageSelectedCount.value > 0
+              ? text('仅保留本页', 'Keep only current page')
+              : text('取消其他页', 'Clear other pages'),
+            icon: 'i-lucide-list-filter-plus',
+            slot: 'clear-other' as const,
+            onSelect: keepOnlyCurrentPageSelection
+          }]
+        : []),
+      {
+        label: text('清除全部已选', 'Clear all selected'),
+        icon: 'i-lucide-square-dashed',
+        color: 'error',
+        slot: 'clear-all' as const,
+        onSelect: () => {
+          options.selection.value = {}
+        }
+      }
+    ]
+    return [currentPageGroup, crossPageGroup]
+  })
   const bulkMoreMenuItems = computed<DropdownMenuItem[][]>(() => {
     if (!selectedRows.value.length) return []
     const utilityGroup: DropdownMenuItem[] = [
@@ -399,7 +495,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
   const hiddenColumnCount = computed(() => options.configurable.value.filter(({ key }) => options.visibility.value[key] === false).length)
 
   function legacySettingsActions(): DropdownMenuItem[] {
-    const { settingsOpen, columnsOpen, showAllColumns, fitAllColumnWidths, canFitColumnWidths } = options
+    const { settingsOpen, columnsOpen, fitAllColumnWidths, canFitColumnWidths } = options
     const actions: DropdownMenuItem[] = []
     if (settingsOpen) {
       actions.push({
@@ -422,14 +518,33 @@ export function useResourceTableActions<T extends Record<string, any>>(
         }
       })
     }
-    if (showAllColumns && hiddenColumnCount.value > 0) {
-      actions.push({ label: text('显示全部列', 'Show all columns'), icon: 'i-lucide-eye', onSelect: () => showAllColumns() })
-    }
     if (fitAllColumnWidths && canFitColumnWidths?.() !== false) {
       actions.push({ label: text('全部适应宽度', 'Fit all column widths'), icon: 'i-lucide-columns-2', onSelect: () => fitAllColumnWidths() })
     }
     return actions
   }
+
+  const exportAllMenuItems = computed<DropdownMenuItem[]>(() => {
+    if (!options.can('export') || !toValue(options.source).exportAll) return []
+    return [
+      {
+        label: text('当前结果', 'Current results'),
+        description: text('沿用查询和排序', 'Filters and sort'),
+        icon: 'i-lucide-list-filter',
+        disabled: exportDisabled.value,
+        ui: exportSubmenuUi,
+        children: exportFormatItems('query')
+      },
+      {
+        label: text('全部记录', 'All records'),
+        description: text('忽略查询和排序', 'No filters or sort'),
+        icon: 'i-lucide-database',
+        disabled: exportDisabled.value,
+        ui: exportSubmenuUi,
+        children: exportFormatItems('all')
+      }
+    ]
+  })
 
   const moreActions = computed<DropdownMenuItem[][]>(() => {
     const groups: DropdownMenuItem[][] = []
@@ -461,25 +576,8 @@ export function useResourceTableActions<T extends Record<string, any>>(
       })
     }
     addGroup(text('记录操作', 'Record actions'), recordActions)
-    if (options.can('export') && toValue(options.source).exportAll) {
-      addGroup(text('数据导出', 'Export data'), [
-        {
-          label: text('当前结果', 'Current results'),
-          description: text('沿用查询和排序', 'Filters and sort'),
-          icon: 'i-lucide-list-filter',
-          disabled: exportDisabled.value,
-          ui: exportSubmenuUi,
-          children: exportFormatItems('query')
-        },
-        {
-          label: text('全部记录', 'All records'),
-          description: text('忽略查询和排序', 'No filters or sort'),
-          icon: 'i-lucide-database',
-          disabled: exportDisabled.value,
-          ui: exportSubmenuUi,
-          children: exportFormatItems('all')
-        }
-      ])
+    if (exportAllMenuItems.value.length) {
+      addGroup(text('数据导出', 'Export data'), exportAllMenuItems.value)
     }
     return groups
   })
@@ -489,6 +587,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
     rowIdOf,
     selectedRows,
     selectedIds,
+    pageSelectedCount,
     operationError,
     busy,
     exporting,
@@ -510,6 +609,7 @@ export function useResourceTableActions<T extends Record<string, any>>(
     bulkMoreMenuItems,
     bulkSelectionMenuItems,
     selectAllOnPage,
+    keepOnlyCurrentPageSelection,
     bulkActions,
     rowActions,
     moreActions,

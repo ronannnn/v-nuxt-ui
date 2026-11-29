@@ -4,6 +4,7 @@ import { createTable, functionalUpdate, getCoreRowModel } from '@tanstack/table-
 import type { DropdownMenuItem, TableColumn, TableRow } from '@nuxt/ui'
 import type { ResourceCardField, ResourceCardSettings, ResourceCardValue, ResourceCardView } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import { computeRangeSelectionIndices } from '#v/utils/tableFilterMeta'
 import type { FilterChoice } from '../query/filter/filterConditions'
 import ExpansionField from '../expansion/Field.vue'
 import CardFieldValue from './CardFieldValue.vue'
@@ -17,6 +18,7 @@ const props = defineProps<{
   loading?: boolean
   preview?: boolean
   selectable?: boolean
+  clickToSelect?: boolean
   expandable?: boolean
   clickable?: boolean
   rowIdOf: (row: T) => string | number
@@ -71,10 +73,71 @@ model.setOptions(options => ({
   }
 }))
 const rows = shallowRef<TableRow<T>[]>([])
+let lastSelectedCardIndex: number | null = null
+let pendingShiftSelect = false
+watch(() => props.items, () => {
+  lastSelectedCardIndex = null
+  pendingShiftSelect = false
+})
 watch([() => props.items, () => props.columns], ([data, columns]) => {
   model.setOptions(options => ({ ...options, data, columns }))
   rows.value = model.getCoreRowModel().rows
 }, { immediate: true })
+
+function onCardCheckboxMousedown(event: MouseEvent) {
+  pendingShiftSelect = event.shiftKey
+  if (event.shiftKey) event.preventDefault()
+}
+
+function applyRangeSelection(currentIndex: number, checked: boolean, isShift: boolean) {
+  const row = rows.value[currentIndex]
+  if (!row) return
+  const anchorIndex = lastSelectedCardIndex ?? rows.value.findIndex(item => item.getIsSelected())
+  if (isShift && anchorIndex >= 0) {
+    const indices = computeRangeSelectionIndices(anchorIndex, currentIndex)
+    model.setRowSelection((old) => {
+      const next = { ...old }
+      for (const idx of indices) {
+        const targetRow = rows.value[idx]
+        if (!targetRow || !targetRow.getCanSelect()) continue
+        next[targetRow.id] = checked
+      }
+      return checked ? next : Object.fromEntries(Object.entries(next).filter(([, val]) => val))
+    })
+  } else {
+    row.toggleSelected(checked)
+  }
+  lastSelectedCardIndex = currentIndex
+}
+
+function toggleCardSelection(row: TableRow<T>, index: number, value: unknown) {
+  const checked = value === true
+  applyRangeSelection(index, checked, pendingShiftSelect)
+  pendingShiftSelect = false
+}
+
+function onCardMousedown(event: MouseEvent) {
+  if (!props.preview && props.selectable && props.clickToSelect && event.shiftKey) {
+    event.preventDefault()
+  }
+}
+
+function onCardClick(event: MouseEvent, row: TableRow<T>, index: number) {
+  if (props.preview) return
+  if (props.selectable && props.clickToSelect && event.shiftKey) {
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('button, a, input, textarea, select, [role="checkbox"], [role="menuitem"], [data-no-row-click]')) return
+    applyRangeSelection(index, !row.getIsSelected(), true)
+    return
+  }
+  if (props.selectable && props.clickToSelect) {
+    const target = event.target instanceof Element ? event.target : null
+    if (!target?.closest('button, a, input, textarea, select, [role="checkbox"], [role="menuitem"], [data-no-row-click]') && !window.getSelection()?.toString()) {
+      lastSelectedCardIndex = index
+    }
+  }
+  emit('select', event, row)
+}
 
 const fieldsByKey = computed(() => new Map(props.fields.map(field => [field.key, field])))
 function fieldValue(row: T, key: string | null): ResourceCardValue | undefined {
@@ -159,15 +222,18 @@ const cards = computed(() => rows.value.map((row) => {
       class="@container flex min-w-0 flex-col rounded-lg border"
       :class="pendingDeleteIds?.has(Number(card.row.id))
         ? 'border-error/45 bg-error/6'
-        : card.row.getIsSelected() ? 'border-primary/50 bg-primary/5' : 'border-default bg-default'"
+        : card.row.getIsSelected()
+          ? 'border-primary/50 bg-primary/5'
+          : 'border-default bg-default has-[[data-card-row]:focus-visible]:border-primary has-[[data-card-row]:focus-visible]:ring-2 has-[[data-card-row]:focus-visible]:ring-primary/25'"
     >
       <div
         data-card-row
-        class="flex flex-1 flex-col rounded-[inherit]"
-        :class="clickable && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'"
+        class="flex flex-1 flex-col rounded-[inherit] focus:outline-none focus-visible:outline-none"
+        :class="clickable && 'cursor-pointer'"
         :tabindex="clickable ? 0 : undefined"
         @pointerdown="pointerType = $event.pointerType"
-        @click="!preview && emit('select', $event, card.row)"
+        @mousedown="onCardMousedown"
+        @click="onCardClick($event, card.row, index)"
         @keydown.enter.self.prevent="!preview && emit('select', $event, card.row)"
         @keydown.space.self.prevent="!preview && emit('select', $event, card.row)"
         @dblclick="!preview && pointerType !== 'touch' && emit('activate', $event, card.row)"
@@ -180,7 +246,8 @@ const cards = computed(() => rows.value.map((row) => {
             :ui="{ container: 'h-7 pointer-coarse:h-11' }"
             :model-value="card.row.getIsSelected()"
             :aria-label="text(`选择 ${card.title}`, `Select ${card.title}`)"
-            @update:model-value="card.row.toggleSelected($event === true)"
+            @mousedown="onCardCheckboxMousedown"
+            @update:model-value="toggleCardSelection(card.row, index, $event)"
           />
           <div v-if="$slots.card" class="min-w-0 flex-1">
             <slot

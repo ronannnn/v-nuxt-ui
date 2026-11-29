@@ -96,5 +96,9 @@ export function useResourceCardView(options: {
     preferences.value = { layout }
   }
 
-  return { enabled, switchable, layout, activeLayout, settings, setLayout, resetSettings }
+  function reset() {
+    preferences.value = {}
+  }
+
+  return { enabled, switchable, layout, activeLayout, settings, setLayout, resetSettings, reset }
 }
