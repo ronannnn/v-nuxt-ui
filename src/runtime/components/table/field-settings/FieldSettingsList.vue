@@ -94,15 +94,3 @@ onBeforeUnmount(() => {
     </div>
   </component>
 </template>
-
-<style>
-.sortable-ghost {
-  opacity: 0.35 !important;
-}
-.sortable-fallback {
-  opacity: 0.96 !important;
-  border-radius: var(--ui-radius, 0.375rem);
-  background-color: var(--ui-bg);
-  box-shadow: 0 8px 20px -4px rgb(0 0 0 / 0.12), 0 0 0 1px var(--ui-border);
-}
-</style>
