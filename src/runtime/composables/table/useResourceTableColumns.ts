@@ -295,14 +295,8 @@ export function useResourceTableColumns<T extends Record<string, any>>(
             size: column.size ?? defaultWidth(key ?? '')
           }
         }
-        return {
-          ...column,
-          enableResizing: isResizable && column.enableResizing !== false,
-          size: column.size ?? defaultWidth(key),
-          minSize: column.minSize ?? 60,
-          maxSize: column.maxSize ?? 600,
-          cell: isTree && key === treeColKey
-            ? context => h('div', { class: 'flex min-w-0 items-center gap-2', style: { paddingLeft: `${context.row.depth * 20}px` } }, [
+        const cellRenderer = isTree && key === treeColKey
+          ? (context: any) => h('div', { class: 'flex min-w-0 items-center gap-2', style: { paddingLeft: `${context.row.depth * 20}px` } }, [
               context.row.getCanExpand()
                 ? h('button', {
                     'type': 'button',
@@ -320,7 +314,15 @@ export function useResourceTableColumns<T extends Record<string, any>>(
                 : h('span', { class: 'inline-block size-5 shrink-0' }),
               h(TableCellText, { text: String(context.getValue() ?? '—') })
             ])
-            : column.cell,
+          : column.cell
+
+        return {
+          ...column,
+          enableResizing: isResizable && column.enableResizing !== false,
+          size: column.size ?? defaultWidth(key),
+          minSize: column.minSize ?? 60,
+          maxSize: column.maxSize ?? 600,
+          ...(cellRenderer !== undefined ? { cell: cellRenderer } : {}),
           header: ({ column: tableColumn, header }) => h('div', {
             'class': 'relative isolate flex min-w-0 items-center',
             'data-header-col': key,

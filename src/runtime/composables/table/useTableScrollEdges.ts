@@ -1,6 +1,7 @@
 import {
   computed,
   nextTick,
+  onActivated,
   onBeforeUnmount,
   ref,
   toValue,
@@ -31,8 +32,17 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
   const verticalOverflow = ref(false)
   let edgesRafId: number | undefined
 
+  function syncScrollElement() {
+    const root = toValue(options.container)
+    const next = root ? findTableScrollContainer(root) ?? undefined : undefined
+    if (next !== scrollElement.value) {
+      scrollElement.value = next
+    }
+    return scrollElement.value
+  }
+
   function updateEdges() {
-    const el = scrollElement.value
+    const el = scrollElement.value?.isConnected ? scrollElement.value : syncScrollElement()
     viewportWidth.value = el?.clientWidth ?? 0
     tableHeight.value = toValue(options.tableEl)?.offsetHeight ?? 0
     verticalOverflow.value = !!el && el.scrollHeight > el.clientHeight + 1
@@ -84,9 +94,9 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
 
   watch(
     () => toValue(options.container),
-    async (root) => {
+    async () => {
       await nextTick()
-      scrollElement.value = root ? findTableScrollContainer(root) ?? undefined : undefined
+      syncScrollElement()
       scheduleEdgesUpdate()
     },
     { immediate: true }
@@ -94,9 +104,30 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
 
   useEventListener(scrollElement, 'scroll', scheduleEdgesUpdate, { passive: true })
   useResizeObserver(scrollElement, scheduleEdgesUpdate)
+  useResizeObserver(() => toValue(options.container) ?? null, () => {
+    if (!scrollElement.value?.isConnected) syncScrollElement()
+    scheduleEdgesUpdate()
+  })
   if (options.tableEl) {
-    useResizeObserver(() => toValue(options.tableEl) ?? null, scheduleEdgesUpdate)
+    watch(
+      () => toValue(options.tableEl),
+      async () => {
+        await nextTick()
+        syncScrollElement()
+        scheduleEdgesUpdate()
+      }
+    )
+    useResizeObserver(() => toValue(options.tableEl) ?? null, () => {
+      if (!scrollElement.value?.isConnected) syncScrollElement()
+      scheduleEdgesUpdate()
+    })
   }
+
+  onActivated(async () => {
+    await nextTick()
+    syncScrollElement()
+    scheduleEdgesUpdate()
+  })
 
   if (options.watchSources?.length) {
     watch(
