@@ -78,6 +78,7 @@ export interface UseResourceTableActionsOptions<T extends Record<string, any>> {
   onCreate: () => void
   onEdit: (row: T) => void
   onDetail: (row: T) => void
+  onHistory?: (row: T) => void
 }
 
 export function useResourceTableActions<T extends Record<string, any>>(
@@ -463,6 +464,9 @@ export function useResourceTableActions<T extends Record<string, any>>(
       basic.push({ label: text('编辑记录', 'Edit record'), icon: 'i-lucide-clipboard-pen-line', onSelect: () => options.onEdit(row) })
     }
     basic.push({ label: text('查看详情', 'View details'), icon: 'i-lucide-eye', onSelect: () => options.onDetail(row) })
+    if (options.onHistory) {
+      basic.push({ label: text('变更历史', 'Change history'), icon: 'i-lucide-history', onSelect: () => options.onHistory?.(row) })
+    }
     const actions = [basic, ...menuGroups(options.rowMenuItems?.(row))]
     if (canBulkDelete.value) {
       actions.push([

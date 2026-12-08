@@ -100,18 +100,21 @@ const props = withDefaults(defineProps<{
   rowClickAction?: 'detail' | 'edit' | 'expand' | 'select'
   rowDblclickAction?: 'detail' | 'edit' | 'expand'
   showRowQuickActions?: boolean
+  showHistory?: boolean
   /** @deprecated Filters now use one list of rule rows. */
   queryColumns?: 1 | 2 | 3 | 4
 }>(), {
   selectable: true,
   hideActions: false,
   hideViews: true,
-  showRowQuickActions: false
+  showRowQuickActions: false,
+  showHistory: false
 })
 const emit = defineEmits<{
   create: []
   edit: [row: T]
   detail: [row: T]
+  history: [row: T]
   loaded: [permission: ResourcePermission]
 }>()
 const tableControlStyle = { fixed: true, ui: { base: 'text-xs' } }
@@ -416,7 +419,8 @@ const {
   requestToolbarOverlay,
   onCreate: () => emit('create'),
   onEdit: row => emit('edit', row),
-  onDetail: row => emit('detail', row)
+  onDetail: row => emit('detail', row),
+  ...(props.showHistory ? { onHistory: (row: T) => emit('history', row) } : {})
 })
 
 function fallbackRowLabel(row: T) {

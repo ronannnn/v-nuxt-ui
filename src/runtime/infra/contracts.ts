@@ -329,6 +329,9 @@ export interface RowHistoryInput {
   tableName: string
   rowId: number
   page: Page
+  operation?: 'create' | 'update' | 'delete'
+  field?: string
+  search?: string
 }
 
 /** 接口目录为源码登记；前端只读，授权写入仍走 Policy CRUD。 */

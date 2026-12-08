@@ -66,5 +66,6 @@ export const componentEntries = [
   { name: 'ImportModal', path: 'components/ImportModal.vue' },
   { name: 'CronInput', path: 'components/CronInput.vue' },
   { name: 'JsonViewer', path: 'components/JsonViewer.vue' },
+  { name: 'ChangelogVersion', path: 'components/ChangelogVersion.vue' },
   { name: 'ResourceManager', path: 'components/ResourceManager.vue' }
 ] as const

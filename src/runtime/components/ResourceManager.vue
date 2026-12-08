@@ -72,8 +72,16 @@ const detailRow = shallowRef<T | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const historyOpen = ref(false)
+const historyRow = shallowRef<T | null>(null)
 const historyEntries = ref<RowHistoryEntry[]>([])
 const historyLoading = ref(false)
+const historyLoadingMore = ref(false)
+const historyHasMore = ref(false)
+const historyTotal = ref<number>()
+const historyPage = ref(1)
+const historyPageSize = 10
+const historyOperation = ref<'create' | 'update' | 'delete'>()
+const historySearch = ref<string>()
 const historyError = ref('')
 const importOpen = ref(false)
 
@@ -156,31 +164,73 @@ async function openDetail(row: T) {
 
 let historyGeneration = 0
 let historyController: AbortController | undefined
-async function openHistory(row: T) {
+async function fetchHistoryPage(row: T, pageNum: number, append: boolean) {
   if (!props.auditSource || !props.resourceName) return
   const current = ++historyGeneration
   historyController?.abort()
   const controller = new AbortController()
   historyController = controller
+  historyRow.value = row
   historyOpen.value = true
-  historyLoading.value = true
   historyError.value = ''
-  historyEntries.value = []
+  if (append) {
+    historyLoadingMore.value = true
+  } else {
+    historyLoading.value = true
+  }
   try {
     const id = Number(row[props.rowKey ?? 'id'])
     const res = await props.auditSource.rowHistory({
       tableName: props.resourceName,
       rowId: id,
-      page: { mode: 'offset', number: 1, size: 20 }
+      page: { mode: 'offset', number: pageNum, size: historyPageSize },
+      operation: historyOperation.value,
+      search: historySearch.value
     }, controller.signal)
-    if (current === historyGeneration && historyOpen.value) historyEntries.value = res.items
+    if (current === historyGeneration && historyOpen.value) {
+      historyEntries.value = append ? [...historyEntries.value, ...res.items] : res.items
+      historyHasMore.value = Boolean(res.pageInfo?.hasMore)
+      historyTotal.value = res.total
+      historyPage.value = pageNum
+    }
   } catch (e) {
     if (current === historyGeneration && !controller.signal.aborted) {
       historyError.value = (e as Error).message
     }
   } finally {
-    if (current === historyGeneration) historyLoading.value = false
+    if (current === historyGeneration) {
+      historyLoading.value = false
+      historyLoadingMore.value = false
+    }
   }
+}
+
+function openHistory(row: T) {
+  historyPage.value = 1
+  historyHasMore.value = false
+  historyOperation.value = undefined
+  historySearch.value = undefined
+  return fetchHistoryPage(row, 1, false)
+}
+
+function loadMoreHistory() {
+  if (!historyRow.value || historyLoadingMore.value || !historyHasMore.value) return
+  return fetchHistoryPage(historyRow.value, historyPage.value + 1, true)
+}
+
+function onHistoryQueryChange(payload: {
+  operation?: 'create' | 'update' | 'delete'
+  search?: string
+}) {
+  if (!historyRow.value) return
+  historyOperation.value = payload.operation
+  historySearch.value = payload.search
+  return fetchHistoryPage(historyRow.value, 1, false)
+}
+
+function refreshHistory() {
+  if (!historyRow.value) return
+  return fetchHistoryPage(historyRow.value, 1, false)
 }
 
 onBeforeUnmount(() => {
@@ -189,20 +239,7 @@ onBeforeUnmount(() => {
 })
 
 function mergedRowMenuItems(row: T): DropdownMenuItem[] | DropdownMenuItem[][] {
-  const custom = props.rowMenuItems?.(row) ?? []
-  const baseGroup: DropdownMenuItem[] = []
-  if (props.auditSource && props.resourceName) {
-    baseGroup.push({
-      label: text('变更历史', 'Change history'),
-      icon: 'i-lucide-history',
-      onSelect: () => openHistory(row)
-    })
-  }
-  if (!baseGroup.length) return custom
-  if (!custom.length) return [baseGroup]
-  return Array.isArray(custom[0])
-    ? [...(custom as DropdownMenuItem[][]), baseGroup]
-    : [custom as DropdownMenuItem[], baseGroup]
+  return props.rowMenuItems?.(row) ?? []
 }
 
 async function handleBatchImport(rows: T[]) {
@@ -248,6 +285,7 @@ defineExpose({
       :expandable="expandable"
       :bulk-expand="bulkExpand"
       :tree="tree"
+      :show-history="Boolean(auditSource && resourceName)"
       :pagination-mode="paginationMode"
       :row-menu-items="mergedRowMenuItems"
       :bulk-menu-items="bulkMenuItems"
@@ -255,6 +293,7 @@ defineExpose({
       @create="openCreate"
       @edit="openEdit"
       @detail="openDetail"
+      @history="openHistory"
       @loaded="grants = $event"
     >
       <template
@@ -332,15 +371,37 @@ defineExpose({
       :items="detailItems"
       :loading="detailLoading"
       :error="detailError"
-    />
+    >
+      <template v-if="auditSource && resourceName && detailRow" #footer>
+        <div class="flex w-full justify-end">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-history"
+            :label="text('查看变更历史', 'Change history')"
+            @click="() => { if (detailRow) { detailOpen = false; void openHistory(detailRow) } }"
+          />
+        </div>
+      </template>
+    </DetailDrawer>
 
     <RowHistoryDrawer
       v-if="auditSource"
       v-model:open="historyOpen"
+      server-side
+      :page-size="historyPageSize"
+      :record-label="historyRow ? `#${historyRow[rowKey ?? 'id']}` : undefined"
       :entries="historyEntries"
       :loading="historyLoading"
+      :loading-more="historyLoadingMore"
+      :has-more="historyHasMore"
+      :total="historyTotal"
       :error="historyError"
       :field-labels="fieldLabels"
+      @load-more="loadMoreHistory"
+      @query-change="onHistoryQueryChange"
+      @refresh="refreshHistory"
     />
 
     <ImportModal

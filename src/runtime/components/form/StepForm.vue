@@ -12,6 +12,12 @@ export interface StepFormItem extends StepperItem {
 const props = defineProps<{
   steps: StepFormItem[]
   submitting?: boolean
+  submitLabel?: string
+}>()
+
+defineSlots<{
+  'step-before'?: (props: { step: StepFormItem, index: number, model: T }) => unknown
+  'step-after'?: (props: { step: StepFormItem, index: number, model: T }) => unknown
 }>()
 
 const emit = defineEmits<{
@@ -58,12 +64,26 @@ function prevStep() {
       :items="steps"
       size="sm"
     />
+    <slot
+      v-if="activeStep"
+      name="step-before"
+      :step="activeStep"
+      :index="currentStep"
+      :model="model"
+    />
     <Form
       v-if="activeStep"
       ref="formRef"
       v-model="model"
       :fields="activeStep.fields"
       @submit="advanceStep"
+    />
+    <slot
+      v-if="activeStep"
+      name="step-after"
+      :step="activeStep"
+      :index="currentStep"
+      :model="model"
     />
     <div class="flex items-center justify-between border-t border-default pt-4">
       <UButton
@@ -78,7 +98,7 @@ function prevStep() {
         color="primary"
         :loading="submitting"
         :trailing-icon="isLastStep ? 'i-lucide-check' : 'i-lucide-arrow-right'"
-        :label="isLastStep ? text('提交', 'Submit') : text('下一步', 'Next')"
+        :label="isLastStep ? (submitLabel ?? text('提交', 'Submit')) : text('下一步', 'Next')"
         @click="nextStep"
       />
     </div>

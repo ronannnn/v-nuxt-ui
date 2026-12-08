@@ -134,7 +134,7 @@ const selectBindProps = computed(() => {
   />
   <USelectMenu
     v-else-if="field.type === 'multiple-select-string'"
-    :model-value="fieldModelValue ? fieldModelValue.split(',') : []"
+    :model-value="Array.isArray(fieldModelValue) ? fieldModelValue : (typeof fieldModelValue === 'string' && fieldModelValue ? fieldModelValue.split(',') : [])"
     :items="field.items"
     :search-input="field.searchable ?? false"
     value-key="value"
@@ -143,7 +143,7 @@ const selectBindProps = computed(() => {
     :placeholder="field.placeholder"
     :icon="field.icon ? field.icon : 'i-lucide-list-todo'"
     :disabled="field.disabled"
-    @update:model-value="newVal => fieldModelValue = newVal.join(',')"
+    @update:model-value="newVal => fieldModelValue = Array.isArray(newVal) ? newVal.join(',') : ''"
   />
   <FormFieldAsyncSelect
     v-else-if="field.type === 'async-select'"
