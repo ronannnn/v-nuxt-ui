@@ -2,14 +2,54 @@
 import { en, zh_cn } from '@nuxt/ui/locale'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
-// Keep the key function stable: Nuxt watches its identity to start page loading.
-const pageKey = (pageRoute: RouteLocationNormalizedLoaded) => pageRoute.path.startsWith('/examples/settings') ? '/examples/settings' : pageRoute.fullPath
+// Keep tab instances alive while open, and recreate freshly after close or manual refresh.
+const resolveTabKey = (pageRoute: RouteLocationNormalizedLoaded) =>
+  pageRoute.path.startsWith('/examples/settings') ? '/examples/settings' : pageRoute.path
+const shouldTrackTab = (pageRoute: RouteLocationNormalizedLoaded) =>
+  !pageRoute.path.startsWith('/docs') && !pageRoute.path.startsWith('/login')
+
+const layoutTabs = useLayoutTabs({
+  pinnedPaths: ['/'],
+  resolveTabKey,
+  shouldTrack: shouldTrackTab
+})
+
+const pageKey = (pageRoute: RouteLocationNormalizedLoaded) => layoutTabs.getPageKey(pageRoute)
 const route = useRoute()
+const keepaliveConfig = computed(() =>
+  shouldTrackTab(route)
+    ? { include: layoutTabs.keepAliveInclude.value, max: 20 }
+    : false
+)
 const app = useApp()
 const { locale } = useI18n()
 watch(locale, value => app.updateLocale(value as 'zh-CN' | 'en'))
 const uiLocale = computed(() => locale.value === 'en' ? en : zh_cn)
 const isDocsPage = computed(() => route.path.startsWith('/docs/'))
+
+const scrollCache = new Map<string, { mainTop: number, viewports: Array<{ top: number, left: number }> }>()
+
+function restoreMainScroll() {
+  if (!import.meta.client) return
+  const saved = scrollCache.get(pageKey(route))
+  const apply = () => {
+    const main = document.getElementById('workspace-content')
+    if (!main) return
+    main.scrollTop = saved?.mainTop ?? 0
+    if (saved?.viewports.length) {
+      const vps = main.querySelectorAll<HTMLElement>('[data-reka-scroll-area-viewport]')
+      saved.viewports.forEach((pos, idx) => {
+        const vp = vps[idx]
+        if (vp) {
+          vp.scrollTop = pos.top
+          vp.scrollLeft = pos.left
+        }
+      })
+    }
+  }
+  apply()
+  requestAnimationFrame(apply)
+}
 
 const pageTransition = computed(() => {
   const { pageAnimate, pageAnimateMode } = app.appConfig.value
@@ -19,18 +59,38 @@ const pageTransition = computed(() => {
 
   return {
     name: pageAnimateMode,
-    mode: 'out-in' as const
+    mode: 'out-in' as const,
+    onEnter: () => {
+      restoreMainScroll()
+    }
   }
 })
 
-// Persist <main> scroll position across keepalive page switches
-const scrollCache = new Map<string, number>()
-watch(() => route.fullPath, (to, from) => {
-  if (from) scrollCache.set(from, document.querySelector('main')?.scrollTop ?? 0)
-  nextTick(() => {
-    const y = scrollCache.get(to)
-    if (y) document.querySelector('main')?.scrollTo(0, y)
-  })
+// Persist <main id="workspace-content"> and inner ProScrollArea positions across keepalive switches
+const router = useRouter()
+const removeScrollGuard = import.meta.client
+  ? router.beforeEach((_to, from) => {
+      if (!from.matched.length || !shouldTrackTab(from)) return
+      const main = document.getElementById('workspace-content')
+      if (!main) return
+      const viewports = Array.from(main.querySelectorAll<HTMLElement>('[data-reka-scroll-area-viewport]'))
+        .map(vp => ({ top: vp.scrollTop, left: vp.scrollLeft }))
+      scrollCache.set(pageKey(from), { mainTop: main.scrollTop, viewports })
+      if (scrollCache.size > 50) {
+        const oldestKey = scrollCache.keys().next().value
+        if (oldestKey !== undefined) scrollCache.delete(oldestKey)
+      }
+    })
+  : undefined
+
+onBeforeUnmount(() => {
+  removeScrollGuard?.()
+})
+
+watch(() => pageKey(route), () => {
+  if (!pageTransition.value) {
+    void nextTick(restoreMainScroll)
+  }
 })
 
 const { data: navigation } = await useAsyncData('navigation', () =>
@@ -46,6 +106,12 @@ provide('navigation', rootNavigation)
 
 useHead({
   title: 'V-Nuxt-UI',
+  htmlAttrs: {
+    class: computed(() => isDocsPage.value ? '' : 'overflow-hidden')
+  },
+  bodyAttrs: {
+    class: computed(() => isDocsPage.value ? '' : 'overflow-hidden')
+  },
   meta: [
     { charset: 'utf-8' },
     { name: 'viewport', content: 'width=device-width, initial-scale=1' }
@@ -80,7 +146,10 @@ useHead({
         class="flex"
         :class="{ 'h-full': !isDocsPage }"
       >
-        <div class="flex-1 min-w-0" :class="{ 'docs-shell': isDocsPage }">
+        <div
+          class="flex-1 min-w-0"
+          :class="isDocsPage ? 'docs-shell' : 'h-full overflow-hidden'"
+        >
           <template v-if="route.path.startsWith('/docs') || route.path.startsWith('/login')">
             <Header />
             <ClientOnly>
@@ -94,7 +163,7 @@ useHead({
           <NuxtLayout>
             <NuxtPage
               :page-key="pageKey"
-              :keepalive="{ max: 8 }"
+              :keepalive="keepaliveConfig"
               :transition="pageTransition"
             />
           </NuxtLayout>

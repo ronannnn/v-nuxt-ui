@@ -13,7 +13,7 @@ import { adminResources, type DemoRow } from '../../../shared/resources'
 
 const props = defineProps<{ resource: string, embedded?: boolean }>()
 const config = computed(() => adminResources[props.resource]!)
-const tree = computed(() => ['menus', 'departments'].includes(props.resource))
+const tree = computed(() => props.resource === 'departments')
 const cardViews: Record<string, ResourceCardView> = {
   users: { columns: 3, titleField: 'nickname', fields: ['username', 'department', 'email'], fullWidthFields: ['email'] },
   orders: { columns: 3, defaultLayout: 'auto', titleField: 'title', statusField: 'status', fields: ['customer', 'amount', 'region'] },
@@ -32,7 +32,7 @@ const source = workspace.resource(props.resource)
 const settingsKey = computed(() => `demo-admin:${workspace.identity.value}:${props.resource}`)
 const canManageAccess = ref(false)
 onMounted(async () => {
-  if (!['users', 'roles'].includes(props.resource)) return
+  if (!['users', 'roles', 'departments'].includes(props.resource)) return
   try {
     canManageAccess.value = (await workspace.resource('policies').permissions()).actions.edit === true
   } catch {
@@ -41,7 +41,10 @@ onMounted(async () => {
 })
 function rowMenuItems(row: DemoRow): DropdownMenuItem[] {
   if (props.resource === 'roles' && canManageAccess.value) {
-    return [{ label: text('角色成员与权限', 'Members & access'), icon: 'i-lucide-users', to: `/examples/manage/policies?tab=bindings&role=${row.id}` }]
+    return [{ label: text('角色成员与权限', 'Members & access'), icon: 'i-lucide-users', to: `/examples/manage/grants?role=${row.id}` }]
+  }
+  if (props.resource === 'departments' && canManageAccess.value) {
+    return [{ label: text('部门共享角色', 'Department shared roles'), icon: 'i-lucide-building-2', to: `/examples/manage/grants?department=${row.id}` }]
   }
   if (props.resource !== 'users') return []
   const copyItems: DropdownMenuItem[] = [
@@ -51,7 +54,7 @@ function rowMenuItems(row: DemoRow): DropdownMenuItem[] {
   if (row.email) copyItems.push({ label: text('邮箱', 'Email'), icon: 'i-lucide-mail', onSelect: () => copyUserValue(row.email) })
   return [
     { type: 'label', label: text('用户工具', 'User tools') },
-    ...(canManageAccess.value ? [{ label: text('角色与权限', 'Roles & access'), icon: 'i-lucide-shield-check', to: `/examples/manage/policies?tab=bindings&user=${row.id}` }] : []),
+    ...(canManageAccess.value ? [{ label: text('角色与权限', 'Roles & access'), icon: 'i-lucide-shield-check', to: `/examples/manage/grants?user=${row.id}` }] : []),
     { label: text('复制信息', 'Copy information'), icon: 'i-lucide-copy', children: copyItems }
   ]
 }
@@ -63,7 +66,7 @@ async function copyUserValue(value: string) {
     toast.add({ title: text('无法复制到剪贴板', 'Could not copy to clipboard'), color: 'error' })
   }
 }
-const table = useTemplateRef('table')
+const table = useTemplateRef<{ refresh: () => Promise<void> }>('table')
 const form = useTemplateRef('form')
 const editorOpen = ref(false)
 const detailOpen = ref(false)
@@ -288,9 +291,6 @@ async function showDetail(row: DemoRow) {
       @detail="showDetail"
       @loaded="grants = $event"
     >
-      <template v-if="!embedded" #toolbar-start>
-        <DashboardWorkspaceHeading />
-      </template>
       <template v-if="resource === 'orders'" #card-field="{ field, value }">
         <span v-if="field.key === 'amount' && typeof value === 'number'" class="font-medium tabular-nums">
           {{ number(value, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 }) }}

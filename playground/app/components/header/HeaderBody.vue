@@ -17,7 +17,7 @@ const { navigationByCategory } = useNavigation(ref(navigation?.value ? [{ title:
     <UContentNavigation
       :navigation="navigationByCategory"
       highlight
-      :ui="{ linkTrailingBadge: 'font-semibold uppercase' }"
+      :ui="{ linkTrailingBadge: 'font-medium' }"
     />
   </template>
 </template>

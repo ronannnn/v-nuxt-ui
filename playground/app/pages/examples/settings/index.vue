@@ -1,5 +1,7 @@
 <script setup lang="ts">
-await navigateTo('/examples/settings/general', { replace: true })
+definePageMeta({
+  redirect: '/examples/settings/general'
+})
 </script>
 
 <template>

@@ -8,6 +8,7 @@ definePageMeta({ layout: 'examples', validate: route => ['general', 'members', '
 const route = useRoute()
 const { text, locale } = useLibraryLocale()
 const { setLocale } = useI18n()
+const app = useApp()
 const theme = useTheme()
 const colorMode = useColorMode()
 const toast = useToast()
@@ -16,10 +17,58 @@ const user = useCookie<number>('v-demo-user', { default: () => 1 })
 const role = useCookie<string>('v-demo-role', { default: () => 'admin' })
 const profile = useLocalStorage(`v:demo-profile:${user.value}`, { name: 'Demo Admin', email: 'admin@example.com', bio: '' })
 const draft = ref({ ...profile.value })
+const profileDirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(profile.value))
+function resetProfileDraft() {
+  draft.value = { ...profile.value }
+}
 const profileSchema = z.object({ name: z.string().trim().min(1).max(100), email: z.email(), bio: z.string().max(300) })
 function saveProfile() {
   profile.value = { ...draft.value }
   toast.add({ title: text('个人资料已保存', 'Profile saved'), color: 'success' })
+}
+const activeSessions = ref([
+  { id: 'cur', device: 'MacBook Pro · Chrome 131', location: 'Shanghai, CN · 192.168.1.24', active: true, time: text('当前活跃', 'Active now') },
+  { id: 's2', device: 'iPhone 16 Pro · Safari', location: 'Shanghai, CN · 10.22.4.18', active: false, time: text('2 小时前', '2h ago') },
+  { id: 's3', device: 'Windows Workstation · Edge', location: 'Suzhou, CN · 10.18.9.55', active: false, time: text('昨天 18:40', 'Yesterday') }
+])
+function revokeSession(id: string) {
+  activeSessions.value = activeSessions.value.filter(s => s.id !== id)
+  toast.add({ title: text('已强制下线该设备会话', 'Session signed out'), color: 'neutral' })
+}
+const apiTokens = ref([
+  { id: 'tk-1', name: 'WMS Warehouse Webhook', prefix: 'vnui_live_9f2a••••••c81e', scope: 'inbound:write', created: '2026-11-18' },
+  { id: 'tk-2', name: 'CI Audit Exporter', prefix: 'vnui_live_3c71••••••a40b', scope: 'audit:read', created: '2026-10-04' }
+])
+const newTokenModalOpen = ref(false)
+const newTokenName = ref('')
+const newTokenScope = ref('inbound:read')
+const createdTokenSecret = ref('')
+function createApiToken() {
+  const label = newTokenName.value.trim() || text('未命名令牌', 'Untitled token')
+  const raw = `vnui_live_${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 8)}`
+  apiTokens.value.unshift({
+    id: `tk-${Date.now()}`,
+    name: label,
+    prefix: `${raw.slice(0, 14)}••••••${raw.slice(-4)}`,
+    scope: newTokenScope.value,
+    created: '2026-12-07'
+  })
+  createdTokenSecret.value = raw
+  newTokenName.value = ''
+  toast.add({ title: text('个人访问令牌已创建', 'Personal access token created'), color: 'success' })
+}
+async function copyTokenSecret() {
+  if (!createdTokenSecret.value) return
+  try {
+    await navigator.clipboard.writeText(createdTokenSecret.value)
+    toast.add({ title: text('密钥已复制到剪贴板', 'Token copied to clipboard'), color: 'success' })
+  } catch {
+    // Ignore clipboard rejection
+  }
+}
+function revokeApiToken(id: string) {
+  apiTokens.value = apiTokens.value.filter(t => t.id !== id)
+  toast.add({ title: text('访问令牌已吊销', 'Token revoked'), color: 'neutral' })
 }
 const notifications = useLocalStorage(`v:demo-notifications:${user.value}`, { email: true, desktop: false, digest: false, product: true, security: true })
 const security = useLocalStorage(`v:demo-security:${user.value}`, { sessionMinutes: 30, loginNotice: true })
@@ -286,6 +335,16 @@ const eventRows = computed(() => [
   </div>
   <div v-else class="mx-auto w-full max-w-3xl space-y-7 px-5 py-6 sm:px-8">
     <SettingsSection :title="text('账户安全', 'Account security')" :description="text('管理登录提醒与本地会话偏好。示例环境不修改真实登录凭据。', 'Manage login notices and local session preferences. This demo does not change login credentials.')">
+      <SettingsRow :label="text('屏幕锁定', 'Screen lock')" :description="text('临时离开工位时立即锁定当前界面（快捷键 Alt+L）。', 'Lock the workspace immediately when stepping away (Alt+L).')">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-lock"
+          :label="text('立即锁屏', 'Lock now')"
+          @click="app.lockScreen()"
+        />
+      </SettingsRow>
       <SettingsRow :label="text('登录提醒', 'Login notices')" :description="text('在新设备登录时提醒。', 'Notify when a new device signs in.')">
         <USwitch v-model="security.loginNotice" :aria-label="text('登录提醒', 'Login notices')" @update:model-value="saved" />
       </SettingsRow>
@@ -298,12 +357,156 @@ const eventRows = computed(() => [
         />
       </SettingsRow>
     </SettingsSection>
-    <SettingsSection :title="text('当前会话', 'Current session')" :description="text('当前浏览器的示例身份。', 'Demo identity for this browser.')">
-      <SettingsRow :label="`Mock · User #${role === 'viewer' ? 48 : user}`" :description="text('当前设备 · 本地开发环境', 'This device · Local development')">
-        <UBadge color="success" variant="subtle">
-          {{ text('当前会话', 'Current') }}
+
+    <SettingsSection :title="text('活跃会话设备', 'Active sessions')" :description="text('管理已登录当前工作区账号的终端会话（Mock 演示）。', 'Manage devices currently signed into this workspace.')">
+      <SettingsRow
+        v-for="s in activeSessions"
+        :key="s.id"
+        :label="s.device"
+        :description="`${s.location} · ${s.time}`"
+      >
+        <UBadge
+          v-if="s.active"
+          color="success"
+          variant="subtle"
+        >
+          {{ text('当前设备', 'Current') }}
         </UBadge>
+        <UButton
+          v-else
+          size="xs"
+          color="error"
+          variant="ghost"
+          :label="text('强制下线', 'Sign out')"
+          @click="revokeSession(s.id)"
+        />
       </SettingsRow>
     </SettingsSection>
+
+    <SettingsSection :title="text('个人访问令牌 (API Keys)', 'Personal access tokens')" :description="text('用于自动化脚本或 WMS Webhook 调用的安全令牌。', 'Scoped API keys for integrations and WMS webhooks.')">
+      <template #actions>
+        <UButton
+          size="xs"
+          color="primary"
+          variant="soft"
+          icon="i-lucide-plus"
+          :label="text('新建令牌', 'New token')"
+          @click="() => { createdTokenSecret = ''; newTokenModalOpen = true }"
+        />
+      </template>
+      <SettingsRow
+        v-for="tk in apiTokens"
+        :key="tk.id"
+        :label="tk.name"
+        :description="`${tk.prefix} · ${tk.scope} · ${tk.created}`"
+      >
+        <UButton
+          size="xs"
+          color="error"
+          variant="ghost"
+          icon="i-lucide-trash-2"
+          :label="text('吊销', 'Revoke')"
+          @click="revokeApiToken(tk.id)"
+        />
+      </SettingsRow>
+      <div
+        v-if="!apiTokens.length"
+        class="py-6 text-center text-xs text-muted"
+      >
+        {{ text('暂无有效 API 令牌', 'No active API tokens') }}
+      </div>
+    </SettingsSection>
+
+    <UModal
+      v-model:open="newTokenModalOpen"
+      :title="text('创建个人访问令牌', 'Create personal access token')"
+      :ui="{ content: 'sm:max-w-md' }"
+    >
+      <template #body>
+        <div
+          v-if="createdTokenSecret"
+          class="space-y-3"
+        >
+          <UAlert
+            color="success"
+            variant="soft"
+            :title="text('令牌创建成功（仅展示一次）', 'Token created (shown once)')"
+          />
+          <div class="flex items-center gap-2 rounded-lg border border-default bg-muted/40 px-3 py-2 font-mono text-xs">
+            <span class="min-w-0 flex-1 truncate text-highlighted">{{ createdTokenSecret }}</span>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-copy"
+              :label="text('复制', 'Copy')"
+              @click="copyTokenSecret"
+            />
+          </div>
+        </div>
+        <div
+          v-else
+          class="space-y-4"
+        >
+          <UFormField :label="text('令牌用途名称', 'Token name')">
+            <UInput v-model="newTokenName" class="w-full" :placeholder="text('例如：ERP 同步任务', 'e.g. ERP Sync Job')" />
+          </UFormField>
+          <UFormField :label="text('授权作用域', 'Scope')">
+            <USelect
+              v-model="newTokenScope"
+              class="w-full"
+              :items="['inbound:read', 'inbound:write', 'orders:export', 'audit:read']"
+            />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="outline"
+            :label="createdTokenSecret ? text('关闭', 'Close') : text('取消', 'Cancel')"
+            @click="newTokenModalOpen = false"
+          />
+          <UButton
+            v-if="!createdTokenSecret"
+            size="sm"
+            color="primary"
+            :label="text('生成令牌', 'Generate token')"
+            @click="createApiToken"
+          />
+        </div>
+      </template>
+    </UModal>
   </div>
+
+  <!-- Unsaved Changes Floating Confirmation Bar -->
+  <Transition name="fade">
+    <div
+      v-if="(section === 'general' && profileDirty) || (section === 'notifications' && mailDirty)"
+      class="sticky bottom-4 z-20 mx-auto mt-2 flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-warning/45 bg-default/95 px-4 py-2 shadow-lg backdrop-blur"
+    >
+      <span class="flex items-center gap-2 text-xs font-medium text-highlighted">
+        <span class="size-2 rounded-full bg-warning" />
+        {{ text('存在未保存的更改', 'You have unsaved changes') }}
+      </span>
+      <div class="flex items-center gap-1.5">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :label="text('放弃更改', 'Discard')"
+          @click="section === 'general' ? resetProfileDraft() : loadMail()"
+        />
+        <UButton
+          size="xs"
+          color="primary"
+          :loading="mailBusy"
+          :label="text('立即保存', 'Save now')"
+          @click="section === 'general' ? saveProfile() : saveMail()"
+        />
+      </div>
+    </div>
+  </Transition>
 </template>

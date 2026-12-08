@@ -1,21 +1,19 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'examples' })
 const { settingLinks } = useDashboardNavigation()
+const { text } = useLibraryLocale()
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <!-- nuxt-ui-templates/dashboard app/pages/settings.vue: keep toolbar in the parent route. -->
-    <UDashboardToolbar>
-      <UNavigationMenu
-        :items="settingLinks"
-        highlight
-        class="-mx-1 flex-1"
-        aria-label="系统设置导航"
-      />
-    </UDashboardToolbar>
-    <div class="min-h-0 flex-1 overflow-auto bg-muted/40">
+    <!-- Keep toolbar in the parent route so it stays mounted across child settings tabs. -->
+    <ProPageToolbar
+      :items="settingLinks"
+      variant="link"
+      :aria-label="text('系统设置导航', 'Settings navigation')"
+    />
+    <ProScrollArea class="min-h-0 flex-1" viewport-class="bg-muted/40">
       <NuxtPage :transition="false" />
-    </div>
+    </ProScrollArea>
   </div>
 </template>
