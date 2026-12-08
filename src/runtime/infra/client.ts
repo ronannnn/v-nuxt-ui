@@ -1,20 +1,31 @@
 import type {
   APIResource,
   APIPermission,
+  APIPermissionsInput,
+  APIPermissionsResult,
   AggregateRequest,
   ChangePasswordInput,
   ColumnOverridesInput,
+  ComponentPermission,
+  ComponentPermissionsInput,
+  ComponentPermissionsResult,
+  ComponentResource,
   CurrentUser,
   DelegationBoundary,
+  DepartmentRoleInput,
+  DepartmentRoleState,
   EffectivePermissionsInput,
   Envelope,
   EvaluateAPIInput,
   EvaluateColumnsInput,
+  EvaluateComponentInput,
+  EvaluateComponentsInput,
   EvaluateMenusInput,
   EvaluateRowsInput,
   EvaluateTableInput,
   ExportEvent,
   FailureEnvelope,
+  InspectSubjectInput,
   LoginInput,
   LoginResult,
   MenuNode,
@@ -33,6 +44,7 @@ import type {
   RoleAssignmentPermissions,
   RowHistoryEntry,
   RowHistoryInput,
+  SubjectContext,
   TokenPair
 } from './contracts'
 
@@ -334,16 +346,41 @@ export function createInfraClient(options: InfraClientOptions = {}) {
           undefined,
           signal
         ),
+      apis: (input: APIPermissionsInput, signal?: AbortSignal) =>
+        request<APIPermissionsResult>('/api-permissions', 'POST', input, signal),
       queryApis: (query: QueryRequest, signal?: AbortSignal) =>
         request<QueryResult<APIResource>>('/apis/query', 'POST', query, signal),
+      component: (key: string, signal?: AbortSignal) =>
+        request<ComponentPermission>(
+          `/component-permissions/${encodeURIComponent(key)}`,
+          'GET',
+          undefined,
+          signal
+        ),
+      components: (input: ComponentPermissionsInput, signal?: AbortSignal) =>
+        request<ComponentPermissionsResult>('/component-permissions', 'POST', input, signal),
+      queryComponents: (query: QueryRequest, signal?: AbortSignal) =>
+        request<QueryResult<ComponentResource>>('/components/query', 'POST', query, signal),
       roleAssignments: (input: RoleAssignmentInput, signal?: AbortSignal) =>
         request<RoleAssignmentPermissions>('/role-permissions', 'POST', input, signal),
       delegations: (signal?: AbortSignal) =>
         request<DelegationBoundary[]>('/delegations/current', 'GET', undefined, signal),
       evaluateApi: (input: EvaluateAPIInput, signal?: AbortSignal) =>
         request<{ allowed: boolean, trace?: unknown }>('/policies/evaluate/api', 'POST', input, signal),
+      evaluateComponent: (input: EvaluateComponentInput, signal?: AbortSignal) =>
+        request<{ allowed: boolean, trace?: unknown }>('/policies/evaluate/component', 'POST', input, signal),
+      evaluateComponents: (input: EvaluateComponentsInput, signal?: AbortSignal) =>
+        request<{ permissions: Record<string, boolean>, traces?: unknown }>('/policies/evaluate/components', 'POST', input, signal),
+      inspectSubject: (input: InspectSubjectInput, signal?: AbortSignal) =>
+        request<SubjectContext>('/policies/inspect-subject', 'POST', input, signal),
       evaluateMenus: (input: EvaluateMenusInput, signal?: AbortSignal) =>
         request<{ permissions: Record<string, boolean> }>('/policies/evaluate/menus', 'POST', input, signal),
+      evaluateMenuTree: (input: InspectSubjectInput, signal?: AbortSignal) =>
+        request<MenuNode[]>('/policies/evaluate/menu-tree', 'POST', input, signal),
+      menuTree: (signal?: AbortSignal) =>
+        request<MenuNode[]>('/menu-permissions/tree', 'GET', undefined, signal),
+      menuCatalogTree: (signal?: AbortSignal) =>
+        request<MenuNode[]>('/menu-resources/tree', 'GET', undefined, signal),
       effectiveTable: (input: EffectivePermissionsInput, signal?: AbortSignal) =>
         request<ResourcePermission>('/policies/effective', 'POST', input, signal),
       evaluateTable: (input: EvaluateTableInput, signal?: AbortSignal) =>
@@ -367,8 +404,10 @@ export function createInfraClient(options: InfraClientOptions = {}) {
         request<undefined>('/users/pwd/change', 'PUT', input),
       resetPassword: (id: number) =>
         request<undefined>(`/users/pwd/reset/${id}`, 'PUT'),
-      currentMenus: (signal?: AbortSignal) =>
-        request<MenuNode[]>('/menus/current', 'GET', undefined, signal)
+      departmentRoles: (departmentId: number, signal?: AbortSignal) =>
+        request<DepartmentRoleState>(`/departments/${departmentId}/roles`, 'GET', undefined, signal),
+      updateDepartmentRoles: (departmentId: number, roles: DepartmentRoleInput[]) =>
+        request<DepartmentRoleState>(`/departments/${departmentId}/roles`, 'PUT', { roles })
     }
   }
 

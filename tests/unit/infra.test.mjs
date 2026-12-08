@@ -10,6 +10,10 @@ import {
   validateQuery,
   rowsToCSV
 } from '../../src/runtime/infra/query.ts'
+import {
+  createLocalQuerySource,
+  matchesFilter
+} from '../../src/runtime/infra/local.ts'
 
 const ok = data =>
   Response.json({ success: true, code: 0, showType: 0, data })
@@ -301,11 +305,23 @@ test('views, audit, permissions and system domain clients target the canonical i
   await client.views().saveColumnOverrides({ resource: 'orders', configs: [] })
   await client.audit().rowHistory({ tableName: 'orders', rowId: 42, page: { mode: 'offset', number: 1, size: 10 } })
   await client.permissions().api('orders.query')
+  await client.permissions().apis({ keys: ['orders.query', 'policies.query'] })
   await client.permissions().evaluateTable({ userId: 1, tableName: 'orders', action: 'view' })
   await client.permissions().effectiveTable({ userId: 1, tableName: 'orders' })
   await client.system().changePassword({ oldPassword: 'old', newPassword: 'new' })
   await client.system().resetPassword(7)
   await client.system().me()
+  await client.permissions().component('users.create')
+  await client.permissions().components({ keys: ['users.create', 'users.export'] })
+  await client.permissions().evaluateComponent({ userId: 2, key: 'users.create' })
+  await client.permissions().evaluateComponents({ userId: 2, keys: ['users.create'] })
+  await client.permissions().inspectSubject({ userId: 2 })
+  await client.permissions().menuTree()
+  await client.permissions().menuCatalogTree()
+  await client.permissions().evaluateMenuTree({ userId: 2 })
+  await client.system().departmentRoles(10)
+  await client.system().updateDepartmentRoles(10, [{ roleId: 3, includeChildren: true }])
+  await client.resource('policy-bindings').query({ page: { mode: 'offset', number: 1, size: 10 } })
 
   assert.equal(calls[0].url, '/api/v1/query-views/?resource=orders&after=5&size=20')
   assert.equal(calls[1].url, '/api/v1/query-views/9?resource=orders')
@@ -318,11 +334,90 @@ test('views, audit, permissions and system domain clients target the canonical i
   assert.equal(calls[5].url, '/api/v1/row-records/history')
   assert.equal(calls[5].method, 'POST')
   assert.equal(calls[6].url, '/api/v1/api-permissions/orders.query')
-  assert.equal(calls[7].url, '/api/v1/policies/evaluate/table')
-  assert.equal(calls[8].url, '/api/v1/policies/effective')
-  assert.equal(calls[9].url, '/api/v1/users/pwd/change')
-  assert.equal(calls[9].method, 'PUT')
-  assert.equal(calls[10].url, '/api/v1/users/pwd/reset/7')
+  assert.equal(calls[7].url, '/api/v1/api-permissions')
+  assert.equal(calls[7].method, 'POST')
+  assert.deepEqual(calls[7].body, { keys: ['orders.query', 'policies.query'] })
+  assert.equal(calls[8].url, '/api/v1/policies/evaluate/table')
+  assert.equal(calls[9].url, '/api/v1/policies/effective')
+  assert.equal(calls[10].url, '/api/v1/users/pwd/change')
   assert.equal(calls[10].method, 'PUT')
-  assert.equal(calls[11].url, '/api/v1/auth/me')
+  assert.equal(calls[11].url, '/api/v1/users/pwd/reset/7')
+  assert.equal(calls[11].method, 'PUT')
+  assert.equal(calls[12].url, '/api/v1/auth/me')
+  assert.equal(calls[13].url, '/api/v1/component-permissions/users.create')
+  assert.equal(calls[14].url, '/api/v1/component-permissions')
+  assert.equal(calls[14].method, 'POST')
+  assert.deepEqual(calls[14].body, { keys: ['users.create', 'users.export'] })
+  assert.equal(calls[15].url, '/api/v1/policies/evaluate/component')
+  assert.equal(calls[16].url, '/api/v1/policies/evaluate/components')
+  assert.equal(calls[17].url, '/api/v1/policies/inspect-subject')
+  assert.equal(calls[18].url, '/api/v1/menu-permissions/tree')
+  assert.equal(calls[18].method, 'GET')
+  assert.equal(calls[19].url, '/api/v1/menu-resources/tree')
+  assert.equal(calls[19].method, 'GET')
+  assert.equal(calls[20].url, '/api/v1/policies/evaluate/menu-tree')
+  assert.equal(calls[20].method, 'POST')
+  assert.equal(calls[21].url, '/api/v1/departments/10/roles')
+  assert.equal(calls[21].method, 'GET')
+  assert.equal(calls[22].url, '/api/v1/departments/10/roles')
+  assert.equal(calls[22].method, 'PUT')
+  assert.deepEqual(calls[22].body, { roles: [{ roleId: 3, includeChildren: true }] })
+  assert.equal(calls[23].url, '/api/v1/policy-bindings/query')
+  assert.equal(calls[23].method, 'POST')
+})
+
+test('matchesFilter evaluates composite filters, range bounds, arrays and custom normalizers', () => {
+  const row = {
+    name: 'Platform Core',
+    age: 12,
+    tags: ['alpha', 'beta'],
+    createdAt: '2026-11-06T08:00:00.000Z',
+    note: null
+  }
+  assert.equal(matchesFilter(row, { and: [{ field: 'name', op: 'contains', value: 'core' }, { field: 'tags', op: 'contains_any', value: ['beta', 'gamma'] }] }), true)
+  assert.equal(matchesFilter(row, { field: 'tags', op: 'contains_all', value: ['alpha', 'gamma'] }), false)
+  assert.equal(matchesFilter(row, { field: 'note', op: 'is_null' }), true)
+  assert.equal(matchesFilter(row, { field: 'age', op: 'between', value: { start: 10, end: 12, includeEnd: false } }), false)
+  assert.equal(matchesFilter(row, {
+    field: 'createdAt',
+    op: 'between',
+    value: { start: '2026-11-06T00:00:00.000Z', end: '2026-11-07T00:00:00.000Z', includeEnd: false }
+  }, {
+    normalizeValue: (field, value) => field === 'createdAt' && typeof value === 'string' ? Date.parse(value) : value
+  }), true)
+  assert.equal(matchesFilter(row, { relation: 'users', exists: true }, { onUnsupportedRelation: () => false }), false)
+  assert.equal(matchesFilter(row, { field: 'name', op: 'unknown_op' }, { onUnsupportedOperator: () => false }), false)
+})
+
+test('createLocalQuerySource filters, sorts with nulls, paginates and merges permissions', async () => {
+  const source = createLocalQuerySource({
+    resource: 'items',
+    rows: [
+      { id: 1, name: 'Beta', rank: 2 },
+      { id: 2, name: 'Alpha', rank: null },
+      { id: 3, name: 'Gamma', rank: 1 },
+      { id: 4, name: 'Delta', rank: 3 }
+    ],
+    fields: [
+      { key: 'name', type: 'string', nullable: false, operators: ['contains'], readable: true, filterable: true, sortable: true, aggregatable: false, groupable: false },
+      { key: 'rank', type: 'number', nullable: true, operators: ['gte'], readable: true, filterable: true, sortable: true, aggregatable: false, groupable: false }
+    ],
+    permissions: { actions: { view: true, create: true } }
+  })
+  const sorted = await source.query({
+    sort: [{ field: 'rank', direction: 'asc' }],
+    page: { mode: 'offset', number: 1, size: 2 }
+  })
+  assert.deepEqual(sorted.items.map(item => item.id), [2, 3])
+  assert.equal(sorted.total, 4)
+  assert.equal(sorted.pageInfo.hasMore, true)
+  const filtered = await source.query({
+    filter: { field: 'name', op: 'contains', value: 'a' }
+  })
+  assert.equal(filtered.total, 4)
+  const meta = await source.metadata()
+  assert.deepEqual(meta.paginationModes, ['offset'])
+  const perms = await source.permissions()
+  assert.equal(perms.actions.create, true)
+  assert.equal(perms.columns.name.filter, true)
 })

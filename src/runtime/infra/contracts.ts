@@ -342,6 +342,12 @@ export interface APIPermission {
   resource: string
   allowed: boolean
 }
+export interface APIPermissionsInput {
+  keys: string[]
+}
+export interface APIPermissionsResult {
+  permissions: Record<string, boolean>
+}
 
 /** /auth/me 专用 DTO，不等于完整 User 或写入对象。 */
 export interface CurrentUser {
@@ -351,20 +357,123 @@ export interface CurrentUser {
   needChangePwd: boolean
   roleIds: number[]
 }
-/** /menus/current 专用导航 DTO；旧 permission/关联字段不授予权限。 */
+/** /menu-permissions/tree 与 /menu-resources/tree 专用导航目录节点 DTO。 */
 export interface MenuNode {
   id: number
   parentId?: number
-  type: 'catalog' | 'menu' | 'btn' | null
-  name: string | null
-  i18nKey: string | null
-  staticRouteKeys: string[]
-  order: string | null
-  disabled: boolean
+  key: string
+  type: 'catalog' | 'menu'
+  name: string
+  path: string
+  icon?: string
+  sort: number
+  enabled: boolean
+  allowed?: boolean
   children?: MenuNode[]
 }
 export interface UserRolePatch extends MutationReceipt {
   roles: { id: number }[]
+}
+
+export type PolicySubjectType = 'user' | 'role' | 'department'
+export type PolicyResourceType = 'table' | 'column' | 'api' | 'role' | 'menu' | 'component'
+export type PolicyEffect = 'allow' | 'deny'
+export type ComponentKind = 'button' | 'link' | 'tab' | 'section'
+
+export interface PolicyRule extends MutationReceipt {
+  policyId?: number
+  tableId?: number | null
+  resourceType: PolicyResourceType
+  resourceId: number
+  action: string
+  effect: PolicyEffect
+  priority: number
+  enabled: boolean
+}
+
+export interface PolicyRowCondition {
+  field: string
+  op: 'eq' | 'ne' | 'in' | 'not_in' | 'lt' | 'lte' | 'gt' | 'gte' | 'like' | 'is_null' | 'not_null'
+  value?: JsonValue
+  group?: string
+}
+
+export interface PolicyRowRule extends MutationReceipt {
+  policyId?: number
+  tableId: number
+  action: string
+  effect: PolicyEffect
+  enabled: boolean
+  conditions: PolicyRowCondition[]
+}
+
+export interface PolicyDocument extends MutationReceipt {
+  code?: string
+  name: string
+  description?: string | null
+  enabled: boolean
+  expiresAt?: string | null
+  rules: PolicyRule[]
+  rowRules: PolicyRowRule[]
+}
+
+export interface PolicyBinding extends MutationReceipt {
+  policyId: number
+  subjectType: PolicySubjectType
+  subjectId: number
+  includeChildren?: boolean
+  enabled: boolean
+  expiresAt?: string | null
+  description?: string | null
+}
+
+export interface ComponentResource extends MutationReceipt {
+  key: string
+  kind: ComponentKind
+  label: string
+  menuKey?: string | null
+  enabled: boolean
+}
+export interface ComponentPermission {
+  resource: string
+  allowed: boolean
+}
+export interface ComponentPermissionsInput {
+  keys: string[]
+}
+export interface ComponentPermissionsResult {
+  permissions: Record<string, boolean>
+}
+
+export interface ResolvedRole {
+  id: number
+  code?: string
+  name?: string
+  source: 'user' | 'department'
+  departmentId?: number
+  viaAncestor?: boolean
+}
+export interface SubjectContext {
+  userId: number
+  departmentId?: number | null
+  departmentIds: number[]
+  departmentTreeIds: number[]
+  managedDepartmentIds: number[]
+  roles: ResolvedRole[]
+  roleIds: number[]
+}
+
+export interface DepartmentRoleInput {
+  roleId: number
+  includeChildren: boolean
+}
+export interface DepartmentRoleBinding {
+  roleId: number
+  includeChildren: boolean
+}
+export interface DepartmentRoleState {
+  departmentId: number
+  roles: DepartmentRoleBinding[]
 }
 
 /** POST /role-permissions：只评估当前身份，缺失 ID 按拒绝。 */
@@ -377,9 +486,10 @@ export interface RoleAssignmentPermissions {
 
 /** GET /delegations/current：当前身份的只读批准模板，不是边界写入 DTO。 */
 export interface DelegationBoundary extends MutationReceipt {
-  kind: 'policy' | 'row_policy'
-  subjectType: 'user' | 'role'
-  subjectId: number
+  kind: 'policy' | 'binding'
+  subjectType?: PolicySubjectType
+  subjectId?: number
+  resourceType?: PolicyResourceType
   definition: Record<string, JsonValue>
   expiresAt: string | null
 }
@@ -388,6 +498,17 @@ export interface DelegationBoundary extends MutationReceipt {
 export interface EvaluateAPIInput {
   userId: number
   key: string
+}
+export interface EvaluateComponentInput {
+  userId: number
+  key: string
+}
+export interface EvaluateComponentsInput {
+  userId: number
+  keys: string[]
+}
+export interface InspectSubjectInput {
+  userId: number
 }
 export interface EvaluateMenusInput {
   userId: number

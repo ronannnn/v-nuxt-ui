@@ -1,6 +1,7 @@
 export * from './contracts'
 export * from './client'
 export * from './query'
+export * from './local'
 export * from './useResourceQuery'
 export * from './useResourceAggregate'
 export * from './useInfraForm'
