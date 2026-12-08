@@ -3,6 +3,21 @@ import { accessRowFilter } from '../../../shared/access'
 import { adminResources } from '../../../shared/resources'
 import { validateQuery } from '../../../../src/runtime/infra/query'
 
+import {
+  workspaceRows,
+  workspaceSuccess,
+  workspaceFailure,
+  auditWorkspace,
+  queryWorkspace,
+  aggregateWorkspace,
+  saveWorkspace,
+  batchWorkspace,
+  workspaceMetadata,
+  matches,
+  recordRowHistory,
+  queryRowHistory
+} from '../../utils/workspace'
+
 export default defineEventHandler(async (event) => {
   const [resource, ...segments] = (getRouterParam(event, 'path') ?? '').split(
     '/'
@@ -12,6 +27,32 @@ export default defineEventHandler(async (event) => {
 
   try {
     const actor = requestAccessActor(event)
+    if (resource === 'row-records' && action === 'history' && method === 'POST') {
+      const body = (await readBody(event)) ?? {}
+      const tableName = typeof body.tableName === 'string' ? body.tableName : ''
+      const rowId = Number(body.rowId)
+      if (!tableName || !adminResources[tableName]) {
+        workspaceFailure(404, 'resource.not_found', 'Unknown resource')
+      }
+      if (!Number.isSafeInteger(rowId) || rowId <= 0) {
+        workspaceFailure(400, 'request.invalid', 'Invalid rowId')
+      }
+      authorizeRead(actor, tableName, 'get')
+      const existing = workspaceRows(tableName).find(r => r.id === rowId)
+      if (existing) {
+        const scope = accessRowFilter(accessPolicies, accessBindings, actor, accessTable(tableName), 'view')
+        requireAccess(!scope || matches(existing, scope), '该记录不在可见行范围内')
+      }
+      const cols = resourceAccess(actor, tableName).columns
+      const allowedColumns = new Set(Object.entries(cols).filter(([, cap]) => cap?.view === true).map(([key]) => key))
+      return workspaceSuccess(queryRowHistory(tableName, rowId, {
+        page: body.page,
+        operation: typeof body.operation === 'string' ? body.operation : undefined,
+        field: typeof body.field === 'string' ? body.field : undefined,
+        search: typeof body.search === 'string' ? body.search : undefined,
+        allowedColumns
+      }))
+    }
     if (resource === 'permissions') {
       const config = adminResources[action]
       if (!config)
@@ -103,8 +144,24 @@ export default defineEventHandler(async (event) => {
         workspaceFailure(400, 'request.invalid', 'Invalid IDs')
       for (const id of ids) authorizeWrite(actor, resource, { id }, 'delete', method === 'DELETE' ? 'delete' : 'batch-delete')
       const rows = workspaceRows(resource)
-      for (let i = rows.length - 1; i >= 0; i--)
-        if (ids.includes(rows[i]!.id)) rows.splice(i, 1)
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const removed = rows[i]!
+        if (ids.includes(removed.id)) {
+          recordRowHistory({
+            tableName: resource,
+            rowId: removed.id,
+            rowVersion: Number(removed.version ?? 1) + 1,
+            operation: 'delete',
+            actorId: actor.id,
+            changes: Object.fromEntries(
+              Object.entries(removed)
+                .filter(([k, v]) => !['id', 'version', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'].includes(k) && v != null && v !== '')
+                .map(([k, v]) => [k, { before: v, after: null }])
+            )
+          })
+          rows.splice(i, 1)
+        }
+      }
       auditWorkspace('delete', resource)
       return workspaceSuccess()
     }

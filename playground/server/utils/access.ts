@@ -186,16 +186,12 @@ accessCatalogue.menus = ([
   { id: 17, parentId: 16, key: 'access.catalog', type: 'menu', name: '规则库', path: '/examples/manage/catalog', icon: 'i-lucide-book-open', sort: 1, enabled: true },
   { id: 4, parentId: 16, key: 'access.policies', type: 'menu', name: '权限策略', path: '/examples/manage/policies', icon: 'i-lucide-shield-check', sort: 2, enabled: true },
   { id: 18, parentId: 16, key: 'access.grants', type: 'menu', name: '授权管理', path: '/examples/manage/grants', icon: 'i-lucide-users', sort: 3, enabled: true },
-  { id: 6, parentId: 0, key: 'business', type: 'catalog', name: '业务模块', path: '/examples', icon: 'i-lucide-briefcase', sort: 4, enabled: true },
-  { id: 7, parentId: 6, key: 'business.orders', type: 'menu', name: '订单管理', path: '/examples/manage/orders', icon: 'i-lucide-shopping-bag', sort: 1, enabled: true },
-  { id: 19, parentId: 6, key: 'business.inbound', type: 'menu', name: '入库订单', path: '/examples/inbound', icon: 'i-lucide-warehouse', sort: 2, enabled: true },
-  { id: 9, parentId: 6, key: 'business.status', type: 'menu', name: '异常状态页', path: '/examples/status', icon: 'i-lucide-triangle-alert', sort: 3, enabled: true },
-  { id: 10, parentId: 6, key: 'business.components', type: 'menu', name: '表单与组件', path: '/examples/components', icon: 'i-lucide-blocks', sort: 4, enabled: true },
-  { id: 11, parentId: 0, key: 'settings', type: 'catalog', name: '系统设置', path: '/examples/settings', icon: 'i-lucide-settings-2', sort: 5, enabled: true },
-  { id: 12, parentId: 11, key: 'settings.general', type: 'menu', name: '常规', path: '/examples/settings/general', icon: 'i-lucide-user-round', sort: 1, enabled: true },
-  { id: 13, parentId: 11, key: 'settings.members', type: 'menu', name: '成员', path: '/examples/settings/members', icon: 'i-lucide-users', sort: 2, enabled: true },
-  { id: 14, parentId: 11, key: 'settings.notifications', type: 'menu', name: '通知', path: '/examples/settings/notifications', icon: 'i-lucide-bell', sort: 3, enabled: true },
-  { id: 15, parentId: 11, key: 'settings.security', type: 'menu', name: '安全', path: '/examples/settings/security', icon: 'i-lucide-shield', sort: 4, enabled: true }
+  { id: 6, parentId: 0, key: 'business', type: 'catalog', name: '示例中心', path: '/examples', icon: 'i-lucide-blocks', sort: 4, enabled: true },
+  { id: 10, parentId: 6, key: 'business.components', type: 'menu', name: '组件与模板', path: '/examples/components', icon: 'i-lucide-sparkles', sort: 1, enabled: true },
+  { id: 7, parentId: 6, key: 'business.orders', type: 'menu', name: '订单表格示例', path: '/examples/manage/orders', icon: 'i-lucide-shopping-bag', sort: 2, enabled: true },
+  { id: 19, parentId: 6, key: 'business.inbound', type: 'menu', name: 'WMS 单据流示例', path: '/examples/inbound', icon: 'i-lucide-warehouse', sort: 3, enabled: true },
+  { id: 9, parentId: 6, key: 'business.status', type: 'menu', name: '异常状态页', path: '/examples/status', icon: 'i-lucide-triangle-alert', sort: 4, enabled: true },
+  { id: 11, parentId: 0, key: 'settings', type: 'menu', name: '系统设置', path: '/examples/settings', icon: 'i-lucide-settings-2', sort: 5, enabled: true }
 ] satisfies AccessMenu[])
 accessCatalogue.menuTree = buildMenuTree(accessCatalogue.menus)
 
@@ -410,7 +406,7 @@ const viewerDirectoryPolicy = seedPack({
 seedBinding({ policyId: viewerDirectoryPolicy.id, subjectType: 'role', subjectId: 6, description: '只读访客绑定企业通讯录只读策略' })
 
 // 4. Business Orders & Workspace Operations Policy (reused across roles 2, 3, 4, 5)
-const bizMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.orders', 'business.inbound', 'business.status', 'business.components', 'settings', 'settings.general', 'settings.members', 'settings.notifications', 'settings.security']
+const bizMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.components', 'business.orders', 'business.inbound', 'business.status', 'settings']
 const bizOrdersPolicy = seedPack({
   code: 'biz-orders-ops',
   name: '业务模块读写权限',

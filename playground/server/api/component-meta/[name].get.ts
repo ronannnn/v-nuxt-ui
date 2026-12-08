@@ -331,12 +331,21 @@ const componentMeta: Record<string, ComponentMetaEntry> = {
     props: [
       { name: 'open', type: 'boolean', required: true, description: 'Drawer visibility state' },
       { name: 'entries', type: 'RowHistoryEntry[]', required: true, description: 'Audit history entries' },
+      { name: 'pageSize', type: 'number', default: '5', description: 'Batch size for load more slicing' },
+      { name: 'hasMore', type: 'boolean', default: 'false', description: 'Whether more history entries exist on server' },
+      { name: 'loadingMore', type: 'boolean', default: 'false', description: 'Loading more state' },
+      { name: 'total', type: 'number', required: false, description: 'Total matching history count' },
+      { name: 'serverSide', type: 'boolean', default: 'false', description: 'Delegate filtering and loading to backend query' },
       { name: 'loading', type: 'boolean', default: 'false', description: 'Loading state' },
       { name: 'error', type: 'string', required: false, description: 'Error message' },
       { name: 'fieldLabels', type: 'Record<string, string>', required: false, description: 'Field label map' }
     ],
     slots: [],
-    events: []
+    events: [
+      { name: 'loadMore', type: '[]', description: 'Fired when user clicks Load more' },
+      { name: 'queryChange', type: '[RowHistoryQueryPayload]', description: 'Fired when operation or search changes' },
+      { name: 'refresh', type: '[]', description: 'Fired when user clicks refresh' }
+    ]
   },
 
   ProVersionConflictDialog: {

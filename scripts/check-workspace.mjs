@@ -91,6 +91,17 @@ try {
   })
   assert.equal(nullInput.response.status, 422)
   assert.equal(nullInput.data.error.reason, 'request.null_not_allowed')
+  const rowHistory = await request('/row-records/history', 'POST', {
+    tableName: 'orders',
+    rowId: receipt.id,
+    page: { mode: 'offset', number: 1, size: 10 }
+  })
+  assert.equal(rowHistory.data.success, true)
+  assert.ok(rowHistory.data.data.items.length >= 2)
+  assert.equal(rowHistory.data.data.items[0].operation, 'update')
+  assert.equal(rowHistory.data.data.items[0].changes.amount.before, 100)
+  assert.equal(rowHistory.data.data.items[0].changes.amount.after, 0)
+  checked++
   const filtered = await request('/orders/query', 'POST', {
     filter: {
       and: [
