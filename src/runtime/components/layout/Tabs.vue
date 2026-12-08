@@ -9,6 +9,7 @@ import { useTheme } from '#v/composables/useTheme'
 import { useLayoutTabs, type LayoutTabItem } from '#v/composables/useLayoutTabs'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
+import { buildConcaveWingGeometry, computeTabSeamRadius, cubicBezierEase } from '#v/utils/tabSeam'
 
 interface TabRectSnapshot {
   key: string
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:flushStart': [value: boolean]
+  'update:startCornerRadius': [value: number]
 }>()
 
 const app = useApp()
@@ -78,18 +80,13 @@ const {
 const chromeIconButtonClass = 'hover:bg-accented/75 active:bg-accented dark:hover:bg-white/10 dark:active:bg-white/15'
 const tabStyle = computed(() => app.appConfig.value.tabStyle ?? 'chrome')
 const tabRadiusPx = computed(() => Math.min(14, Math.max(0, Math.round(theme.radius.value * 32))))
-const concaveFillPath = computed(() => {
-  const r = tabRadiusPx.value
-  const a = Math.max(0, r - 0.5)
-  return `M 0 ${r} A ${a} ${a} 0 0 0 ${a} 0 L ${r + 1} 0 L ${r + 1} ${r} Z`
-})
-const concaveStrokePath = computed(() => {
-  const r = tabRadiusPx.value
-  const a = Math.max(0, r - 0.5)
-  return `M 0 ${a} A ${a} ${a} 0 0 0 ${a} 0`
-})
+const rightWingGeometry = computed(() => buildConcaveWingGeometry(tabRadiusPx.value))
 
 const stripRef = useTemplateRef<HTMLElement>('stripRef')
+const chromeSurfaceRef = useTemplateRef<HTMLElement>('chromeSurfaceRef')
+const leftWingSvgRef = useTemplateRef<SVGSVGElement>('leftWingSvgRef')
+const leftWingFillRef = useTemplateRef<SVGPathElement>('leftWingFillRef')
+const leftWingStrokeRef = useTemplateRef<SVGPathElement>('leftWingStrokeRef')
 const hoveredKey = ref<string | null>(null)
 const canScrollLeft = ref(false)
 const canScrollRight = ref(false)
@@ -195,7 +192,25 @@ function updateScrollState() {
   canScrollRight.value = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2
 }
 
-function syncActiveIndicator() {
+const chromeFrame = { x: 0, width: 0, initialized: false }
+let chromeAnimRaf: number | null = null
+let skipNextChromeAnim = false
+let lastEmittedSeamR: number | null = null
+
+function emitSeamRadius(radius: number) {
+  if (lastEmittedSeamR === radius) return
+  lastEmittedSeamR = radius
+  emit('update:startCornerRadius', radius)
+}
+
+function stopChromeAnimation() {
+  if (chromeAnimRaf !== null) {
+    cancelAnimationFrame(chromeAnimRaf)
+    chromeAnimRaf = null
+  }
+}
+
+function syncActiveIndicator(skipAnim = false) {
   if (dragState.value) return
   const strip = stripRef.value
   const activeEl = tabRoleEls.get(activeTabKey.value)
@@ -205,11 +220,145 @@ function syncActiveIndicator() {
   }
   const stripRect = strip.getBoundingClientRect()
   const tabRect = activeEl.getBoundingClientRect()
-  activeIndicator.value = {
+  const next = {
     left: Math.round(tabRect.left - stripRect.left + strip.scrollLeft),
     width: Math.round(tabRect.width),
     visible: true
   }
+  const prev = activeIndicator.value
+  if (prev.left === next.left && prev.width === next.width && prev.visible === next.visible) return
+  if (skipAnim) {
+    skipNextChromeAnim = true
+  }
+  activeIndicator.value = next
+}
+
+const chromeSurfaceTarget = computed<{
+  left: number
+  width: number
+  zIndex: string
+  duration: number
+  curve: 'slide' | 'drag'
+} | null>(() => {
+  if (!activeIndicator.value.visible || tabStyle.value !== 'chrome') return null
+
+  const state = dragState.value
+  const baseLeft = activeIndicator.value.left
+  const width = activeIndicator.value.width
+
+  if (state) {
+    if (state.key === activeTabKey.value) {
+      return {
+        left: baseLeft + state.deltaX,
+        width,
+        zIndex: '25',
+        duration: 0,
+        curve: 'slide'
+      }
+    }
+
+    const activeIdx = displayTabs.value.findIndex(item => item.key === activeTabKey.value)
+    const step = state.draggedWidth + state.gap
+    let shiftX = 0
+    if (activeIdx !== -1) {
+      if (state.startIndex < state.targetIndex && activeIdx > state.startIndex && activeIdx <= state.targetIndex) {
+        shiftX = -step
+      } else if (state.startIndex > state.targetIndex && activeIdx >= state.targetIndex && activeIdx < state.startIndex) {
+        shiftX = step
+      }
+    }
+
+    return {
+      left: baseLeft + shiftX,
+      width,
+      zIndex: '2',
+      duration: 200,
+      curve: 'drag'
+    }
+  }
+
+  return {
+    left: baseLeft,
+    width,
+    zIndex: '2',
+    duration: indicatorReady.value ? 220 : 0,
+    curve: 'slide'
+  }
+})
+
+const chromeSurfaceZIndex = computed(() => chromeSurfaceTarget.value?.zIndex ?? '2')
+
+function applyChromeFrame(x: number, width: number) {
+  chromeFrame.x = x
+  chromeFrame.width = width
+  chromeFrame.initialized = true
+
+  const surface = chromeSurfaceRef.value
+  if (surface) {
+    surface.style.transform = `translate3d(${x}px, 0, 0)`
+    surface.style.width = `${width}px`
+  }
+
+  const visibleStartX = x - (stripRef.value?.scrollLeft ?? 0)
+  const seamR = computeTabSeamRadius(visibleStartX, tabRadiusPx.value, canFlushStart.value)
+  emitSeamRadius(seamR)
+
+  const leftSvg = leftWingSvgRef.value
+  const leftFill = leftWingFillRef.value
+  const leftStroke = leftWingStrokeRef.value
+  if (leftSvg && leftFill && leftStroke) {
+    const geo = buildConcaveWingGeometry(seamR)
+    if (!geo) {
+      leftSvg.style.opacity = '0'
+      leftSvg.style.visibility = 'hidden'
+    } else {
+      leftSvg.style.visibility = 'visible'
+      leftSvg.style.opacity = '1'
+      leftSvg.style.width = `${geo.width}px`
+      leftSvg.style.height = `${geo.height}px`
+      leftSvg.style.insetInlineStart = `${geo.insetInlineStart}px`
+      leftSvg.setAttribute('viewBox', geo.viewBox)
+      leftFill.setAttribute('d', geo.fillPath)
+      leftStroke.setAttribute('d', geo.strokePath)
+    }
+  }
+}
+
+function animateChromeSurface(targetX: number, targetWidth: number, duration: number, curve: 'slide' | 'drag') {
+  stopChromeAnimation()
+  const prefersReducedMotion = typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  if (
+    !chromeFrame.initialized
+    || duration <= 0
+    || prefersReducedMotion
+    || (Math.abs(targetX - chromeFrame.x) < 0.25 && Math.abs(targetWidth - chromeFrame.width) < 0.25)
+  ) {
+    applyChromeFrame(targetX, targetWidth)
+    return
+  }
+
+  const startX = chromeFrame.x
+  const startWidth = chromeFrame.width
+  const startTime = performance.now()
+  const [p1x, p1y, p2x, p2y] = curve === 'drag' ? [0.2, 0, 0, 1] : [0.22, 1, 0.36, 1]
+
+  const tick = (now: number) => {
+    const progress = Math.min(1, Math.max(0, (now - startTime) / duration))
+    const eased = cubicBezierEase(p1x, p1y, p2x, p2y, progress)
+    const nextX = startX + (targetX - startX) * eased
+    const nextWidth = startWidth + (targetWidth - startWidth) * eased
+    applyChromeFrame(nextX, nextWidth)
+
+    if (progress < 1) {
+      chromeAnimRaf = requestAnimationFrame(tick)
+    } else {
+      chromeAnimRaf = null
+    }
+  }
+
+  chromeAnimRaf = requestAnimationFrame(tick)
 }
 
 const activeSurfaceStyle = computed<CSSProperties>(() => {
@@ -275,6 +424,36 @@ const isFlushStart = computed(() =>
   && activeTabIndex.value === 0
   && !canScrollLeft.value
   && !isActiveDisplacedFromStart.value
+)
+
+watch(
+  [chromeSurfaceTarget, chromeSurfaceRef, leftWingSvgRef],
+  ([target]) => {
+    const skipAnim = skipNextChromeAnim
+    skipNextChromeAnim = false
+    if (!target) {
+      stopChromeAnimation()
+      chromeFrame.initialized = false
+      emitSeamRadius(tabRadiusPx.value)
+      return
+    }
+    animateChromeSurface(target.left, target.width, skipAnim ? 0 : target.duration, target.curve)
+  },
+  { flush: 'post', immediate: true }
+)
+
+watch(
+  [tabRadiusPx, canFlushStart],
+  () => {
+    if (!chromeSurfaceTarget.value) {
+      emitSeamRadius(tabRadiusPx.value)
+      return
+    }
+    if (chromeFrame.initialized) {
+      applyChromeFrame(chromeFrame.x, chromeFrame.width)
+    }
+  },
+  { flush: 'post' }
 )
 
 watch(isFlushStart, (value) => {
@@ -770,7 +949,7 @@ onMounted(() => {
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
         updateScrollState()
-        syncActiveIndicator()
+        syncActiveIndicator(true)
       })
       resizeObserver.observe(strip)
     }
@@ -786,6 +965,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopChromeAnimation()
   if (refreshSpinTimer) clearTimeout(refreshSpinTimer)
   finishPointerDrag(false)
   resizeObserver?.disconnect()
@@ -834,57 +1014,50 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="activeIndicator.visible && tabStyle === 'chrome'"
+        ref="chromeSurfaceRef"
         aria-hidden="true"
         data-tab-active-surface="chrome"
         class="pointer-events-none absolute start-0 bottom-0 h-[39px] border border-b-0 border-default bg-default"
         :style="{
-          ...activeSurfaceStyle,
+          zIndex: chromeSurfaceZIndex,
           borderTopLeftRadius: `${tabRadiusPx}px`,
           borderTopRightRadius: `${tabRadiusPx}px`
         }"
       >
         <template v-if="tabRadiusPx > 0">
           <svg
+            ref="leftWingSvgRef"
             aria-hidden="true"
-            :viewBox="`0 0 ${tabRadiusPx + 1} ${tabRadiusPx}`"
             class="pointer-events-none absolute bottom-0"
-            :style="{
-              width: `${tabRadiusPx + 1}px`,
-              height: `${tabRadiusPx}px`,
-              insetInlineStart: `-${tabRadiusPx}px`,
-              opacity: isFlushStart ? '0' : '1',
-              transition: isFlushStart
-                ? 'opacity 80ms ease-out 140ms'
-                : 'opacity 60ms ease-out 0ms'
-            }"
           >
             <path
-              :d="concaveFillPath"
+              ref="leftWingFillRef"
               fill="var(--ui-bg)"
             />
             <path
-              :d="concaveStrokePath"
+              ref="leftWingStrokeRef"
               fill="none"
               stroke="var(--ui-border)"
               stroke-width="1"
             />
           </svg>
           <svg
+            v-if="rightWingGeometry"
             aria-hidden="true"
-            :viewBox="`0 0 ${tabRadiusPx + 1} ${tabRadiusPx}`"
+            :viewBox="rightWingGeometry.viewBox"
             class="pointer-events-none absolute bottom-0 -scale-x-100"
             :style="{
-              width: `${tabRadiusPx + 1}px`,
-              height: `${tabRadiusPx}px`,
-              insetInlineEnd: `-${tabRadiusPx}px`
+              width: `${rightWingGeometry.width}px`,
+              height: `${rightWingGeometry.height}px`,
+              insetInlineEnd: `-${rightWingGeometry.height}px`
             }"
           >
             <path
-              :d="concaveFillPath"
+              :d="rightWingGeometry.fillPath"
               fill="var(--ui-bg)"
             />
             <path
-              :d="concaveStrokePath"
+              :d="rightWingGeometry.strokePath"
               fill="none"
               stroke="var(--ui-border)"
               stroke-width="1"

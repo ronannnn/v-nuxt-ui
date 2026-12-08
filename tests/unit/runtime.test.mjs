@@ -11,6 +11,7 @@ import { filterPermittedMenus } from '../../src/runtime/utils/menu.ts'
 import { cronToCn } from '../../src/runtime/utils/cron.ts'
 import { filterNumberAndDot, uuid } from '../../src/runtime/utils/string.ts'
 import { validateQuery } from '../../src/runtime/infra/query.ts'
+import { buildConcaveWingGeometry, computeTabSeamRadius, cubicBezierEase } from '../../src/runtime/utils/tabSeam.ts'
 
 test('date input rejects overflow dates and accepts leap dates', () => {
   for (const value of ['2026-02-31', '2026-13-01', '2026-00-10', '2026-2-3', '2025-02-29']) assert.equal(parseDateStrict(value).isValid(), false, value)
@@ -141,4 +142,38 @@ test('parseCsvRows handles BOM, CRLF, quoted commas, escaped quotes and multilin
     ['Nuxt, Vue', 'line1\n"quoted"', '100'],
     ['Bob', 'simple', '200']
   ])
+})
+
+test('tab seam radius stays rounded outside 2R and shrinks lockstep inside [0, 2R]', () => {
+  assert.equal(computeTabSeamRadius(0, 8, true), 0)
+  assert.equal(computeTabSeamRadius(-4, 8, true), 0)
+  assert.equal(computeTabSeamRadius(10, 8, true), 5)
+  assert.equal(computeTabSeamRadius(18, 8, true), 8)
+  assert.equal(computeTabSeamRadius(18, 10, true), 9)
+  assert.equal(computeTabSeamRadius(0, 8, false), 8)
+  assert.equal(computeTabSeamRadius(4, 10, false), 10)
+})
+
+test('concave wing geometry hides below 0.5px and builds valid fillet paths at positive radii', () => {
+  assert.equal(buildConcaveWingGeometry(0), null)
+  assert.equal(buildConcaveWingGeometry(0.5), null)
+  const geo = buildConcaveWingGeometry(8)
+  assert.ok(geo)
+  assert.equal(geo.width, 9)
+  assert.equal(geo.height, 8)
+  assert.equal(geo.insetInlineStart, -8)
+  assert.equal(geo.viewBox, '0 0 9 8')
+  assert.equal(geo.fillPath, 'M 0 8 L 0 7.5 A 7.5 7.5 0 0 0 7.5 0 L 9 0 L 9 8 Z')
+  assert.equal(geo.strokePath, 'M 0 7.5 A 7.5 7.5 0 0 0 7.5 0')
+})
+
+test('cubicBezierEase evaluates endpoints cleanly and progresses monotonically', () => {
+  assert.equal(cubicBezierEase(0.22, 1, 0.36, 1, 0), 0)
+  assert.equal(cubicBezierEase(0.22, 1, 0.36, 1, 1), 1)
+  let prev = 0
+  for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+    const val = cubicBezierEase(0.22, 1, 0.36, 1, t)
+    assert.ok(val > prev && val < 1, `expected monotonic progression at t=${t}, got ${val}`)
+    prev = val
+  }
 })

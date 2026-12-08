@@ -64,6 +64,7 @@ const splitterLayoutReady = ref(false)
 const splitterKey = ref(0)
 const sidebarWidth = ref(240)
 const isFirstTabFlushStart = ref(false)
+const mainColumnRef = useTemplateRef<HTMLElement>('mainColumnRef')
 
 function onSplitterLayout(sizes: number[]) {
   if (sizes.length >= 2) splitterLayoutReady.value = true
@@ -400,19 +401,24 @@ const headerToolsSlotProps = computed(() => ({
   size: (isTopNavLayout.value && !app.isSidebarMobile.value ? 'md' : 'sm') as 'sm' | 'md'
 }))
 
+function onTabStartCornerRadius(radius: number) {
+  mainColumnRef.value?.style.setProperty('--v-main-start-corner-radius', `${radius}px`)
+}
+
+watch([showTabs, mainHasSideBorder], ([tabsVisible, hasBorder]) => {
+  if (!tabsVisible || !hasBorder) {
+    mainColumnRef.value?.style.removeProperty('--v-main-start-corner-radius')
+  }
+})
+
 const mainSurfaceStyle = computed(() => {
   if (!showTabs.value || !mainHasSideBorder.value) return undefined
   if (theme.sidebarSide.value === 'right' && activeLayout.value !== 'mixed') {
     return { borderTopRightRadius: `${tabRadiusPx.value}px` }
   }
-  const flush = mainHasSideBorder.value && isFirstTabFlushStart.value
+  const fallback = isFirstTabFlushStart.value ? 0 : tabRadiusPx.value
   return {
-    borderTopLeftRadius: flush ? '0px' : `${tabRadiusPx.value}px`,
-    transition: layoutReady.value
-      ? (flush
-          ? 'border-top-left-radius 90ms cubic-bezier(0.22, 1, 0.36, 1) 130ms'
-          : 'border-top-left-radius 160ms cubic-bezier(0.22, 1, 0.36, 1) 0ms')
-      : 'none'
+    borderTopLeftRadius: `var(--v-main-start-corner-radius, ${fallback}px)`
   }
 })
 </script>
@@ -894,7 +900,10 @@ const mainSurfaceStyle = computed(() => {
           </div>
         </template>
         <template #main>
-          <div class="flex h-full min-h-0 w-full flex-col">
+          <div
+            ref="mainColumnRef"
+            class="flex h-full min-h-0 w-full flex-col"
+          >
             <!-- Tab Bar Mode Header -->
             <header
               v-if="showTabs"
@@ -905,8 +914,9 @@ const mainSurfaceStyle = computed(() => {
                 :resolve-tab-key="resolveTabKey"
                 :should-track="shouldTrackTab"
                 :show-collapse-button="showTabCollapseButton"
-                :allow-flush-start="mainHasSideBorder && !showTabCollapseButton"
+                :allow-flush-start="mainHasSideBorder && !showTabCollapseButton && !(theme.sidebarSide.value === 'right' && activeLayout !== 'mixed')"
                 @update:flush-start="isFirstTabFlushStart = $event"
+                @update:start-corner-radius="onTabStartCornerRadius"
               >
                 <template v-if="!isTopNavLayout && $slots['header-actions']" #actions>
                   <slot name="header-actions" />
