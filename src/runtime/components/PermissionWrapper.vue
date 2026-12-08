@@ -4,12 +4,15 @@ import { inject, computed } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 interface Props {
-  permission: string | string[]
+  permission?: string | string[]
+  allowed?: boolean
   mode?: 'hide' | 'disable'
   fallback?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  permission: undefined,
+  allowed: undefined,
   mode: 'disable',
   fallback: false
 })
@@ -20,6 +23,7 @@ const props = withDefaults(defineProps<Props>(), {
 const hasPermissionsFn = inject<(perms: string | string[]) => boolean>('vui:hasPermissions', () => false)
 
 const hasPerm = computed(() => {
+  if (props.allowed !== undefined) return Boolean(props.allowed)
   if (!props.permission || (Array.isArray(props.permission) && !props.permission.length)) return false
   return hasPermissionsFn(props.permission)
 })

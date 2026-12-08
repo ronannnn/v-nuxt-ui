@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AvatarProps, DropdownMenuItem } from '@nuxt/ui'
+import type { AvatarProps, ButtonProps, DropdownMenuItem } from '@nuxt/ui'
 import { ref, computed, watch } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
@@ -14,9 +14,11 @@ const props = withDefaults(defineProps<{
   collapsed?: boolean
   brand?: LayoutBrandItem
   modules?: LayoutBrandItem[]
+  size?: ButtonProps['size']
 }>(), {
   brand: undefined,
-  modules: undefined
+  modules: undefined,
+  size: 'sm'
 })
 
 const { text } = useLibraryLocale()
@@ -58,6 +60,7 @@ const items = computed<DropdownMenuItem[][]>(() => {
       :aria-label="collapsed ? selectedModule?.label : undefined"
       :icon="!selectedModule?.avatar ? (selectedModule?.icon ?? 'i-lucide-layers') : undefined"
       :avatar="selectedModule?.avatar"
+      :size="size"
       color="neutral"
       variant="ghost"
       square

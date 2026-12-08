@@ -1,9 +1,9 @@
 import { computed } from 'vue'
-import { useAppConfig, useNuxtApp } from 'nuxt/app'
+import { useAppConfig, useNuxtApp, useState } from 'nuxt/app'
 import { useColorMode } from '#imports'
 import { en, zh_cn } from '@nuxt/ui/locale'
 import type { SidebarProps } from '@nuxt/ui'
-import type { I18nLocale } from '#v/types/locale'
+import type { ContentWidthMode, I18nLocale, LayoutMode } from '#v/types/index'
 import { useApp } from './useApp'
 import { useLibraryLocale } from './useLibraryLocale'
 import { themeFonts, themeIconPacks, themePresets } from '../constants/theme'
@@ -59,6 +59,10 @@ export function useTheme() {
       void nuxtApp.$i18n?.setLocale(value)
     }
   })
+  const layoutMode = computed<LayoutMode>({ get: () => app.appConfig.value.layoutMode ?? 'sidebar', set: app.updateLayoutMode })
+  const semiDarkSidebar = computed<boolean>({ get: () => app.appConfig.value.semiDarkSidebar ?? false, set: app.updateSemiDarkSidebar })
+  const contentWidth = computed<ContentWidthMode>({ get: () => app.appConfig.value.contentWidth ?? 'fluid', set: app.updateContentWidth })
+  const showBreadcrumb = computed<boolean>({ get: () => app.appConfig.value.showBreadcrumb ?? true, set: app.updateShowBreadcrumb })
   const sidebarSide = computed({ get: () => app.appConfig.value.side ?? 'left', set: app.updateSidebarSide })
   const sidebarVariant = computed({ get: () => app.appConfig.value.variant ?? 'sidebar', set: app.updateSidebarVariant })
   const sidebarCollapsible = computed({ get: () => app.appConfig.value.collapsible ?? 'icon', set: app.updateSidebarCollapsible })
@@ -69,7 +73,29 @@ export function useTheme() {
   ])
   const chartColorVars = computed(() => ['primary', 'success', 'warning', 'error', 'info'].map(c => `var(--ui-${c})`))
   const primaryColorVars = computed(() => twPrimaryColorNames.map(c => `var(--color-${c}-${colorMode.value === 'dark' ? '400' : '500'})`))
-  return { primary, neutral, blackAsPrimary, radius, font, icon, preset, modified, applyPreset, presets: themePresets, fonts: themeFonts, icons: themeIconPacks,
+  const editorOpen = useState<boolean>('v-nuxt-ui:theme-editor-open', () => false)
+  function exportConfig() {
+    return JSON.stringify({
+      primary: primary.value,
+      neutral: neutral.value,
+      blackAsPrimary: blackAsPrimary.value,
+      radius: radius.value,
+      font: font.value,
+      icons: icon.value,
+      mode: mode.value,
+      layoutMode: layoutMode.value,
+      semiDarkSidebar: semiDarkSidebar.value,
+      contentWidth: contentWidth.value,
+      tabStyle: app.appConfig.value.tabStyle ?? 'chrome',
+      hideTab: Boolean(app.appConfig.value.hideTab),
+      showBreadcrumb: showBreadcrumb.value,
+      pageAnimate: app.appConfig.value.pageAnimate ?? true,
+      pageAnimateMode: app.appConfig.value.pageAnimateMode ?? 'fade-slide'
+    }, null, 2)
+  }
+  return { primary, neutral, blackAsPrimary, radius, font, icon, preset, modified, applyPreset, exportConfig, presets: themePresets, fonts: themeFonts, icons: themeIconPacks,
     primaryColors: twPrimaryColorNames, neutralColors: twNeutralColorNames, chartColorVars, primaryColorVars,
-    radiuses: [0, 0.125, 0.25, 0.375, 0.5, 0.75], modes, mode, locales: [zh_cn, en], locale, sidebarSide, sidebarVariant, sidebarVariantOptions, sidebarCollapsible }
+    radiuses: [0, 0.125, 0.25, 0.375, 0.5, 0.75], modes, mode, locales: [zh_cn, en], locale,
+    layoutMode, semiDarkSidebar, contentWidth, showBreadcrumb,
+    sidebarSide, sidebarVariant, sidebarVariantOptions, sidebarCollapsible, editorOpen }
 }

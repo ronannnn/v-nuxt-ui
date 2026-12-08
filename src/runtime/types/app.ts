@@ -1,16 +1,22 @@
 import type { SidebarProps } from '@nuxt/ui'
 import type { I18nLocale } from './locale'
 
+export type LayoutMode = 'sidebar' | 'sidebar-mixed' | 'header' | 'mixed'
+export type ContentWidthMode = 'fluid' | 'fixed'
+
 /** Header config */
 export interface HeaderConfig {
   hideHeader?: boolean
   headerClass?: string
   headerHeight?: number
+  showBreadcrumb?: boolean
 }
 
 /** Tab config */
+export type LayoutTabStyle = 'chrome' | 'minimal'
 export interface TabConfig {
   hideTab?: boolean
+  tabStyle?: LayoutTabStyle
   tabClass?: string
   tabHeight?: number
 }
@@ -43,6 +49,9 @@ export interface PageConfig {
 
 /** Custom app props */
 export interface CustomAppConfig extends SiderConfig, HeaderConfig, TabConfig, ContentConfig, PageConfig {
+  layoutMode?: LayoutMode
+  semiDarkSidebar?: boolean
+  contentWidth?: ContentWidthMode
   font?: string
   icons?: string
   preset?: string

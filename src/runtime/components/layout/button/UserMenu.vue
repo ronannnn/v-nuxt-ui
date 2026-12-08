@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
+import type { ButtonProps, DropdownMenuItem } from '@nuxt/ui'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { getEmojiFlag } from '#v/utils/emoji'
 import { computed } from 'vue'
@@ -11,13 +11,19 @@ export interface LayoutUserInfo {
   username?: string | null
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   collapsed?: boolean
   headerMode?: boolean
+  size?: ButtonProps['size']
   user?: LayoutUserInfo | null
   items?: UserMenuItems
   onLogout?: () => void | Promise<void>
-}>()
+}>(), {
+  size: 'sm',
+  user: undefined,
+  items: undefined,
+  onLogout: undefined
+})
 
 const { text } = useLibraryLocale()
 
@@ -62,21 +68,23 @@ const items = computed<DropdownMenuItem[][]>(() => {
 <template>
   <UDropdownMenu
     :items="items"
+    size="sm"
     :content="{ align: 'center', collisionPadding: 12 }"
-    :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-48' }"
+    :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-44' }"
   >
     <UButton
       :label="collapsed ? undefined : displayName"
       :aria-label="collapsed ? displayName : undefined"
       leading-icon="i-lucide-user-circle"
-      size="sm"
+      :size="props.size"
       :trailing-icon="(collapsed || headerMode) ? undefined : 'i-lucide-chevrons-up-down'"
       color="neutral"
       variant="ghost"
       square
       class="data-[state=open]:bg-elevated w-full overflow-hidden"
       :ui="{
-        trailingIcon: 'text-dimmed ms-auto'
+        leadingIcon: 'size-4',
+        trailingIcon: 'text-dimmed ms-auto size-4'
       }"
     />
 

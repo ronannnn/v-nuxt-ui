@@ -1,7 +1,7 @@
 /* Custom styles - Tailwind directives are handled by the host app's @nuxt/ui */
 
 :root {
-  --ui-header-height: 3rem;
+  --ui-header-height: 2.75rem;
   --ui-table-header-height: 2.5rem;
   --ui-footer-height: 2.5rem;
 }
@@ -14,6 +14,69 @@
 ::-webkit-scrollbar-thumb {
   background-color: var(--ui-border-accented);
   border-radius: 9999px;
+}
+
+/* Reka UI ScrollArea 隐藏原生滚动条时，覆盖全局 0.25rem 宽度避免保留滚动槽位 */
+[data-reka-scroll-area-viewport] {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+[data-reka-scroll-area-viewport]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Ensure Reka UI poppers (Select / Dropdown / Tooltip inside non-modal Slideovers) stack cleanly above z-[45] drawers */
+[data-reka-popper-content-wrapper] {
+  z-index: 60 !important;
+}
+
+/* 下拉列表与命令面板（如 USelectMenu / UCommandPalette / UDropdownMenu）使用细型自动显隐浮动滚动条，对齐 ProScrollArea 观感 */
+[role="listbox"][data-slot="viewport"],
+[role="listbox"][data-slot="content"],
+[data-reka-popper-content-wrapper] [data-slot="viewport"],
+[data-reka-popper-content-wrapper] [data-slot="content"] {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+[role="listbox"][data-slot="viewport"]:hover,
+[role="listbox"][data-slot="content"]:hover,
+[data-reka-popper-content-wrapper] [data-slot="viewport"]:hover,
+[data-reka-popper-content-wrapper] [data-slot="content"]:hover {
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+[role="listbox"][data-slot="viewport"]::-webkit-scrollbar,
+[role="listbox"][data-slot="content"]::-webkit-scrollbar,
+[data-reka-popper-content-wrapper] [data-slot="viewport"]::-webkit-scrollbar,
+[data-reka-popper-content-wrapper] [data-slot="content"]::-webkit-scrollbar {
+  width: 0.25rem;
+  height: 0.25rem;
+}
+
+[role="listbox"][data-slot="viewport"]::-webkit-scrollbar-track,
+[role="listbox"][data-slot="content"]::-webkit-scrollbar-track,
+[data-reka-popper-content-wrapper] [data-slot="viewport"]::-webkit-scrollbar-track,
+[data-reka-popper-content-wrapper] [data-slot="content"]::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+[role="listbox"][data-slot="viewport"]::-webkit-scrollbar-thumb,
+[role="listbox"][data-slot="content"]::-webkit-scrollbar-thumb,
+[data-reka-popper-content-wrapper] [data-slot="viewport"]::-webkit-scrollbar-thumb,
+[data-reka-popper-content-wrapper] [data-slot="content"]::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+[role="listbox"][data-slot="viewport"]:hover::-webkit-scrollbar-thumb,
+[role="listbox"][data-slot="content"]:hover::-webkit-scrollbar-thumb,
+[data-reka-popper-content-wrapper] [data-slot="viewport"]:hover::-webkit-scrollbar-thumb,
+[data-reka-popper-content-wrapper] [data-slot="content"]:hover::-webkit-scrollbar-thumb {
+  background-color: var(--ui-border-accented);
 }
 
 .v-no-spinner input[type="number"],

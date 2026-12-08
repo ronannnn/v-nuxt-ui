@@ -2,13 +2,18 @@ import { computed, watch } from 'vue'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { useState } from 'nuxt/app'
 import { StorageKey } from '#v/types/storage'
-import type { CustomAppConfig, I18nLocale } from '#v/types/index'
+import type { ContentWidthMode, CustomAppConfig, I18nLocale, LayoutMode } from '#v/types/index'
 import { cloneJson } from '#v/utils/string'
 import type { SidebarProps } from '@nuxt/ui'
 
 export const defaultAppSettings: CustomAppConfig = {
-  headerHeight: 48,
+  layoutMode: 'sidebar',
+  semiDarkSidebar: false,
+  contentWidth: 'fluid',
+  showBreadcrumb: true,
+  headerHeight: 44,
   tabHeight: 40,
+  tabStyle: 'chrome',
   side: 'left',
   variant: 'sidebar',
   collapsible: 'icon',
@@ -81,6 +86,18 @@ export function useApp() {
   const updateSidebarCollapsed = (collapsed: boolean) => {
     appConfig.value = { ...appConfig.value, siderCollapsed: collapsed }
   }
+  const updateLayoutMode = (layoutMode: LayoutMode) => {
+    appConfig.value = { ...appConfig.value, layoutMode }
+  }
+  const updateSemiDarkSidebar = (semiDarkSidebar: boolean) => {
+    appConfig.value = { ...appConfig.value, semiDarkSidebar }
+  }
+  const updateContentWidth = (contentWidth: ContentWidthMode) => {
+    appConfig.value = { ...appConfig.value, contentWidth }
+  }
+  const updateShowBreadcrumb = (showBreadcrumb: boolean) => {
+    appConfig.value = { ...appConfig.value, showBreadcrumb }
+  }
   const sidebarCollapsed = computed<boolean>({
     get() {
       return appConfig.value.siderCollapsed ?? false
@@ -106,6 +123,18 @@ export function useApp() {
   const isMobile = breakpoints.smaller('sm')
   const isSidebarMobile = breakpoints.smaller(computed(() => appConfig.value.sidebarBreakpoint ?? 'lg'))
   const isSmallerThanMd = breakpoints.smaller('md')
+
+  const contentMaximized = useState('v-nuxt-ui:content-maximized', () => false)
+  const toggleContentMaximized = () => {
+    contentMaximized.value = !contentMaximized.value
+  }
+  const screenLocked = useState('v-nuxt-ui:screen-locked', () => false)
+  const lockScreen = () => {
+    screenLocked.value = true
+  }
+  const unlockScreen = () => {
+    screenLocked.value = false
+  }
 
   const redirectConfirm = useState('v-nuxt-ui:redirect-confirm', () => false)
   const redirectConfirmTitle = useState('v-nuxt-ui:redirect-confirm-title', () => '')
@@ -135,12 +164,21 @@ export function useApp() {
     updateSidebarVariant,
     updateSidebarCollapsible,
     updateSidebarCollapsed,
+    updateLayoutMode,
+    updateSemiDarkSidebar,
+    updateContentWidth,
+    updateShowBreadcrumb,
     sidebarCollapsed,
     keepalive,
     setKeepalive,
     isMobile,
     isSmallerThanMd,
     isSidebarMobile,
+    contentMaximized,
+    toggleContentMaximized,
+    screenLocked,
+    lockScreen,
+    unlockScreen,
     redirectConfirm,
     redirectConfirmTitle,
     redirectConfirmMsg,

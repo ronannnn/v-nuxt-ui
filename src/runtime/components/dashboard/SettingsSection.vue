@@ -4,12 +4,27 @@ defineProps<{ title?: string, description?: string, compact?: boolean }>()
 
 <template>
   <section :class="compact ? 'space-y-1.5' : 'space-y-2.5'">
-    <div v-if="title || description">
-      <h2 v-if="title" :class="compact ? 'text-xs font-medium text-muted' : 'text-sm font-medium text-muted'">
-        {{ title }}
-      </h2><p v-if="description" class="mt-1 text-xs leading-5 text-muted">
-        {{ description }}
-      </p>
+    <div
+      v-if="title || description || $slots.actions"
+      class="flex items-start justify-between gap-3"
+    >
+      <div
+        v-if="title || description"
+        class="min-w-0"
+      >
+        <h2 v-if="title" :class="compact ? 'text-xs font-medium text-muted' : 'text-sm font-medium text-muted'">
+          {{ title }}
+        </h2>
+        <p v-if="description" class="mt-1 text-xs leading-5 text-muted">
+          {{ description }}
+        </p>
+      </div>
+      <div
+        v-if="$slots.actions"
+        class="shrink-0"
+      >
+        <slot name="actions" />
+      </div>
     </div>
     <div
       class="bg-default"

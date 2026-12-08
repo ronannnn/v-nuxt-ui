@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { StyleValue } from 'vue'
-import { ref, computed, useTemplateRef, onMounted, onUnmounted, onActivated, nextTick } from 'vue'
+import { ref, computed, useTemplateRef, onMounted, onUnmounted, onActivated, onDeactivated, nextTick } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import {
   ScrollAreaRoot,
@@ -22,16 +22,19 @@ const thumbClass = [
 ]
 const thumbHitAreaClass = 'before:min-w-10 before:min-h-10'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   enableTopTransparent?: boolean
   enableBottomTransparent?: boolean
   enableLeftTransparent?: boolean
   enableRightTransparent?: boolean
+  enableHorizontal?: boolean
   enableHorizontalTooltip?: boolean
   viewportClass?: string
   viewportStyle?: StyleValue
   onScrollEvent?: (ele: HTMLElement) => void
-}>()
+}>(), {
+  enableHorizontal: true
+})
 
 // following tooltip
 const open = ref(false)
@@ -76,14 +79,22 @@ const onDetectBoundary = () => {
 // Persist scroll position across keepalive page switches
 const savedScrollTop = ref(0)
 const savedScrollLeft = ref(0)
-const onScrollWithSave = useDebounceFn(() => {
+const isActive = ref(true)
+let restoring = false
+const onScrollDebounced = useDebounceFn(() => {
   onDetectBoundary()
   const viewport = scrollArea.value?.viewport
   if (!viewport) return
-  savedScrollTop.value = viewport.scrollTop
-  savedScrollLeft.value = viewport.scrollLeft
   props.onScrollEvent?.(viewport)
 }, 128)
+
+const onViewportScroll = () => {
+  const viewport = scrollArea.value?.viewport
+  if (!viewport || !isActive.value || restoring || !viewport.isConnected) return
+  savedScrollTop.value = viewport.scrollTop
+  savedScrollLeft.value = viewport.scrollLeft
+  onScrollDebounced()
+}
 
 // 绝对位置滚动
 const scrollHorizontally = (targetX: number) => {
@@ -163,21 +174,35 @@ defineExpose({
 
 // 否则一开始模糊边界都会显示出来
 onMounted(() => {
-  onScrollWithSave()
-  window.addEventListener('resize', onScrollWithSave)
+  onDetectBoundary()
+  window.addEventListener('resize', onDetectBoundary)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('resize', onScrollWithSave)
+  window.removeEventListener('resize', onDetectBoundary)
+})
+
+onDeactivated(() => {
+  isActive.value = false
 })
 
 onActivated(() => {
-  nextTick(() => {
+  isActive.value = true
+  restoring = true
+  const apply = () => {
     const vp = scrollArea.value?.viewport
     if (vp) {
       vp.scrollTop = savedScrollTop.value
       vp.scrollLeft = savedScrollLeft.value
+      onDetectBoundary()
     }
+  }
+  void nextTick(() => {
+    apply()
+    requestAnimationFrame(() => {
+      apply()
+      restoring = false
+    })
   })
 })
 </script>
@@ -216,9 +241,9 @@ onActivated(() => {
     </Transition>
 
     <ScrollAreaViewport
-      :class="['size-full overscroll-contain outline-none', viewportClass]"
+      :class="['size-full overscroll-contain outline-none', !enableHorizontal && '[&>div]:w-full [&>div]:min-w-0', viewportClass]"
       :style="viewportStyle"
-      @scroll="onScrollWithSave"
+      @scroll="onViewportScroll"
     >
       <slot />
     </ScrollAreaViewport>
@@ -234,6 +259,7 @@ onActivated(() => {
     </ScrollAreaScrollbar>
 
     <ScrollAreaScrollbar
+      v-if="enableHorizontal"
       class="h-4 flex-col px-0.5 pt-2.5 pb-0.5 hover:pt-1.5"
       :class="scrollbarClass"
       orientation="horizontal"

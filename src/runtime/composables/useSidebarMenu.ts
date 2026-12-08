@@ -43,11 +43,9 @@ export function setGlobalSidebarMenus(opts: {
 
 function collectNavRoutes(nodes: readonly MenuNode[], target: Set<string>, disabled: Set<string>) {
   for (const node of nodes) {
-    if (node.type !== 'btn') {
-      for (const key of node.staticRouteKeys ?? []) {
-        target.add(key)
-        if (node.disabled) disabled.add(key)
-      }
+    for (const key of [node.key, node.path].filter(Boolean)) {
+      target.add(key)
+      if (!node.enabled || node.allowed === false) disabled.add(key)
     }
     if (node.children?.length) {
       collectNavRoutes(node.children, target, disabled)
@@ -165,24 +163,58 @@ export function useSidebarMenus(): {
     return breadcrumb
   }
 
-  function getBreadcrumbs(
-    current: string,
-    menus: ShallowNavigationMenuItem[] = sidebarMenusAndConstantMenus.value
+  function findExactBreadcrumbs(
+    normalizedPath: string,
+    menus: ShallowNavigationMenuItem[]
   ): ShallowBreadcrumbItem[] {
-    const normalizedPath = current.split(/[?#]/)[0] ?? current
     for (const menu of menus) {
       if (menu.to === normalizedPath || menu.triggerTo === normalizedPath) {
         return [transformMenuToBreadcrumb(menu)]
       }
 
       if (menu.children) {
-        const result = getBreadcrumbs(normalizedPath, menu.children)
+        const result = findExactBreadcrumbs(normalizedPath, menu.children)
         if (result.length > 0) {
           return [transformMenuToBreadcrumb(menu), ...result]
         }
       }
     }
     return []
+  }
+
+  function findLongestPrefixBreadcrumbs(
+    normalizedPath: string,
+    menus: ShallowNavigationMenuItem[]
+  ): { length: number, trail: ShallowBreadcrumbItem[] } | null {
+    let best: { length: number, trail: ShallowBreadcrumbItem[] } | null = null
+    for (const menu of menus) {
+      const target = menu.to || menu.triggerTo
+      if (typeof target === 'string' && target !== '/' && normalizedPath.startsWith(`${target}/`)) {
+        const candidate = { length: target.length, trail: [transformMenuToBreadcrumb(menu)] }
+        if (!best || candidate.length > best.length) best = candidate
+      }
+
+      if (menu.children) {
+        const childMatch = findLongestPrefixBreadcrumbs(normalizedPath, menu.children)
+        if (childMatch && (!best || childMatch.length > best.length)) {
+          best = {
+            length: childMatch.length,
+            trail: [transformMenuToBreadcrumb(menu), ...childMatch.trail]
+          }
+        }
+      }
+    }
+    return best
+  }
+
+  function getBreadcrumbs(
+    current: string,
+    menus: ShallowNavigationMenuItem[] = sidebarMenusAndConstantMenus.value
+  ): ShallowBreadcrumbItem[] {
+    const normalizedPath = current.split(/[?#]/)[0] ?? current
+    const exact = findExactBreadcrumbs(normalizedPath, menus)
+    if (exact.length > 0) return exact
+    return findLongestPrefixBreadcrumbs(normalizedPath, menus)?.trail ?? []
   }
 
   return {
