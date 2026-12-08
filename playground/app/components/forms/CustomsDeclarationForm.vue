@@ -587,7 +587,7 @@ const docOptions = ['商业发票', '装箱单', '提单', '原产地证 CO', '3
 </script>
 
 <template>
-  <div class="flex flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xs">
+  <div class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xs">
     <!-- Top Command Bar -->
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-default bg-default px-5 py-3">
       <div class="flex min-w-0 items-center gap-3">
@@ -692,727 +692,685 @@ const docOptions = ['商业发票', '装箱单', '提单', '原产地证 CO', '3
       </div>
     </div>
 
-    <!-- Split Architectural Body -->
-    <div class="flex min-h-0 flex-1">
-      <!-- Left Structural Rail -->
-      <aside class="sticky top-4 hidden w-64 shrink-0 flex-col justify-between gap-6 self-start border-e border-default bg-muted/20 p-5 xl:flex">
-        <div class="space-y-5">
-          <div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-highlighted">{{ text('申报完整度', 'Readiness') }}</span>
-              <span class="font-semibold text-primary tabular-nums">{{ completionPct }}%</span>
-            </div>
-            <UProgress :model-value="completionPct" size="sm" class="mt-2" />
-          </div>
-
-          <nav :aria-label="text('报关单分区导航', 'Declaration sections')" class="space-y-1">
-            <button
-              v-for="sec in sectionStats"
-              :key="sec.id"
-              type="button"
-              class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-default"
-              @click="scrollToSection(sec.id)"
+    <!-- Compact Top Section Anchor & Telemetry Bar -->
+    <div class="flex shrink-0 flex-col gap-2.5 border-b border-default bg-muted/20 px-4 py-2.5 sm:px-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <nav :aria-label="text('报关单分区导航', 'Declaration sections')" class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="sec in sectionStats"
+            :key="sec.id"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-default/80 bg-default px-2.5 py-1 text-xs transition-colors hover:border-accented"
+            @click="scrollToSection(sec.id)"
+          >
+            <span
+              class="flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold tabular-nums"
+              :class="
+                sec.errors > 0
+                  ? 'bg-error/15 text-error'
+                  : sec.done === sec.total
+                    ? 'bg-success/15 text-success'
+                    : 'bg-muted text-muted'
+              "
             >
-              <span class="flex min-w-0 items-center gap-2">
-                <span
-                  class="flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold tabular-nums"
-                  :class="
-                    sec.errors > 0
-                      ? 'bg-error/15 text-error'
-                      : sec.done === sec.total
-                        ? 'bg-success/15 text-success'
-                        : 'bg-muted text-muted'
-                  "
-                >
-                  {{ sec.step }}
-                </span>
-                <span class="truncate font-medium text-highlighted">{{ sec.label }}</span>
-              </span>
-              <UBadge
-                v-if="sec.errors > 0"
-                color="error"
-                variant="solid"
-                size="xs"
-                class="tabular-nums"
-              >
-                {{ sec.errors }}
-              </UBadge>
-              <span v-else class="text-[11px] text-muted tabular-nums">
-                {{ sec.done }}/{{ sec.total }}
-              </span>
-            </button>
-          </nav>
-        </div>
-
-        <!-- Live Financial & Weight Telemetry -->
-        <div class="space-y-3 border-t border-default pt-4 text-xs">
-          <p class="font-semibold text-highlighted">
-            {{ text('货值与净重遥测', 'Valuation & weight') }}
-          </p>
-          <dl class="space-y-2 tabular-nums">
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('原币货值', 'Goods total') }}
-              </dt>
-              <dd class="font-semibold text-highlighted">
-                {{ form.currency }} {{ number(itemsTotalAmount, { maximumFractionDigits: 0 }) }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('预估税费', 'Est. tax') }}
-              </dt>
-              <dd class="font-semibold text-primary">
-                ¥{{ number(estimatedTaxTotal, { maximumFractionDigits: 0 }) }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('随附单证', 'Documents') }}
-              </dt>
-              <dd class="font-medium text-highlighted">
-                {{ form.attachedDocs.length }} / {{ docOptions.length }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('明细净重', 'Items net wt') }}
-              </dt>
-              <dd class="font-medium text-highlighted">
-                {{ itemsTotalNetWeight }} KG
-              </dd>
-            </div>
-          </dl>
-
-          <div v-if="form.netWeight !== null" class="space-y-2 pt-1">
+              {{ sec.step }}
+            </span>
+            <span class="font-medium text-highlighted">{{ sec.label }}</span>
             <UBadge
-              :color="Math.abs(itemsWeightDiff) < 0.01 ? 'success' : 'warning'"
-              variant="soft"
+              v-if="sec.errors > 0"
+              color="error"
+              variant="solid"
               size="xs"
+              class="tabular-nums"
             >
-              {{ Math.abs(itemsWeightDiff) < 0.01 ? text('净重与单头完全一致', 'Matches header net weight') : `${text('净重差异', 'Diff')}: ${itemsWeightDiff > 0 ? `+${itemsWeightDiff}` : itemsWeightDiff} KG` }}
+              {{ sec.errors }}
             </UBadge>
-            <UButton
-              v-if="Math.abs(itemsWeightDiff) >= 0.01"
-              block
-              size="xs"
-              color="warning"
-              variant="outline"
-              icon="i-lucide-refresh-cw"
-              :label="text('同步至单头净重', 'Sync header net wt')"
-              @click="syncHeaderNetWeight"
-            />
-          </div>
-        </div>
-      </aside>
+            <span v-else class="text-[11px] text-dimmed tabular-nums">
+              {{ sec.done }}/{{ sec.total }}
+            </span>
+          </button>
+        </nav>
 
-      <!-- Right Continuous Document Sheet -->
-      <div class="min-w-0 flex-1 divide-y divide-default bg-default">
-        <!-- Mobile Anchor Strip -->
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-muted/20 px-5 py-2.5 xl:hidden">
-          <span class="text-xs font-semibold text-highlighted tabular-nums">
-            {{ text('完备度', 'Readiness') }} {{ completionPct }}% · {{ form.currency }} {{ number(itemsTotalAmount, { maximumFractionDigits: 0 }) }}
+        <div class="flex items-center gap-2.5 text-xs">
+          <span class="text-muted">{{ text('完整度', 'Readiness') }}</span>
+          <UProgress :model-value="completionPct" size="xs" class="w-20" />
+          <span class="font-semibold text-primary tabular-nums">{{ completionPct }}%</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default/60 pt-2 text-xs tabular-nums">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span class="text-muted">
+            {{ text('原币货值', 'Goods total') }}:
+            <strong class="ms-1 font-semibold text-highlighted">{{ form.currency }} {{ number(itemsTotalAmount, { maximumFractionDigits: 0 }) }}</strong>
           </span>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="sec in sectionStats"
-              :key="sec.id"
-              type="button"
-              class="rounded-md bg-default px-2 py-1 text-[11px] font-medium text-muted ring-1 ring-default"
-              @click="scrollToSection(sec.id)"
-            >
-              {{ sec.step }} {{ sec.label }}
-            </button>
-          </div>
+          <span class="text-muted">
+            {{ text('预估税费', 'Est. tax') }}:
+            <strong class="ms-1 font-semibold text-primary">¥{{ number(estimatedTaxTotal, { maximumFractionDigits: 0 }) }}</strong>
+          </span>
+          <span class="text-muted">
+            {{ text('随附单证', 'Documents') }}:
+            <strong class="ms-1 font-medium text-highlighted">{{ form.attachedDocs.length }} / {{ docOptions.length }}</strong>
+          </span>
+          <span class="text-muted">
+            {{ text('明细净重', 'Items net wt') }}:
+            <strong class="ms-1 font-medium text-highlighted">{{ itemsTotalNetWeight }} KG</strong>
+          </span>
         </div>
 
-        <!-- 01 · Header -->
-        <section :id="sectionIds.header" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <div class="space-y-2">
+        <div v-if="form.netWeight !== null" class="flex items-center gap-2">
+          <UBadge
+            :color="Math.abs(itemsWeightDiff) < 0.01 ? 'success' : 'warning'"
+            variant="soft"
+            size="xs"
+          >
+            {{ Math.abs(itemsWeightDiff) < 0.01 ? text('净重与单头一致', 'Matches header net weight') : `${text('净重差异', 'Diff')}: ${itemsWeightDiff > 0 ? `+${itemsWeightDiff}` : itemsWeightDiff} KG` }}
+          </UBadge>
+          <UButton
+            v-if="Math.abs(itemsWeightDiff) >= 0.01"
+            size="xs"
+            color="warning"
+            variant="outline"
+            icon="i-lucide-refresh-cw"
+            :label="text('同步至单头净重', 'Sync header net wt')"
+            @click="syncHeaderNetWeight"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Width Continuous Document Sheet -->
+    <div class="min-w-0 divide-y divide-default bg-default">
+      <!-- 01 · Header -->
+      <section :id="sectionIds.header" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
             <div class="flex items-center gap-2">
               <span class="font-mono text-xs font-semibold text-primary">01</span>
               <h3 class="text-sm font-semibold text-highlighted">
                 {{ text('申报单头与口岸', 'Header & port') }}
               </h3>
             </div>
-            <p class="text-xs leading-5 text-muted">
+            <p class="mt-0.5 text-xs text-muted">
               {{ text('FOB/EXW 进口条款将自动联动要求申报运费与保费。', 'FOB/EXW import terms trigger freight & insurance requirements.') }}
             </p>
+          </div>
+          <UToggleGroup
+            :model-value="form.direction"
+            :items="[
+              { value: 'import', label: text('进口申报', 'Import') },
+              { value: 'export', label: text('出口申报', 'Export') }
+            ]"
+            size="xs"
+            color="neutral"
+            active-color="primary"
+            active-variant="soft"
+            class="gap-0.5 rounded-md bg-muted p-0.5"
+            @update:model-value="(v) => { if (v === 'import' || v === 'export') form.direction = v }"
+          />
+        </div>
+
+        <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <UFormField :label="text('预录入编号', 'Pre-entry No.')" required :error="fieldErrors.preEntryNo">
+            <UInput v-model="form.preEntryNo" class="w-full font-mono text-xs" placeholder="PRE-20261206-..." />
+          </UFormField>
+          <UFormField :label="text('海关编号（18位）', 'Customs No.')">
+            <UInput v-model="form.customsNo" class="w-full font-mono text-xs" :placeholder="text('正式申报后回填', 'Assigned on filing')" />
+          </UFormField>
+          <UFormField :label="text('申报地海关', 'Declaration port')" required :error="fieldErrors.declarePort">
+            <USelect
+              v-model="form.declarePort"
+              :items="portOptions"
+              class="w-full"
+              :placeholder="text('选择申报海关', 'Select port')"
+            />
+          </UFormField>
+          <UFormField :label="text('进出境关别', 'Entry/Exit port')">
+            <UInput v-model="form.entryPort" class="w-full" :placeholder="text('例：2200 上海海关', 'e.g. 2200 Shanghai')" />
+          </UFormField>
+
+          <UFormField :label="text('申报日期', 'Filing date')" required :error="fieldErrors.declareDate">
+            <UInput v-model="form.declareDate" type="date" class="w-full tabular-nums" />
+          </UFormField>
+          <UFormField :label="text('合同协议号', 'Contract No.')" required :error="fieldErrors.contractNo">
+            <UInput v-model="form.contractNo" class="w-full font-mono text-xs" placeholder="CT-SH-2026-..." />
+          </UFormField>
+          <UFormField :label="text('监管方式', 'Trade mode')">
+            <USelect v-model="form.tradeMode" :items="tradeModeOptions" class="w-full" />
+          </UFormField>
+          <UFormField :label="text('征免性质', 'Exemption nature')">
+            <USelect v-model="form.exemptionNature" :items="['101 一般征税', '502 鼓励项目', '601 中外合资', '299 其他法定']" class="w-full" />
+          </UFormField>
+
+          <UFormField :label="text('成交方式 (Incoterms)', 'Trade term')" class="sm:col-span-2">
             <UToggleGroup
-              :model-value="form.direction"
-              :items="[
-                { value: 'import', label: text('进口申报', 'Import') },
-                { value: 'export', label: text('出口申报', 'Export') }
-              ]"
+              :model-value="form.tradeTerm"
+              :items="['FOB', 'CIF', 'CFR', 'EXW'].map(v => ({ value: v, label: v }))"
               size="xs"
               color="neutral"
               active-color="primary"
               active-variant="soft"
               class="gap-0.5 rounded-md bg-muted p-0.5"
-              @update:model-value="(v) => { if (v === 'import' || v === 'export') form.direction = v }"
+              @update:model-value="(v) => { if (v === 'FOB' || v === 'CIF' || v === 'CFR' || v === 'EXW') form.tradeTerm = v }"
             />
-          </div>
-
-          <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-4">
-            <UFormField :label="text('预录入编号', 'Pre-entry No.')" required :error="fieldErrors.preEntryNo">
-              <UInput v-model="form.preEntryNo" class="w-full font-mono text-xs" placeholder="PRE-20261206-..." />
-            </UFormField>
-            <UFormField :label="text('海关编号（18位）', 'Customs No.')">
-              <UInput v-model="form.customsNo" class="w-full font-mono text-xs" :placeholder="text('正式申报后回填', 'Assigned on filing')" />
-            </UFormField>
-            <UFormField :label="text('申报地海关', 'Declaration port')" required :error="fieldErrors.declarePort">
-              <USelect
-                v-model="form.declarePort"
-                :items="portOptions"
-                class="w-full"
-                :placeholder="text('选择申报海关', 'Select port')"
-              />
-            </UFormField>
-            <UFormField :label="text('进出境关别', 'Entry/Exit port')">
-              <UInput v-model="form.entryPort" class="w-full" :placeholder="text('例：2200 上海海关', 'e.g. 2200 Shanghai')" />
-            </UFormField>
-
-            <UFormField :label="text('申报日期', 'Filing date')" required :error="fieldErrors.declareDate">
-              <UInput v-model="form.declareDate" type="date" class="w-full tabular-nums" />
-            </UFormField>
-            <UFormField :label="text('合同协议号', 'Contract No.')" required :error="fieldErrors.contractNo">
-              <UInput v-model="form.contractNo" class="w-full font-mono text-xs" placeholder="CT-SH-2026-..." />
-            </UFormField>
-            <UFormField :label="text('监管方式', 'Trade mode')">
-              <USelect v-model="form.tradeMode" :items="tradeModeOptions" class="w-full" />
-            </UFormField>
-            <UFormField :label="text('征免性质', 'Exemption nature')">
-              <USelect v-model="form.exemptionNature" :items="['101 一般征税', '502 鼓励项目', '601 中外合资', '299 其他法定']" class="w-full" />
-            </UFormField>
-
-            <UFormField :label="text('成交方式 (Incoterms)', 'Trade term')" class="sm:col-span-2">
-              <UToggleGroup
-                :model-value="form.tradeTerm"
-                :items="['FOB', 'CIF', 'CFR', 'EXW'].map(v => ({ value: v, label: v }))"
-                size="xs"
-                color="neutral"
-                active-color="primary"
-                active-variant="soft"
-                class="gap-0.5 rounded-md bg-muted p-0.5"
-                @update:model-value="(v) => { if (v === 'FOB' || v === 'CIF' || v === 'CFR' || v === 'EXW') form.tradeTerm = v }"
-              />
-            </UFormField>
-            <UFormField :label="text('申报币制', 'Currency')">
-              <USelect v-model="form.currency" :items="['USD', 'EUR', 'CNY', 'JPY']" class="w-full" />
-            </UFormField>
-            <div class="flex items-end">
-              <p class="text-xs leading-5 text-muted">
-                {{ requiresFreightInsurance ? text('当前条款需在 04 区填报运保费。', 'Freight & insurance required in Section 04.') : text('CIF/CFR 条款已含主运费。', 'Main freight included in trade term.') }}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <!-- 02 · Parties -->
-        <section :id="sectionIds.parties" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <div class="space-y-2">
-            <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-semibold text-primary">02</span>
-              <h3 class="text-sm font-semibold text-highlighted">
-                {{ text('收发货人与申报单位', 'Parties & declarant') }}
-              </h3>
-            </div>
+          </UFormField>
+          <UFormField :label="text('申报币制', 'Currency')">
+            <USelect v-model="form.currency" :items="['USD', 'EUR', 'CNY', 'JPY']" class="w-full" />
+          </UFormField>
+          <div class="flex items-end">
             <p class="text-xs leading-5 text-muted">
-              {{ text('核验 18 位统一社会信用代码与境外 AEO 资质编码。', 'Validates 18-char domestic credit code and overseas AEO entity.') }}
+              {{ requiresFreightInsurance ? text('当前条款需在 04 区填报运保费。', 'Freight & insurance required in Section 04.') : text('CIF/CFR 条款已含主运费。', 'Main freight included in trade term.') }}
             </p>
           </div>
+        </div>
+      </section>
 
-          <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
-            <UFormField :label="text('境内收发货人信用代码', 'Domestic credit code (18 chars)')" required :error="fieldErrors.domesticCode">
-              <UInput v-model="form.domesticCode" class="w-full font-mono text-xs" placeholder="91310115MA1K..." />
-            </UFormField>
-            <UFormField
-              :label="text('境内收发货人名称', 'Domestic entity name')"
-              required
-              :error="fieldErrors.domesticName"
-              class="2xl:col-span-2"
-            >
-              <UInput v-model="form.domesticName" class="w-full" />
-            </UFormField>
-
-            <UFormField :label="text('境外 AEO 编码', 'Overseas AEO code')">
-              <UInput v-model="form.overseasAeo" class="w-full font-mono text-xs" />
-            </UFormField>
-            <UFormField
-              :label="text('境外收发货人名称', 'Overseas entity name')"
-              required
-              :error="fieldErrors.overseasName"
-              class="2xl:col-span-2"
-            >
-              <UInput v-model="form.overseasName" class="w-full" />
-            </UFormField>
-
-            <UFormField :label="text('消费使用 / 生产销售单位', 'Consumer / producer')">
-              <UInput v-model="form.consumerName" class="w-full" />
-            </UFormField>
-            <UFormField :label="text('申报单位名称', 'Customs broker')">
-              <UInput v-model="form.brokerName" class="w-full" />
-            </UFormField>
-            <UFormField :label="text('联系专员 / 电话', 'Contact phone')" required :error="fieldErrors.contactPhone">
-              <div class="flex gap-2">
-                <UInput v-model="form.contactName" class="w-24 shrink-0" :placeholder="text('姓名', 'Name')" />
-                <UInput v-model="form.contactPhone" class="min-w-0 flex-1 font-mono text-xs" :placeholder="text('联系电话', 'Phone')" />
-              </div>
-            </UFormField>
+      <!-- 02 · Parties -->
+      <section :id="sectionIds.parties" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs font-semibold text-primary">02</span>
+            <h3 class="text-sm font-semibold text-highlighted">
+              {{ text('收发货人与申报单位', 'Parties & declarant') }}
+            </h3>
           </div>
-        </section>
+          <p class="mt-0.5 text-xs text-muted">
+            {{ text('核验 18 位统一社会信用代码与境外 AEO 资质编码。', 'Validates 18-char domestic credit code and overseas AEO entity.') }}
+          </p>
+        </div>
 
-        <!-- 03 · Transport & Packaging -->
-        <section :id="sectionIds.transport" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <div class="space-y-2">
+        <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+          <UFormField :label="text('境内收发货人信用代码', 'Domestic credit code (18 chars)')" required :error="fieldErrors.domesticCode">
+            <UInput v-model="form.domesticCode" class="w-full font-mono text-xs" placeholder="91310115MA1K..." />
+          </UFormField>
+          <UFormField
+            :label="text('境内收发货人名称', 'Domestic entity name')"
+            required
+            :error="fieldErrors.domesticName"
+            class="lg:col-span-2"
+          >
+            <UInput v-model="form.domesticName" class="w-full" />
+          </UFormField>
+
+          <UFormField :label="text('境外 AEO 编码', 'Overseas AEO code')">
+            <UInput v-model="form.overseasAeo" class="w-full font-mono text-xs" />
+          </UFormField>
+          <UFormField
+            :label="text('境外收发货人名称', 'Overseas entity name')"
+            required
+            :error="fieldErrors.overseasName"
+            class="lg:col-span-2"
+          >
+            <UInput v-model="form.overseasName" class="w-full" />
+          </UFormField>
+
+          <UFormField :label="text('消费使用 / 生产销售单位', 'Consumer / producer')">
+            <UInput v-model="form.consumerName" class="w-full" />
+          </UFormField>
+          <UFormField :label="text('申报单位名称', 'Customs broker')">
+            <UInput v-model="form.brokerName" class="w-full" />
+          </UFormField>
+          <UFormField :label="text('联系专员 / 电话', 'Contact phone')" required :error="fieldErrors.contactPhone">
+            <div class="flex gap-2">
+              <UInput v-model="form.contactName" class="w-24 shrink-0" :placeholder="text('姓名', 'Name')" />
+              <UInput v-model="form.contactPhone" class="min-w-0 flex-1 font-mono text-xs" :placeholder="text('联系电话', 'Phone')" />
+            </div>
+          </UFormField>
+        </div>
+      </section>
+
+      <!-- 03 · Transport & Packaging -->
+      <section :id="sectionIds.transport" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
             <div class="flex items-center gap-2">
               <span class="font-mono text-xs font-semibold text-primary">03</span>
               <h3 class="text-sm font-semibold text-highlighted">
                 {{ text('运输、包装与集装箱', 'Transport & packaging') }}
               </h3>
             </div>
-            <p class="text-xs leading-5 text-muted">
+            <p class="mt-0.5 text-xs text-muted">
               {{ text('含毛重/净重实时交叉约束与 ISO 集装箱号动态管理。', 'Live gross/net weight cross-check and dynamic ISO containers.') }}
             </p>
-            <UToggleGroup
-              :model-value="form.transportMode"
-              :items="[
-                { value: 'sea', icon: 'i-lucide-ship', label: text('水路', 'Sea') },
-                { value: 'air', icon: 'i-lucide-plane', label: text('航空', 'Air') },
-                { value: 'road', icon: 'i-lucide-truck', label: text('公路', 'Road') }
-              ]"
-              size="xs"
-              color="neutral"
-              active-color="neutral"
-              active-variant="outline"
-              class="gap-0.5 rounded-md bg-muted p-0.5"
-              @update:model-value="(v) => { if (v === 'sea' || v === 'air' || v === 'road') form.transportMode = v }"
-            />
           </div>
+          <UToggleGroup
+            :model-value="form.transportMode"
+            :items="[
+              { value: 'sea', icon: 'i-lucide-ship', label: text('水路', 'Sea') },
+              { value: 'air', icon: 'i-lucide-plane', label: text('航空', 'Air') },
+              { value: 'road', icon: 'i-lucide-truck', label: text('公路', 'Road') }
+            ]"
+            size="xs"
+            color="neutral"
+            active-color="neutral"
+            active-variant="outline"
+            class="gap-0.5 rounded-md bg-muted p-0.5"
+            @update:model-value="(v) => { if (v === 'sea' || v === 'air' || v === 'road') form.transportMode = v }"
+          />
+        </div>
 
-          <div class="space-y-4">
-            <UAlert
-              v-if="weightCrossError"
-              color="error"
-              variant="soft"
-              icon="i-lucide-scale"
-              :title="weightCrossError"
-            />
+        <div class="space-y-4">
+          <UAlert
+            v-if="weightCrossError"
+            color="error"
+            variant="soft"
+            icon="i-lucide-scale"
+            :title="weightCrossError"
+          />
 
-            <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-4">
-              <UFormField
-                :label="text('运输工具及航次号', 'Vessel / Voyage')"
-                required
-                :error="fieldErrors.vesselVoyage"
-                class="sm:col-span-2"
-              >
-                <UInput v-model="form.vesselVoyage" class="w-full font-mono text-xs" />
-              </UFormField>
-              <UFormField :label="text('提运单号 (B/L)', 'Bill of lading')" required :error="fieldErrors.billNo">
-                <UInput v-model="form.billNo" class="w-full font-mono text-xs" />
-              </UFormField>
-              <UFormField :label="text('启运国 / 抵运国', 'Origin / Destination')" required :error="fieldErrors.originCountry">
-                <UInput v-model="form.originCountry" class="w-full" />
-              </UFormField>
+          <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <UFormField
+              :label="text('运输工具及航次号', 'Vessel / Voyage')"
+              required
+              :error="fieldErrors.vesselVoyage"
+              class="sm:col-span-2"
+            >
+              <UInput v-model="form.vesselVoyage" class="w-full font-mono text-xs" />
+            </UFormField>
+            <UFormField :label="text('提运单号 (B/L)', 'Bill of lading')" required :error="fieldErrors.billNo">
+              <UInput v-model="form.billNo" class="w-full font-mono text-xs" />
+            </UFormField>
+            <UFormField :label="text('启运国 / 抵运国', 'Origin / Destination')" required :error="fieldErrors.originCountry">
+              <UInput v-model="form.originCountry" class="w-full" />
+            </UFormField>
 
-              <UFormField :label="text('经停港', 'Port of call')">
-                <UInput v-model="form.stopoverPort" class="w-full" />
-              </UFormField>
-              <UFormField :label="text('包装种类', 'Package type')">
-                <UInput v-model="form.packageType" class="w-full" />
-              </UFormField>
-              <UFormField :label="text('总件数', 'Packages')" required :error="fieldErrors.packagesCount">
+            <UFormField :label="text('经停港', 'Port of call')">
+              <UInput v-model="form.stopoverPort" class="w-full" />
+            </UFormField>
+            <UFormField :label="text('包装种类', 'Package type')">
+              <UInput v-model="form.packageType" class="w-full" />
+            </UFormField>
+            <UFormField :label="text('总件数', 'Packages')" required :error="fieldErrors.packagesCount">
+              <UInput
+                v-model.number="form.packagesCount"
+                type="number"
+                min="1"
+                class="w-full tabular-nums"
+              />
+            </UFormField>
+            <div class="grid grid-cols-2 gap-2">
+              <UFormField :label="text('毛重 (KG)', 'Gross (KG)')" required :error="fieldErrors.grossWeight">
                 <UInput
-                  v-model.number="form.packagesCount"
+                  v-model.number="form.grossWeight"
                   type="number"
-                  min="1"
+                  min="0"
+                  step="0.01"
                   class="w-full tabular-nums"
                 />
               </UFormField>
-              <div class="grid grid-cols-2 gap-2">
-                <UFormField :label="text('毛重 (KG)', 'Gross (KG)')" required :error="fieldErrors.grossWeight">
-                  <UInput
-                    v-model.number="form.grossWeight"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="w-full tabular-nums"
-                  />
-                </UFormField>
-                <UFormField :label="text('净重 (KG)', 'Net (KG)')" required :error="fieldErrors.netWeight || weightCrossError">
-                  <UInput
-                    v-model.number="form.netWeight"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="w-full tabular-nums"
-                  />
-                </UFormField>
-              </div>
+              <UFormField :label="text('净重 (KG)', 'Net (KG)')" required :error="fieldErrors.netWeight || weightCrossError">
+                <UInput
+                  v-model.number="form.netWeight"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="w-full tabular-nums"
+                />
+              </UFormField>
             </div>
+          </div>
 
-            <div class="rounded-lg border border-default bg-muted/20 p-3">
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-highlighted">
-                  {{ text('集装箱箱号清单', 'Container list') }}
-                  <span class="ms-1 text-muted tabular-nums">({{ form.containers.length }})</span>
-                </span>
+          <div class="rounded-lg border border-default bg-muted/20 p-3">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-highlighted">
+                {{ text('集装箱箱号清单', 'Container list') }}
+                <span class="ms-1 text-muted tabular-nums">({{ form.containers.length }})</span>
+              </span>
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-plus"
+                :label="text('添加集装箱', 'Add container')"
+                @click="addContainer"
+              />
+            </div>
+            <div v-if="form.containers.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                v-for="(box, idx) in form.containers"
+                :key="idx"
+                class="flex items-center gap-1.5 rounded-md border border-default bg-default p-1.5"
+              >
+                <UInput
+                  v-model="box.containerNo"
+                  size="xs"
+                  class="min-w-0 flex-1 font-mono"
+                  placeholder="CSNU7248190"
+                />
+                <USelect
+                  v-model="box.spec"
+                  size="xs"
+                  :items="['20GP', '40GP', '40HQ']"
+                  class="w-20 shrink-0"
+                />
                 <UButton
                   size="xs"
                   color="neutral"
-                  variant="outline"
-                  icon="i-lucide-plus"
-                  :label="text('添加集装箱', 'Add container')"
-                  @click="addContainer"
+                  variant="ghost"
+                  icon="i-lucide-x"
+                  square
+                  :aria-label="text('移除集装箱', 'Remove container')"
+                  @click="removeContainer(idx)"
                 />
               </div>
-              <div v-if="form.containers.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <div
-                  v-for="(box, idx) in form.containers"
-                  :key="idx"
-                  class="flex items-center gap-1.5 rounded-md border border-default bg-default p-1.5"
-                >
-                  <UInput
-                    v-model="box.containerNo"
-                    size="xs"
-                    class="min-w-0 flex-1 font-mono"
-                    placeholder="CSNU7248190"
-                  />
-                  <USelect
-                    v-model="box.spec"
-                    size="xs"
-                    :items="['20GP', '40GP', '40HQ']"
-                    class="w-20 shrink-0"
-                  />
-                  <UButton
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    icon="i-lucide-x"
-                    square
-                    :aria-label="text('移除集装箱', 'Remove container')"
-                    @click="removeContainer(idx)"
-                  />
-                </div>
-              </div>
-              <p v-else class="text-xs text-muted">
-                {{ text('散货或空运无需填写集装箱号。', 'Optional for LCL / air freight.') }}
-              </p>
             </div>
+            <p v-else class="text-xs text-muted">
+              {{ text('散货或空运无需填写集装箱号。', 'Optional for LCL / air freight.') }}
+            </p>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <!-- 04 · Fees, Documents & Compliance -->
-        <section :id="sectionIds.fees" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <div class="space-y-2">
-            <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-semibold text-primary">04</span>
-              <h3 class="text-sm font-semibold text-highlighted">
-                {{ text('费用、单证与声明', 'Fees & declarations') }}
-              </h3>
+      <!-- 04 · Fees, Documents & Compliance -->
+      <section :id="sectionIds.fees" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs font-semibold text-primary">04</span>
+            <h3 class="text-sm font-semibold text-highlighted">
+              {{ text('费用、单证与声明', 'Fees & declarations') }}
+            </h3>
+          </div>
+          <p class="mt-0.5 text-xs text-muted">
+            {{ text('核对杂费及随附单证，确认价格影响与特许权使用费。', 'Term-driven fees, attached documents and compliance switches.') }}
+          </p>
+        </div>
+
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <UFormField
+              :label="`${text('运费', 'Freight')} (${form.currency})`"
+              :required="requiresFreightInsurance"
+              :error="fieldErrors.freight"
+            >
+              <UInput
+                v-model.number="form.freight"
+                type="number"
+                min="0"
+                step="0.01"
+                class="w-full tabular-nums"
+              />
+            </UFormField>
+            <UFormField
+              :label="`${text('保费', 'Insurance')} (${form.currency})`"
+              :required="requiresFreightInsurance"
+              :error="fieldErrors.insurance"
+            >
+              <UInput
+                v-model.number="form.insurance"
+                type="number"
+                min="0"
+                step="0.01"
+                class="w-full tabular-nums"
+              />
+            </UFormField>
+            <UFormField :label="`${text('杂费', 'Misc fee')} (${form.currency})`">
+              <UInput
+                v-model.number="form.otherFee"
+                type="number"
+                min="0"
+                step="0.01"
+                class="w-full tabular-nums"
+              />
+            </UFormField>
+          </div>
+
+          <UFormField :label="text('随附单证（多选）', 'Attached documents')" required :error="fieldErrors.attachedDocs">
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="doc in docOptions"
+                :key="doc"
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
+                :class="form.attachedDocs.includes(doc)
+                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  : 'border-default bg-default text-muted hover:text-highlighted'"
+                @click="toggleDoc(doc)"
+              >
+                <UIcon :name="form.attachedDocs.includes(doc) ? 'i-lucide-check' : 'i-lucide-plus'" class="size-3.5" />
+                <span>{{ doc }}</span>
+              </button>
             </div>
-            <p class="text-xs leading-5 text-muted">
-              {{ text('核对杂费及随附单证，确认价格影响与特许权使用费。', 'Term-driven fees, attached documents and compliance switches.') }}
+          </UFormField>
+
+          <div class="grid grid-cols-1 gap-3 rounded-lg border border-default bg-muted/20 p-3 sm:grid-cols-3">
+            <USwitch v-model="form.specialRelation" :label="text('存在特殊关系', 'Special relationship')" size="sm" />
+            <USwitch v-model="form.priceInfluence" :label="text('价格受影响确认', 'Price influence')" size="sm" />
+            <USwitch v-model="form.royaltyConfirm" :label="text('支付特许权使用费', 'Royalty payment')" size="sm" />
+          </div>
+
+          <UFormField :label="text('标记唛码及备注', 'Shipping marks & remarks')">
+            <UTextarea v-model="form.marksAndNotes" :rows="2" class="w-full" />
+          </UFormField>
+        </div>
+      </section>
+
+      <!-- 05 · Full-Width Commodity Ledger -->
+      <section :id="sectionIds.items" class="min-w-0 space-y-4 px-5 py-6 sm:px-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-semibold text-primary">05</span>
+              <h3 class="text-sm font-semibold text-highlighted">
+                {{ text('商品项申报明细表', 'Commodity declaration ledger') }}
+              </h3>
+              <UBadge
+                color="neutral"
+                variant="subtle"
+                size="xs"
+                class="tabular-nums"
+              >
+                {{ form.items.length }} {{ text('项', 'items') }}
+              </UBadge>
+            </div>
+            <p class="mt-0.5 text-xs text-muted">
+              {{ text('支持快速预制商品插入、行复制与实时货值/税费/净重对账。', 'Preset quick-add, row duplication, live totals, tax & weight reconciliation.') }}
             </p>
           </div>
 
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <UFormField
-                :label="`${text('运费', 'Freight')} (${form.currency})`"
-                :required="requiresFreightInsurance"
-                :error="fieldErrors.freight"
-              >
-                <UInput
-                  v-model.number="form.freight"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="w-full tabular-nums"
-                />
-              </UFormField>
-              <UFormField
-                :label="`${text('保费', 'Insurance')} (${form.currency})`"
-                :required="requiresFreightInsurance"
-                :error="fieldErrors.insurance"
-              >
-                <UInput
-                  v-model.number="form.insurance"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="w-full tabular-nums"
-                />
-              </UFormField>
-              <UFormField :label="`${text('杂费', 'Misc fee')} (${form.currency})`">
-                <UInput
-                  v-model.number="form.otherFee"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="w-full tabular-nums"
-                />
-              </UFormField>
-            </div>
-
-            <UFormField :label="text('随附单证（多选）', 'Attached documents')" required :error="fieldErrors.attachedDocs">
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="doc in docOptions"
-                  :key="doc"
-                  type="button"
-                  class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
-                  :class="form.attachedDocs.includes(doc)
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-default bg-default text-muted hover:text-highlighted'"
-                  @click="toggleDoc(doc)"
-                >
-                  <UIcon :name="form.attachedDocs.includes(doc) ? 'i-lucide-check' : 'i-lucide-plus'" class="size-3.5" />
-                  <span>{{ doc }}</span>
-                </button>
-              </div>
-            </UFormField>
-
-            <div class="grid grid-cols-1 gap-3 rounded-lg border border-default bg-muted/20 p-3 sm:grid-cols-3">
-              <USwitch v-model="form.specialRelation" :label="text('存在特殊关系', 'Special relationship')" size="sm" />
-              <USwitch v-model="form.priceInfluence" :label="text('价格受影响确认', 'Price influence')" size="sm" />
-              <USwitch v-model="form.royaltyConfirm" :label="text('支付特许权使用费', 'Royalty payment')" size="sm" />
-            </div>
-
-            <UFormField :label="text('标记唛码及备注', 'Shipping marks & remarks')">
-              <UTextarea v-model="form.marksAndNotes" :rows="2" class="w-full" />
-            </UFormField>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="soft"
+              icon="i-lucide-cpu"
+              :label="text('+ 芯片元件', '+ IC sample')"
+              @click="addCommodityRow('ic')"
+            />
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="soft"
+              icon="i-lucide-microscope"
+              :label="text('+ 光学探头', '+ Optical sample')"
+              @click="addCommodityRow('sensor')"
+            />
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              icon="i-lucide-plus"
+              :label="text('新增空行', 'Add row')"
+              @click="addCommodityRow()"
+            />
           </div>
-        </section>
+        </div>
 
-        <!-- 05 · Full-Width Commodity Ledger -->
-        <section :id="sectionIds.items" class="min-w-0 space-y-4 px-5 py-6 sm:px-6">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="font-mono text-xs font-semibold text-primary">05</span>
-                <h3 class="text-sm font-semibold text-highlighted">
-                  {{ text('商品项申报明细表', 'Commodity declaration ledger') }}
-                </h3>
-                <UBadge
-                  color="neutral"
-                  variant="subtle"
-                  size="xs"
-                  class="tabular-nums"
-                >
-                  {{ form.items.length }} {{ text('项', 'items') }}
-                </UBadge>
-              </div>
-              <p class="mt-0.5 text-xs text-muted">
-                {{ text('支持快速预制商品插入、行复制与实时货值/税费/净重对账。', 'Preset quick-add, row duplication, live totals, tax & weight reconciliation.') }}
-              </p>
-            </div>
+        <UAlert
+          v-if="fieldErrors.items"
+          color="error"
+          variant="soft"
+          :title="fieldErrors.items"
+        />
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="soft"
-                icon="i-lucide-cpu"
-                :label="text('+ 芯片元件', '+ IC sample')"
-                @click="addCommodityRow('ic')"
-              />
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="soft"
-                icon="i-lucide-microscope"
-                :label="text('+ 光学探头', '+ Optical sample')"
-                @click="addCommodityRow('sensor')"
-              />
-              <UButton
-                size="xs"
-                color="primary"
-                variant="soft"
-                icon="i-lucide-plus"
-                :label="text('新增空行', 'Add row')"
-                @click="addCommodityRow()"
-              />
-            </div>
+        <ProScrollArea class="w-full min-w-0 rounded-lg border border-default">
+          <table class="min-w-[1040px] w-full border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-default bg-muted/40 text-left text-muted">
+                <th class="w-10 px-3 py-2.5 font-medium">
+                  #
+                </th>
+                <th class="w-36 px-2.5 py-2.5 font-medium">
+                  {{ text('HS 编码（10位）', 'HS code') }}
+                </th>
+                <th class="min-w-48 px-2.5 py-2.5 font-medium">
+                  {{ text('商品名称与规格', 'Description & spec') }}
+                </th>
+                <th class="w-28 px-2.5 py-2.5 font-medium">
+                  {{ text('数量 / 单位', 'Qty / Unit') }}
+                </th>
+                <th class="w-24 px-2.5 py-2.5 text-end font-medium">
+                  {{ text('单价', 'Unit price') }}
+                </th>
+                <th class="w-28 px-2.5 py-2.5 text-end font-medium">
+                  {{ text('总价', 'Amount') }}
+                </th>
+                <th class="w-24 px-2.5 py-2.5 text-end font-medium">
+                  {{ text('净重 (KG)', 'Net KG') }}
+                </th>
+                <th class="w-24 px-2.5 py-2.5 font-medium">
+                  {{ text('原产国', 'Origin') }}
+                </th>
+                <th class="w-28 px-2.5 py-2.5 font-medium">
+                  {{ text('征免', 'Duty mode') }}
+                </th>
+                <th class="w-20 px-2.5 py-2.5 text-end font-medium">
+                  {{ text('操作', 'Act') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-default">
+              <tr v-for="(item, idx) in form.items" :key="item.id" class="align-top hover:bg-muted/25">
+                <td class="px-3 py-3 font-mono text-muted tabular-nums">
+                  {{ idx + 1 }}
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <UInput
+                    v-model="item.hsCode"
+                    size="xs"
+                    class="w-full font-mono"
+                    :color="fieldErrors[`item_${idx}_hsCode`] ? 'error' : 'neutral'"
+                    placeholder="8542319000"
+                  />
+                  <p v-if="fieldErrors[`item_${idx}_hsCode`]" class="mt-0.5 text-[10px] text-error">
+                    {{ fieldErrors[`item_${idx}_hsCode`] }}
+                  </p>
+                </td>
+                <td class="space-y-1 px-2.5 py-2.5">
+                  <UInput
+                    v-model="item.name"
+                    size="xs"
+                    class="w-full"
+                    :color="fieldErrors[`item_${idx}_name`] ? 'error' : 'neutral'"
+                    :placeholder="text('商品中文名称', 'Commodity name')"
+                  />
+                  <UInput
+                    v-model="item.spec"
+                    size="xs"
+                    class="w-full text-muted"
+                    :placeholder="text('规格型号要素', 'Specification')"
+                  />
+                </td>
+                <td class="space-y-1 px-2.5 py-2.5">
+                  <UInput
+                    v-model.number="item.qty"
+                    type="number"
+                    min="0"
+                    size="xs"
+                    class="w-full tabular-nums"
+                  />
+                  <UInput v-model="item.unit" size="xs" class="w-full" />
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <UInput
+                    v-model.number="item.unitPrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    size="xs"
+                    class="w-full text-end tabular-nums"
+                  />
+                </td>
+                <td class="px-2.5 py-3 text-end font-semibold text-highlighted tabular-nums">
+                  {{ form.currency }} {{ number(item.qty * item.unitPrice, { maximumFractionDigits: 2 }) }}
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <UInput
+                    v-model.number="item.netWeight"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    size="xs"
+                    class="w-full text-end tabular-nums"
+                  />
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <UInput v-model="item.origin" size="xs" class="w-full" />
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <USelect
+                    v-model="item.dutyMode"
+                    size="xs"
+                    :items="['照章征税', '全免', '保证金']"
+                    class="w-full"
+                  />
+                </td>
+                <td class="px-2.5 py-2.5 text-end">
+                  <div class="inline-flex items-center gap-0.5">
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      icon="i-lucide-copy"
+                      square
+                      :aria-label="text('复制行', 'Duplicate row')"
+                      @click="duplicateCommodityRow(item)"
+                    />
+                    <UButton
+                      size="xs"
+                      color="error"
+                      variant="ghost"
+                      icon="i-lucide-trash-2"
+                      square
+                      :aria-label="text('删除行', 'Remove row')"
+                      @click="removeCommodityRow(idx)"
+                    />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </ProScrollArea>
+
+        <!-- Weight & Value Reconciliation Summary -->
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-muted/25 px-4 py-3 text-xs tabular-nums">
+          <div class="flex flex-wrap items-center gap-4">
+            <span>{{ text('明细项数', 'Lines') }}: <strong class="font-semibold text-highlighted">{{ form.items.length }}</strong></span>
+            <span>{{ text('明细合计净重', 'Items net weight') }}: <strong class="font-semibold text-highlighted">{{ itemsTotalNetWeight }} KG</strong></span>
+            <UBadge
+              v-if="form.netWeight !== null"
+              :color="Math.abs(itemsWeightDiff) < 0.01 ? 'success' : 'warning'"
+              variant="soft"
+              size="xs"
+            >
+              {{ Math.abs(itemsWeightDiff) < 0.01 ? text('净重与单头一致', 'Matches header net weight') : `${text('与表头差', 'Diff')}: ${itemsWeightDiff > 0 ? `+${itemsWeightDiff}` : itemsWeightDiff} KG` }}
+            </UBadge>
+            <UButton
+              v-if="Math.abs(itemsWeightDiff) >= 0.01"
+              size="xs"
+              color="warning"
+              variant="outline"
+              icon="i-lucide-refresh-cw"
+              :label="text('同步至单头净重', 'Sync to header')"
+              @click="syncHeaderNetWeight"
+            />
           </div>
 
-          <UAlert
-            v-if="fieldErrors.items"
-            color="error"
-            variant="soft"
-            :title="fieldErrors.items"
-          />
-
-          <ProScrollArea class="rounded-lg border border-default">
-            <table class="min-w-[1040px] w-full border-collapse text-xs">
-              <thead>
-                <tr class="border-b border-default bg-muted/40 text-left text-muted">
-                  <th class="w-10 px-3 py-2.5 font-medium">
-                    #
-                  </th>
-                  <th class="w-36 px-2.5 py-2.5 font-medium">
-                    {{ text('HS 编码（10位）', 'HS code') }}
-                  </th>
-                  <th class="min-w-48 px-2.5 py-2.5 font-medium">
-                    {{ text('商品名称与规格', 'Description & spec') }}
-                  </th>
-                  <th class="w-28 px-2.5 py-2.5 font-medium">
-                    {{ text('数量 / 单位', 'Qty / Unit') }}
-                  </th>
-                  <th class="w-24 px-2.5 py-2.5 text-end font-medium">
-                    {{ text('单价', 'Unit price') }}
-                  </th>
-                  <th class="w-28 px-2.5 py-2.5 text-end font-medium">
-                    {{ text('总价', 'Amount') }}
-                  </th>
-                  <th class="w-24 px-2.5 py-2.5 text-end font-medium">
-                    {{ text('净重 (KG)', 'Net KG') }}
-                  </th>
-                  <th class="w-24 px-2.5 py-2.5 font-medium">
-                    {{ text('原产国', 'Origin') }}
-                  </th>
-                  <th class="w-28 px-2.5 py-2.5 font-medium">
-                    {{ text('征免', 'Duty mode') }}
-                  </th>
-                  <th class="w-20 px-2.5 py-2.5 text-end font-medium">
-                    {{ text('操作', 'Act') }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-default">
-                <tr v-for="(item, idx) in form.items" :key="item.id" class="align-top hover:bg-muted/25">
-                  <td class="px-3 py-3 font-mono text-muted tabular-nums">
-                    {{ idx + 1 }}
-                  </td>
-                  <td class="px-2.5 py-2.5">
-                    <UInput
-                      v-model="item.hsCode"
-                      size="xs"
-                      class="w-full font-mono"
-                      :color="fieldErrors[`item_${idx}_hsCode`] ? 'error' : 'neutral'"
-                      placeholder="8542319000"
-                    />
-                    <p v-if="fieldErrors[`item_${idx}_hsCode`]" class="mt-0.5 text-[10px] text-error">
-                      {{ fieldErrors[`item_${idx}_hsCode`] }}
-                    </p>
-                  </td>
-                  <td class="space-y-1 px-2.5 py-2.5">
-                    <UInput
-                      v-model="item.name"
-                      size="xs"
-                      class="w-full"
-                      :color="fieldErrors[`item_${idx}_name`] ? 'error' : 'neutral'"
-                      :placeholder="text('商品中文名称', 'Commodity name')"
-                    />
-                    <UInput
-                      v-model="item.spec"
-                      size="xs"
-                      class="w-full text-muted"
-                      :placeholder="text('规格型号要素', 'Specification')"
-                    />
-                  </td>
-                  <td class="space-y-1 px-2.5 py-2.5">
-                    <UInput
-                      v-model.number="item.qty"
-                      type="number"
-                      min="0"
-                      size="xs"
-                      class="w-full tabular-nums"
-                    />
-                    <UInput v-model="item.unit" size="xs" class="w-full" />
-                  </td>
-                  <td class="px-2.5 py-2.5">
-                    <UInput
-                      v-model.number="item.unitPrice"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      size="xs"
-                      class="w-full text-end tabular-nums"
-                    />
-                  </td>
-                  <td class="px-2.5 py-3 text-end font-semibold text-highlighted tabular-nums">
-                    {{ form.currency }} {{ number(item.qty * item.unitPrice, { maximumFractionDigits: 2 }) }}
-                  </td>
-                  <td class="px-2.5 py-2.5">
-                    <UInput
-                      v-model.number="item.netWeight"
-                      type="number"
-                      min="0"
-                      step="0.1"
-                      size="xs"
-                      class="w-full text-end tabular-nums"
-                    />
-                  </td>
-                  <td class="px-2.5 py-2.5">
-                    <UInput v-model="item.origin" size="xs" class="w-full" />
-                  </td>
-                  <td class="px-2.5 py-2.5">
-                    <USelect
-                      v-model="item.dutyMode"
-                      size="xs"
-                      :items="['照章征税', '全免', '保证金']"
-                      class="w-full"
-                    />
-                  </td>
-                  <td class="px-2.5 py-2.5 text-end">
-                    <div class="inline-flex items-center gap-0.5">
-                      <UButton
-                        size="xs"
-                        color="neutral"
-                        variant="ghost"
-                        icon="i-lucide-copy"
-                        square
-                        :aria-label="text('复制行', 'Duplicate row')"
-                        @click="duplicateCommodityRow(item)"
-                      />
-                      <UButton
-                        size="xs"
-                        color="error"
-                        variant="ghost"
-                        icon="i-lucide-trash-2"
-                        square
-                        :aria-label="text('删除行', 'Remove row')"
-                        @click="removeCommodityRow(idx)"
-                      />
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </ProScrollArea>
-
-          <!-- Weight & Value Reconciliation Summary -->
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-muted/25 px-4 py-3 text-xs tabular-nums">
-            <div class="flex flex-wrap items-center gap-4">
-              <span>{{ text('明细项数', 'Lines') }}: <strong class="font-semibold text-highlighted">{{ form.items.length }}</strong></span>
-              <span>{{ text('明细合计净重', 'Items net weight') }}: <strong class="font-semibold text-highlighted">{{ itemsTotalNetWeight }} KG</strong></span>
-              <UBadge
-                v-if="form.netWeight !== null"
-                :color="Math.abs(itemsWeightDiff) < 0.01 ? 'success' : 'warning'"
-                variant="soft"
-                size="xs"
-              >
-                {{ Math.abs(itemsWeightDiff) < 0.01 ? text('净重与单头一致', 'Matches header net weight') : `${text('与表头差', 'Diff')}: ${itemsWeightDiff > 0 ? `+${itemsWeightDiff}` : itemsWeightDiff} KG` }}
-              </UBadge>
-              <UButton
-                v-if="Math.abs(itemsWeightDiff) >= 0.01"
-                size="xs"
-                color="warning"
-                variant="outline"
-                icon="i-lucide-refresh-cw"
-                :label="text('同步至单头净重', 'Sync to header')"
-                @click="syncHeaderNetWeight"
-              />
-            </div>
-
-            <div class="flex flex-wrap items-center gap-4">
-              <span>{{ text('原币货值合计', 'Goods total') }}: <strong class="font-semibold text-highlighted">{{ form.currency }} {{ number(itemsTotalAmount, { maximumFractionDigits: 2 }) }}</strong></span>
-              <span>{{ text('预估综合税额', 'Est. duty & VAT') }}: <strong class="font-semibold text-primary">¥{{ number(estimatedTaxTotal, { maximumFractionDigits: 0 }) }}</strong></span>
-            </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span>{{ text('原币货值合计', 'Goods total') }}: <strong class="font-semibold text-highlighted">{{ form.currency }} {{ number(itemsTotalAmount, { maximumFractionDigits: 2 }) }}</strong></span>
+            <span>{{ text('预估综合税额', 'Est. duty & VAT') }}: <strong class="font-semibold text-primary">¥{{ number(estimatedTaxTotal, { maximumFractionDigits: 0 }) }}</strong></span>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
 
     <!-- Submission Receipt Modal -->

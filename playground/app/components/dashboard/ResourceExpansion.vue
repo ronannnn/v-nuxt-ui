@@ -5,6 +5,10 @@ const props = defineProps<{
   row: DemoRow
   config: AdminResource
   valueLabel: (key: string, value: any) => string
+  showHistoryButton?: boolean
+}>()
+const emit = defineEmits<{
+  history: [row: DemoRow]
 }>()
 const { text, locale } = useLibraryLocale()
 const date = (value: string) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
@@ -64,15 +68,27 @@ const recordFields = computed(() => [
         </dl>
       </section>
     </div>
-    <dl v-else class="mt-3 grid gap-5 rounded-(--ui-radius) border border-default p-4 @md:grid-cols-3">
-      <div v-for="field in recordFields" :key="field.label" class="flex min-w-0 flex-col gap-1">
-        <dt class="text-xs leading-4 text-muted">
-          {{ field.label }}
-        </dt>
-        <dd class="break-words text-sm font-medium leading-5 text-highlighted">
-          {{ field.value }}
-        </dd>
+    <div v-else class="mt-3 space-y-3 rounded-(--ui-radius) border border-default p-4">
+      <dl class="grid gap-5 @md:grid-cols-3">
+        <div v-for="field in recordFields" :key="field.label" class="flex min-w-0 flex-col gap-1">
+          <dt class="text-xs leading-4 text-muted">
+            {{ field.label }}
+          </dt>
+          <dd class="break-words text-sm font-medium leading-5 text-highlighted">
+            {{ field.value }}
+          </dd>
+        </div>
+      </dl>
+      <div v-if="showHistoryButton" class="flex items-center justify-end border-t border-default pt-3">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-history"
+          :label="text('查看完整变更历史', 'View full change history')"
+          @click="emit('history', row)"
+        />
       </div>
-    </dl>
+    </div>
   </div>
 </template>

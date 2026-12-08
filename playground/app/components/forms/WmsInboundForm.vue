@@ -422,8 +422,8 @@ const primaryButtonLabel = computed(() => {
   <div
     :class="
       standalone
-        ? 'flex min-h-0 flex-1 flex-col overflow-hidden bg-default'
-        : 'flex flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xs'
+        ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-default'
+        : 'flex min-w-0 flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xs'
     "
   >
     <!-- Top Document Command Header -->
@@ -541,570 +541,523 @@ const primaryButtonLabel = computed(() => {
       </div>
     </div>
 
-    <!-- Split Workbench Body -->
-    <div class="flex min-h-0 flex-1">
-      <!-- Left Quiet Structural Rail -->
-      <aside
-        class="hidden w-64 shrink-0 flex-col justify-between gap-6 border-e border-default bg-muted/20 p-5 xl:flex"
-        :class="!standalone && 'sticky top-4 self-start'"
-      >
-        <div class="space-y-5">
-          <div>
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-highlighted">{{ text('作业单完备度', 'Task readiness') }}</span>
-              <span class="font-semibold text-primary tabular-nums">{{ completionPct }}%</span>
-            </div>
-            <UProgress :model-value="completionPct" size="sm" class="mt-2" />
-          </div>
-
-          <nav :aria-label="text('入库单分区导航', 'Inbound sections')" class="relative space-y-1">
-            <button
-              v-for="sec in sectionStats"
-              :key="sec.id"
-              type="button"
-              class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-default"
-              @click="scrollToSection(sec.id)"
+    <!-- Compact Top Anchor & Live Warehouse Telemetry Bar -->
+    <div class="flex shrink-0 flex-col gap-2.5 border-b border-default bg-muted/20 px-4 py-2.5 sm:px-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <nav :aria-label="text('入库单分区导航', 'Inbound sections')" class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="sec in sectionStats"
+            :key="sec.id"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-default/80 bg-default px-2.5 py-1 text-xs transition-colors hover:border-accented"
+            @click="scrollToSection(sec.id)"
+          >
+            <span
+              class="flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold tabular-nums"
+              :class="
+                sec.errors > 0
+                  ? 'bg-error/15 text-error'
+                  : sec.done === sec.total
+                    ? 'bg-success/15 text-success'
+                    : 'bg-muted text-muted'
+              "
             >
-              <span class="flex min-w-0 items-center gap-2">
-                <span
-                  class="flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold tabular-nums"
-                  :class="
-                    sec.errors > 0
-                      ? 'bg-error/15 text-error'
-                      : sec.done === sec.total
-                        ? 'bg-success/15 text-success'
-                        : 'bg-muted text-muted'
-                  "
-                >
-                  {{ sec.step }}
-                </span>
-                <span class="truncate font-medium text-highlighted">{{ sec.label }}</span>
-              </span>
-              <UBadge
-                v-if="sec.errors > 0"
-                color="error"
-                variant="solid"
-                size="xs"
-                class="tabular-nums"
-              >
-                {{ sec.errors }}
-              </UBadge>
-              <span v-else class="text-[11px] text-muted tabular-nums">
-                {{ sec.done }}/{{ sec.total }}
-              </span>
-            </button>
-          </nav>
-        </div>
-
-        <!-- Live Executive Warehouse Telemetry -->
-        <div class="space-y-3 border-t border-default pt-4 text-xs">
-          <p class="font-semibold text-highlighted">
-            {{ text('实时收货遥测', 'Live telemetry') }}
-          </p>
-          <dl class="space-y-2 tabular-nums">
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('实收 / 应收', 'Recv / Exp') }}
-              </dt>
-              <dd class="font-semibold text-highlighted">
-                <span class="text-primary">{{ totals.received }}</span> / {{ totals.expected }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('质检合格率', 'Pass rate') }}
-              </dt>
-              <dd class="font-semibold text-success">
-                {{ totals.passRate }}%
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('预估托盘', 'Est. pallets') }}
-              </dt>
-              <dd class="font-medium text-highlighted">
-                {{ totals.pallets }}
-              </dd>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted">
-                {{ text('总重 / 体积', 'Wt / Vol') }}
-              </dt>
-              <dd class="font-medium text-highlighted">
-                {{ number(totals.weight) }}kg · {{ totals.volume }}m³
-              </dd>
-            </div>
-          </dl>
-          <div class="space-y-1.5 pt-1">
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="text-muted">{{ text('月台波次负荷', 'Wave load') }}</span>
-              <span class="font-semibold text-highlighted tabular-nums">{{ totals.capacityPct }}%</span>
-            </div>
-            <UProgress :model-value="totals.capacityPct" size="xs" />
-          </div>
-        </div>
-      </aside>
-
-      <!-- Right Continuous Editorial Document Sheet -->
-      <component
-        :is="standalone ? ProScrollArea : 'div'"
-        v-bind="standalone ? { enableHorizontal: false } : {}"
-        class="min-w-0 flex-1 overflow-hidden bg-default"
-      >
-        <div class="min-w-0 divide-y divide-default">
-          <!-- Mobile Anchor Strip -->
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-muted/20 px-5 py-2.5 xl:hidden">
-            <span class="text-xs font-semibold text-highlighted tabular-nums">
-              {{ text('完备度', 'Readiness') }} {{ completionPct }}% · {{ totals.received }}/{{ totals.expected }}
+              {{ sec.step }}
             </span>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="sec in sectionStats"
-                :key="sec.id"
-                type="button"
-                class="rounded-md bg-default px-2 py-1 text-[11px] font-medium text-muted ring-1 ring-default"
-                @click="scrollToSection(sec.id)"
-              >
-                {{ sec.step }} {{ sec.label }}
-              </button>
-            </div>
-          </div>
+            <span class="font-medium text-highlighted">{{ sec.label }}</span>
+            <UBadge
+              v-if="sec.errors > 0"
+              color="error"
+              variant="solid"
+              size="xs"
+              class="tabular-nums"
+            >
+              {{ sec.errors }}
+            </UBadge>
+            <span v-else class="text-[11px] text-dimmed tabular-nums">
+              {{ sec.done }}/{{ sec.total }}
+            </span>
+          </button>
+        </nav>
 
-          <!-- 01 · Inbound Header & Temperature Zone -->
-          <section :id="sectionIds.header" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-            <div class="space-y-2">
+        <div class="flex items-center gap-2.5 text-xs">
+          <span class="text-muted">{{ text('完备度', 'Readiness') }}</span>
+          <UProgress :model-value="completionPct" size="xs" class="w-20" />
+          <span class="font-semibold text-primary tabular-nums">{{ completionPct }}%</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default/60 pt-2 text-xs tabular-nums">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span class="text-muted">
+            {{ text('实收 / 应收', 'Recv / Exp') }}:
+            <strong class="ms-1 font-semibold text-primary">{{ totals.received }}</strong> / {{ totals.expected }}
+          </span>
+          <span class="text-muted">
+            {{ text('质检合格率', 'Pass rate') }}:
+            <strong class="ms-1 font-semibold text-success">{{ totals.passRate }}%</strong>
+          </span>
+          <span class="text-muted">
+            {{ text('预估托盘', 'Est. pallets') }}:
+            <strong class="ms-1 font-medium text-highlighted">{{ totals.pallets }}</strong>
+          </span>
+          <span class="text-muted">
+            {{ text('总重 / 体积', 'Wt / Vol') }}:
+            <strong class="ms-1 font-medium text-highlighted">{{ number(totals.weight) }}kg · {{ totals.volume }}m³</strong>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-muted">{{ text('月台波次负荷', 'Wave load') }}</span>
+          <UProgress :model-value="totals.capacityPct" size="xs" class="w-20" />
+          <span class="font-semibold text-highlighted">{{ totals.capacityPct }}%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Width Continuous Document Sheet -->
+    <component
+      :is="standalone ? ProScrollArea : 'div'"
+      v-bind="standalone ? { enableHorizontal: false } : {}"
+      class="min-w-0 flex-1 overflow-hidden bg-default"
+    >
+      <div class="min-w-0 divide-y divide-default">
+        <!-- 01 · Inbound Header & Temperature Zone -->
+        <section :id="sectionIds.header" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <span class="font-mono text-xs font-semibold text-primary">01</span>
                 <h3 class="text-sm font-semibold text-highlighted">
                   {{ text('入库单头与温控', 'Header & temp zone') }}
                 </h3>
               </div>
-              <p class="text-xs leading-5 text-muted">
+              <p class="mt-0.5 text-xs text-muted">
                 {{ text('选择冷链温层后将动态展开目标温区上下限与车厢预冷核验项。', 'Cold-chain mode dynamically activates target temperature controls.') }}
               </p>
-              <UToggleGroup
-                :model-value="form.inboundType"
-                :items="[
-                  { value: 'purchase', label: text('采购', 'PO') },
-                  { value: 'return', label: text('退货', 'RMA') },
-                  { value: 'transfer', label: text('调拨', 'Transfer') },
-                  { value: 'production', label: text('生产', 'Prod') }
-                ]"
-                size="xs"
-                color="neutral"
-                active-color="primary"
-                active-variant="soft"
-                class="gap-0.5 rounded-md bg-muted p-0.5"
-                @update:model-value="(v) => { if (v === 'purchase' || v === 'return' || v === 'transfer' || v === 'production') form.inboundType = v }"
-              />
             </div>
+            <UToggleGroup
+              :model-value="form.inboundType"
+              :items="[
+                { value: 'purchase', label: text('采购', 'PO') },
+                { value: 'return', label: text('退货', 'RMA') },
+                { value: 'transfer', label: text('调拨', 'Transfer') },
+                { value: 'production', label: text('生产', 'Prod') }
+              ]"
+              size="xs"
+              color="neutral"
+              active-color="primary"
+              active-variant="soft"
+              class="gap-0.5 rounded-md bg-muted p-0.5"
+              @update:model-value="(v) => { if (v === 'purchase' || v === 'return' || v === 'transfer' || v === 'production') form.inboundType = v }"
+            />
+          </div>
 
-            <div class="space-y-4">
-              <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-4">
-                <UFormField :label="text('入库单号', 'Inbound No.')" required :error="fieldErrors.inboundNo">
-                  <UInput v-model="form.inboundNo" class="w-full font-mono text-xs" />
-                </UFormField>
-                <UFormField :label="text('关联来源单号', 'Source order No.')" required :error="fieldErrors.sourceOrderNo">
-                  <UInput v-model="form.sourceOrderNo" class="w-full font-mono text-xs" />
-                </UFormField>
-                <UFormField :label="text('目标收货仓库', 'Target warehouse')" required :error="fieldErrors.warehouse">
-                  <USelect
-                    v-model="form.warehouse"
-                    :items="['WH-SH01 华东一号智能仓', 'WH-SZ02 华南冷链保税仓', 'WH-BJ03 华北前置仓']"
-                    class="w-full"
-                    :placeholder="text('选择收货仓', 'Select warehouse')"
-                  />
-                </UFormField>
-                <UFormField :label="text('货主名称', 'Cargo owner')" required :error="fieldErrors.ownerName">
-                  <UInput v-model="form.ownerName" class="w-full" />
-                </UFormField>
-
-                <UFormField :label="text('预计到货时间 (ETA)', 'Expected arrival')">
-                  <UInput v-model="form.eta" type="datetime-local" class="w-full tabular-nums" />
-                </UFormField>
-                <UFormField :label="text('作业优先级', 'Priority')">
-                  <UToggleGroup
-                    :model-value="form.priority"
-                    :items="[
-                      { value: 'normal', label: text('普通', 'Normal') },
-                      { value: 'urgent', label: text('加急', 'Urgent') },
-                      { value: 'crossdock', label: text('越库直通', 'Cross-dock') }
-                    ]"
-                    size="xs"
-                    color="neutral"
-                    active-color="neutral"
-                    active-variant="outline"
-                    class="gap-0.5 rounded-md bg-muted p-0.5"
-                    @update:model-value="(v) => { if (v === 'normal' || v === 'urgent' || v === 'crossdock') form.priority = v }"
-                  />
-                </UFormField>
-                <UFormField :label="text('存储温控层', 'Temp zone')" class="sm:col-span-2">
-                  <UToggleGroup
-                    :model-value="form.tempZone"
-                    :items="[
-                      { value: 'ambient', label: text('常温', 'Ambient') },
-                      { value: 'controlled', label: text('恒温 15-25°C', '15-25°C') },
-                      { value: 'chilled', label: text('冷藏 2-8°C', '2-8°C') },
-                      { value: 'frozen', label: text('冷冻 -18°C', '-18°C') }
-                    ]"
-                    size="xs"
-                    color="neutral"
-                    active-color="info"
-                    active-variant="soft"
-                    class="gap-0.5 rounded-md bg-muted p-0.5"
-                    @update:model-value="(v) => { if (v === 'ambient' || v === 'controlled' || v === 'chilled' || v === 'frozen') form.tempZone = v }"
-                  />
-                </UFormField>
-              </div>
-
-              <div
-                v-if="isColdChain"
-                class="grid grid-cols-1 items-end gap-4 rounded-lg border border-info/35 bg-info/5 p-3.5 sm:grid-cols-3"
-              >
-                <UFormField :label="text('温区下限 (°C)', 'Min temp (°C)')" required :error="fieldErrors.tempRange">
-                  <UInput v-model.number="form.tempMin" type="number" class="w-full tabular-nums" />
-                </UFormField>
-                <UFormField :label="text('温区上限 (°C)', 'Max temp (°C)')" required :error="fieldErrors.tempRange">
-                  <UInput v-model.number="form.tempMax" type="number" class="w-full tabular-nums" />
-                </UFormField>
-                <UFormField :error="fieldErrors.coldChainPreCoolCheck">
-                  <USwitch
-                    v-model="form.coldChainPreCoolCheck"
-                    :label="text('已核验随车温度曲线与月台预冷', 'Verified data-logger & dock pre-cool')"
-                    size="sm"
-                  />
-                </UFormField>
-              </div>
-            </div>
-          </section>
-
-          <!-- 02 · Supplier, Carrier & Dock -->
-          <section :id="sectionIds.carrier" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-            <div class="space-y-2">
-              <div class="flex items-center gap-2">
-                <span class="font-mono text-xs font-semibold text-primary">02</span>
-                <h3 class="text-sm font-semibold text-highlighted">
-                  {{ text('承运与月台预约', 'Carrier & dock') }}
-                </h3>
-              </div>
-              <p class="text-xs leading-5 text-muted">
-                {{ text('登记来货供应商、承运车牌司机及预约卸货月台窗口。', 'Bind supplier, carrier plate, driver contact and unloading dock slot.') }}
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-4">
-              <UFormField :label="text('供应商编码', 'Supplier code')">
-                <UInput v-model="form.supplierCode" class="w-full font-mono text-xs" />
+          <div class="space-y-4">
+            <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <UFormField :label="text('入库单号', 'Inbound No.')" required :error="fieldErrors.inboundNo">
+                <UInput v-model="form.inboundNo" class="w-full font-mono text-xs" />
               </UFormField>
-              <UFormField
-                :label="text('供应商名称', 'Supplier name')"
-                required
-                :error="fieldErrors.supplierName"
-                class="2xl:col-span-2"
-              >
-                <UInput v-model="form.supplierName" class="w-full" />
+              <UFormField :label="text('关联来源单号', 'Source order No.')" required :error="fieldErrors.sourceOrderNo">
+                <UInput v-model="form.sourceOrderNo" class="w-full font-mono text-xs" />
               </UFormField>
-              <UFormField :label="text('承运物流商', 'Carrier')" required :error="fieldErrors.carrierName">
-                <UInput v-model="form.carrierName" class="w-full" />
-              </UFormField>
-
-              <UFormField :label="text('车牌号', 'Plate No.')" required :error="fieldErrors.plateNo">
-                <UInput v-model="form.plateNo" class="w-full font-mono text-xs" />
-              </UFormField>
-              <UFormField :label="text('司机姓名与手机', 'Driver & phone')" required :error="fieldErrors.driverPhone">
-                <div class="flex gap-2">
-                  <UInput v-model="form.driverName" class="w-24 shrink-0" :placeholder="text('姓名', 'Name')" />
-                  <UInput v-model="form.driverPhone" class="min-w-0 flex-1 font-mono text-xs" :placeholder="text('手机号', 'Phone')" />
-                </div>
-              </UFormField>
-              <UFormField :label="text('预约月台口', 'Dock gate')" required :error="fieldErrors.dockCode">
+              <UFormField :label="text('目标收货仓库', 'Target warehouse')" required :error="fieldErrors.warehouse">
                 <USelect
-                  v-model="form.dockCode"
-                  :items="['DOCK-A01', 'DOCK-A02', 'DOCK-A03', 'DOCK-B01', 'DOCK-B02', 'DOCK-B06']"
-                  class="w-full font-mono text-xs"
-                  :placeholder="text('分配月台', 'Select dock')"
-                />
-              </UFormField>
-              <UFormField :label="text('卸货方式', 'Unloading method')">
-                <USelect
-                  v-model="form.unloadingMethod"
-                  :items="['叉车托盘卸货', '人工散货分拣', '液压尾板直卸']"
+                  v-model="form.warehouse"
+                  :items="['WH-SH01 华东一号智能仓', 'WH-SZ02 华南冷链保税仓', 'WH-BJ03 华北前置仓']"
                   class="w-full"
+                  :placeholder="text('选择收货仓', 'Select warehouse')"
                 />
               </UFormField>
-            </div>
-          </section>
+              <UFormField :label="text('货主名称', 'Cargo owner')" required :error="fieldErrors.ownerName">
+                <UInput v-model="form.ownerName" class="w-full" />
+              </UFormField>
 
-          <!-- 03 · QC & Putaway Rules -->
-          <section :id="sectionIds.qc" class="grid grid-cols-1 gap-6 px-5 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-            <div class="space-y-2">
-              <div class="flex items-center gap-2">
-                <span class="font-mono text-xs font-semibold text-primary">03</span>
-                <h3 class="text-sm font-semibold text-highlighted">
-                  {{ text('质检与上架策略', 'QC & putaway') }}
-                </h3>
-              </div>
-              <p class="text-xs leading-5 text-muted">
-                {{ text('开启批次效期校验后，系统将强制核验明细行的批号与效期。', 'Batch/expiry toggle enforces line-item lot & expiration date rules.') }}
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
-              <UFormField :label="text('收货质检方案', 'QC mode')">
+              <UFormField :label="text('预计到货时间 (ETA)', 'Expected arrival')">
+                <UInput v-model="form.eta" type="datetime-local" class="w-full tabular-nums" />
+              </UFormField>
+              <UFormField :label="text('作业优先级', 'Priority')">
                 <UToggleGroup
-                  :model-value="form.qcPlan"
+                  :model-value="form.priority"
                   :items="[
-                    { value: 'full', label: text('全检', '100% Full') },
-                    { value: 'aql', label: text('AQL 抽检', 'AQL Sample') },
-                    { value: 'skip', label: text('免检直上', 'Skip QC') }
+                    { value: 'normal', label: text('普通', 'Normal') },
+                    { value: 'urgent', label: text('加急', 'Urgent') },
+                    { value: 'crossdock', label: text('越库直通', 'Cross-dock') }
                   ]"
                   size="xs"
                   color="neutral"
                   active-color="neutral"
                   active-variant="outline"
                   class="gap-0.5 rounded-md bg-muted p-0.5"
-                  @update:model-value="(v) => { if (v === 'full' || v === 'aql' || v === 'skip') form.qcPlan = v }"
+                  @update:model-value="(v) => { if (v === 'normal' || v === 'urgent' || v === 'crossdock') form.priority = v }"
                 />
               </UFormField>
-
-              <UFormField :label="text('上架储位推荐策略', 'Putaway strategy')" required :error="fieldErrors.putawayStrategy">
-                <USelect
-                  v-model="form.putawayStrategy"
-                  :items="['系统智能推荐库位', '固定拣选储位优先', 'FIFO 同批号合并冷库', '越库直发月台', '异常挂起待质检审批']"
-                  class="w-full"
+              <UFormField :label="text('存储温控层', 'Temp zone')" class="sm:col-span-2">
+                <UToggleGroup
+                  :model-value="form.tempZone"
+                  :items="[
+                    { value: 'ambient', label: text('常温', 'Ambient') },
+                    { value: 'controlled', label: text('恒温 15-25°C', '15-25°C') },
+                    { value: 'chilled', label: text('冷藏 2-8°C', '2-8°C') },
+                    { value: 'frozen', label: text('冷冻 -18°C', '-18°C') }
+                  ]"
+                  size="xs"
+                  color="neutral"
+                  active-color="info"
+                  active-variant="soft"
+                  class="gap-0.5 rounded-md bg-muted p-0.5"
+                  @update:model-value="(v) => { if (v === 'ambient' || v === 'controlled' || v === 'chilled' || v === 'frozen') form.tempZone = v }"
                 />
-              </UFormField>
-
-              <UFormField :label="text('超收 / 差异容忍策略', 'Variance policy')">
-                <USelect
-                  v-model="form.variancePolicy"
-                  :items="['严格按单收货', '允许超收 5%', '异常挂起待质检审批']"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <div class="flex flex-wrap items-center gap-6 py-1 sm:col-span-2 2xl:col-span-3">
-                <USwitch v-model="form.requireBatchExpiry" :label="text('强制校验批次号与有效期', 'Require batch & expiry')" size="sm" />
-                <USwitch v-model="form.requireSnScan" :label="text('逐件扫描序列号 (SN)', 'Scan serial numbers (SN)')" size="sm" />
-              </div>
-
-              <UFormField :label="text('入库作业交接备注', 'Warehouse remarks')" class="sm:col-span-2 2xl:col-span-3">
-                <UTextarea v-model="form.remarks" :rows="2" class="w-full" />
               </UFormField>
             </div>
-          </section>
 
-          <!-- 04 · Full-Width SKU Receiving & Bin Allocation Ledger -->
-          <section :id="sectionIds.items" class="min-w-0 space-y-4 px-5 py-6 sm:px-6">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-mono text-xs font-semibold text-primary">04</span>
-                  <h3 class="text-sm font-semibold text-highlighted">
-                    {{ text('SKU 收货明细与智能库位分配', 'SKU receiving & bin ledger') }}
-                  </h3>
-                  <UBadge
-                    color="neutral"
-                    variant="subtle"
-                    size="xs"
-                    class="tabular-nums"
-                  >
-                    {{ form.items.length }} SKU
-                  </UBadge>
-                </div>
-                <p class="mt-0.5 text-xs text-muted">
-                  {{ text('宽裕列宽直接编辑数量与储位编码，支持一键按单齐收及温区智能分配。', 'Generous ledger columns for batch, quantities, variance and zone-aware bin assignment.') }}
-                </p>
-              </div>
+            <div
+              v-if="isColdChain"
+              class="grid grid-cols-1 items-end gap-4 rounded-lg border border-info/35 bg-info/5 p-3.5 sm:grid-cols-3"
+            >
+              <UFormField :label="text('温区下限 (°C)', 'Min temp (°C)')" required :error="fieldErrors.tempRange">
+                <UInput v-model.number="form.tempMin" type="number" class="w-full tabular-nums" />
+              </UFormField>
+              <UFormField :label="text('温区上限 (°C)', 'Max temp (°C)')" required :error="fieldErrors.tempRange">
+                <UInput v-model.number="form.tempMax" type="number" class="w-full tabular-nums" />
+              </UFormField>
+              <UFormField :error="fieldErrors.coldChainPreCoolCheck">
+                <USwitch
+                  v-model="form.coldChainPreCoolCheck"
+                  :label="text('已核验随车温度曲线与月台预冷', 'Verified data-logger & dock pre-cool')"
+                  size="sm"
+                />
+              </UFormField>
+            </div>
+          </div>
+        </section>
 
-              <div class="flex flex-wrap items-center gap-1.5">
-                <UButton
-                  size="xs"
-                  color="success"
-                  variant="soft"
-                  icon="i-lucide-check-check"
-                  :label="text('一键按单齐收', 'Receive all matched')"
-                  @click="receiveAllMatched"
-                />
-                <UButton
-                  size="xs"
-                  color="info"
-                  variant="soft"
-                  icon="i-lucide-wand-sparkles"
-                  :label="text('智能分配库位', 'Auto-assign bins')"
-                  @click="autoAssignBins"
-                />
-                <UButton
-                  size="xs"
-                  color="primary"
-                  variant="soft"
-                  icon="i-lucide-plus"
-                  :label="text('添加 SKU 行', 'Add SKU')"
-                  @click="addSkuRow"
-                />
+        <!-- 02 · Supplier, Carrier & Dock -->
+        <section :id="sectionIds.carrier" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-semibold text-primary">02</span>
+              <h3 class="text-sm font-semibold text-highlighted">
+                {{ text('承运与月台预约', 'Carrier & dock') }}
+              </h3>
+            </div>
+            <p class="mt-0.5 text-xs text-muted">
+              {{ text('登记来货供应商、承运车牌司机及预约卸货月台窗口。', 'Bind supplier, carrier plate, driver contact and unloading dock slot.') }}
+            </p>
+          </div>
+
+          <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <UFormField :label="text('供应商编码', 'Supplier code')">
+              <UInput v-model="form.supplierCode" class="w-full font-mono text-xs" />
+            </UFormField>
+            <UFormField
+              :label="text('供应商名称', 'Supplier name')"
+              required
+              :error="fieldErrors.supplierName"
+              class="lg:col-span-2"
+            >
+              <UInput v-model="form.supplierName" class="w-full" />
+            </UFormField>
+            <UFormField :label="text('承运物流商', 'Carrier')" required :error="fieldErrors.carrierName">
+              <UInput v-model="form.carrierName" class="w-full" />
+            </UFormField>
+
+            <UFormField :label="text('车牌号', 'Plate No.')" required :error="fieldErrors.plateNo">
+              <UInput v-model="form.plateNo" class="w-full font-mono text-xs" />
+            </UFormField>
+            <UFormField :label="text('司机姓名与手机', 'Driver & phone')" required :error="fieldErrors.driverPhone">
+              <div class="flex gap-2">
+                <UInput v-model="form.driverName" class="w-24 shrink-0" :placeholder="text('姓名', 'Name')" />
+                <UInput v-model="form.driverPhone" class="min-w-0 flex-1 font-mono text-xs" :placeholder="text('手机号', 'Phone')" />
               </div>
+            </UFormField>
+            <UFormField :label="text('预约月台口', 'Dock gate')" required :error="fieldErrors.dockCode">
+              <USelect
+                v-model="form.dockCode"
+                :items="['DOCK-A01', 'DOCK-A02', 'DOCK-A03', 'DOCK-B01', 'DOCK-B02', 'DOCK-B06']"
+                class="w-full font-mono text-xs"
+                :placeholder="text('分配月台', 'Select dock')"
+              />
+            </UFormField>
+            <UFormField :label="text('卸货方式', 'Unloading method')">
+              <USelect
+                v-model="form.unloadingMethod"
+                :items="['叉车托盘卸货', '人工散货分拣', '液压尾板直卸']"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+        </section>
+
+        <!-- 03 · QC & Putaway Rules -->
+        <section :id="sectionIds.qc" class="min-w-0 space-y-4 px-5 py-5 sm:px-6">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-semibold text-primary">03</span>
+              <h3 class="text-sm font-semibold text-highlighted">
+                {{ text('质检与上架策略', 'QC & putaway') }}
+              </h3>
+            </div>
+            <p class="mt-0.5 text-xs text-muted">
+              {{ text('开启批次效期校验后，系统将强制核验明细行的批号与效期。', 'Batch/expiry toggle enforces line-item lot & expiration date rules.') }}
+            </p>
+          </div>
+
+          <div class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+            <UFormField :label="text('收货质检方案', 'QC mode')">
+              <UToggleGroup
+                :model-value="form.qcPlan"
+                :items="[
+                  { value: 'full', label: text('全检', '100% Full') },
+                  { value: 'aql', label: text('AQL 抽检', 'AQL Sample') },
+                  { value: 'skip', label: text('免检直上', 'Skip QC') }
+                ]"
+                size="xs"
+                color="neutral"
+                active-color="neutral"
+                active-variant="outline"
+                class="gap-0.5 rounded-md bg-muted p-0.5"
+                @update:model-value="(v) => { if (v === 'full' || v === 'aql' || v === 'skip') form.qcPlan = v }"
+              />
+            </UFormField>
+
+            <UFormField :label="text('上架储位推荐策略', 'Putaway strategy')" required :error="fieldErrors.putawayStrategy">
+              <USelect
+                v-model="form.putawayStrategy"
+                :items="['系统智能推荐库位', '固定拣选储位优先', 'FIFO 同批号合并冷库', '越库直发月台', '异常挂起待质检审批']"
+                class="w-full"
+              />
+            </UFormField>
+
+            <UFormField :label="text('超收 / 差异容忍策略', 'Variance policy')">
+              <USelect
+                v-model="form.variancePolicy"
+                :items="['严格按单收货', '允许超收 5%', '异常挂起待质检审批']"
+                class="w-full"
+              />
+            </UFormField>
+
+            <div class="flex flex-wrap items-center gap-6 py-1 sm:col-span-2 2xl:col-span-3">
+              <USwitch v-model="form.requireBatchExpiry" :label="text('强制校验批次号与有效期', 'Require batch & expiry')" size="sm" />
+              <USwitch v-model="form.requireSnScan" :label="text('逐件扫描序列号 (SN)', 'Scan serial numbers (SN)')" size="sm" />
             </div>
 
-            <UAlert
-              v-if="fieldErrors.items"
-              color="error"
-              variant="soft"
-              :title="fieldErrors.items"
-            />
+            <UFormField :label="text('入库作业交接备注', 'Warehouse remarks')" class="sm:col-span-2 2xl:col-span-3">
+              <UTextarea v-model="form.remarks" :rows="2" class="w-full" />
+            </UFormField>
+          </div>
+        </section>
 
-            <ProScrollArea class="w-full min-w-0 rounded-lg border border-default">
-              <table class="min-w-[890px] w-full border-collapse text-xs">
-                <thead>
-                  <tr class="border-b border-default bg-muted/40 text-left text-muted">
-                    <th class="w-9 px-2.5 py-2.5 font-medium">
-                      #
-                    </th>
-                    <th class="w-32 px-2 py-2.5 font-medium">
-                      SKU
-                    </th>
-                    <th class="min-w-44 px-2 py-2.5 font-medium">
-                      {{ text('商品名称与包装', 'Item & spec') }}
-                    </th>
-                    <th class="w-32 px-2 py-2.5 font-medium">
-                      {{ text('批次 / 有效期', 'Batch / Expiry') }}
-                    </th>
-                    <th class="w-20 px-2 py-2.5 text-end font-medium">
-                      {{ text('应收', 'Exp') }}
-                    </th>
-                    <th class="w-20 px-2 py-2.5 text-end font-medium">
-                      {{ text('实收合格', 'Recv') }}
-                    </th>
-                    <th class="w-16 px-2 py-2.5 text-end font-medium">
-                      {{ text('残次', 'Dmg') }}
-                    </th>
-                    <th class="w-28 px-2 py-2.5 font-medium">
-                      {{ text('分配库位', 'Bin code') }}
-                    </th>
-                    <th class="w-22 px-2 py-2.5 font-medium">
-                      {{ text('差异状态', 'Status') }}
-                    </th>
-                    <th class="w-10 px-2 py-2.5 text-end font-medium">
-                      {{ text('操作', 'Act') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-default">
-                  <tr v-for="(row, idx) in form.items" :key="row.id" class="align-top hover:bg-muted/25">
-                    <td class="px-3 py-3 font-mono text-muted tabular-nums">
-                      {{ idx + 1 }}
-                    </td>
-                    <td class="px-2.5 py-2.5">
-                      <UInput
-                        v-model="row.sku"
-                        size="xs"
-                        class="w-full font-mono"
-                        :color="fieldErrors[`row_${idx}_sku`] ? 'error' : 'neutral'"
-                      />
-                    </td>
-                    <td class="space-y-1 px-2.5 py-2.5">
-                      <UInput
-                        v-model="row.name"
-                        size="xs"
-                        class="w-full"
-                        :color="fieldErrors[`row_${idx}_name`] ? 'error' : 'neutral'"
-                        :placeholder="text('SKU 商品名称', 'SKU name')"
-                      />
-                      <UInput v-model="row.spec" size="xs" class="w-full text-muted" />
-                    </td>
-                    <td class="space-y-1 px-2.5 py-2.5">
-                      <UInput
-                        v-model="row.batchNo"
-                        size="xs"
-                        class="w-full font-mono"
-                        :color="fieldErrors[`row_${idx}_batch`] ? 'error' : 'neutral'"
-                        :placeholder="text('批次号', 'Batch')"
-                      />
-                      <UInput
-                        v-model="row.expDate"
-                        type="date"
-                        size="xs"
-                        class="w-full tabular-nums"
-                      />
-                    </td>
-                    <td class="px-2.5 py-2.5">
-                      <UInput
-                        v-model.number="row.expectedQty"
-                        type="number"
-                        min="0"
-                        size="xs"
-                        class="w-full text-end tabular-nums"
-                      />
-                    </td>
-                    <td class="px-2.5 py-2.5">
-                      <UInput
-                        v-model.number="row.receivedQty"
-                        type="number"
-                        min="0"
-                        size="xs"
-                        class="w-full text-end tabular-nums"
-                      />
-                    </td>
-                    <td class="px-2.5 py-2.5">
-                      <UInput
-                        v-model.number="row.damagedQty"
-                        type="number"
-                        min="0"
-                        size="xs"
-                        class="w-full text-end tabular-nums"
-                      />
-                    </td>
-                    <td class="px-2.5 py-2.5">
-                      <UInput
-                        v-model="row.binCode"
-                        size="xs"
-                        class="w-full font-mono"
-                        :color="fieldErrors[`row_${idx}_bin`] ? 'error' : 'neutral'"
-                        placeholder="A01-01-01"
-                      />
-                    </td>
-                    <td class="px-2.5 py-3">
-                      <UBadge
-                        :color="rowVariance(row).color"
-                        variant="soft"
-                        size="xs"
-                        class="whitespace-nowrap"
-                      >
-                        {{ rowVariance(row).label }}
-                      </UBadge>
-                    </td>
-                    <td class="px-2.5 py-2.5 text-end">
-                      <UButton
-                        size="xs"
-                        color="error"
-                        variant="ghost"
-                        icon="i-lucide-trash-2"
-                        square
-                        :aria-label="text('删除 SKU 行', 'Remove SKU row')"
-                        @click="removeSkuRow(idx)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </ProScrollArea>
-
-            <!-- Summary Footer -->
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-muted/25 px-4 py-3 text-xs tabular-nums">
-              <div class="flex flex-wrap items-center gap-4">
-                <span>{{ text('应收', 'Expected') }}: <strong class="font-semibold text-highlighted">{{ totals.expected }}</strong></span>
-                <span>{{ text('实收合格', 'Received') }}: <strong class="font-semibold text-primary">{{ totals.received }}</strong></span>
-                <span>{{ text('合格率', 'Pass rate') }}: <strong class="font-semibold text-success">{{ totals.passRate }}%</strong></span>
+        <!-- 04 · Full-Width SKU Receiving & Bin Allocation Ledger -->
+        <section :id="sectionIds.items" class="min-w-0 space-y-4 px-5 py-6 sm:px-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-semibold text-primary">04</span>
+                <h3 class="text-sm font-semibold text-highlighted">
+                  {{ text('SKU 收货明细与智能库位分配', 'SKU receiving & bin ledger') }}
+                </h3>
+                <UBadge
+                  color="neutral"
+                  variant="subtle"
+                  size="xs"
+                  class="tabular-nums"
+                >
+                  {{ form.items.length }} SKU
+                </UBadge>
               </div>
-              <div class="flex flex-wrap items-center gap-4">
-                <span>{{ text('预计托盘', 'Est. pallets') }}: <strong class="font-semibold text-highlighted">{{ totals.pallets }}</strong></span>
-                <span>{{ text('总重', 'Weight') }}: <strong class="font-semibold text-highlighted">{{ number(totals.weight) }} KG</strong></span>
-                <span>{{ text('总体积', 'Volume') }}: <strong class="font-semibold text-highlighted">{{ totals.volume }} CBM</strong></span>
-              </div>
+              <p class="mt-0.5 text-xs text-muted">
+                {{ text('宽裕列宽直接编辑数量与储位编码，支持一键按单齐收及温区智能分配。', 'Generous ledger columns for batch, quantities, variance and zone-aware bin assignment.') }}
+              </p>
             </div>
-          </section>
-        </div>
-      </component>
-    </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <UButton
+                size="xs"
+                color="success"
+                variant="soft"
+                icon="i-lucide-check-check"
+                :label="text('一键按单齐收', 'Receive all matched')"
+                @click="receiveAllMatched"
+              />
+              <UButton
+                size="xs"
+                color="info"
+                variant="soft"
+                icon="i-lucide-wand-sparkles"
+                :label="text('智能分配库位', 'Auto-assign bins')"
+                @click="autoAssignBins"
+              />
+              <UButton
+                size="xs"
+                color="primary"
+                variant="soft"
+                icon="i-lucide-plus"
+                :label="text('添加 SKU 行', 'Add SKU')"
+                @click="addSkuRow"
+              />
+            </div>
+          </div>
+
+          <UAlert
+            v-if="fieldErrors.items"
+            color="error"
+            variant="soft"
+            :title="fieldErrors.items"
+          />
+
+          <ProScrollArea class="w-full min-w-0 rounded-lg border border-default">
+            <table class="min-w-[890px] w-full border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-default bg-muted/40 text-left text-muted">
+                  <th class="w-9 px-2.5 py-2.5 font-medium">
+                    #
+                  </th>
+                  <th class="w-32 px-2 py-2.5 font-medium">
+                    SKU
+                  </th>
+                  <th class="min-w-44 px-2 py-2.5 font-medium">
+                    {{ text('商品名称与包装', 'Item & spec') }}
+                  </th>
+                  <th class="w-32 px-2 py-2.5 font-medium">
+                    {{ text('批次 / 有效期', 'Batch / Expiry') }}
+                  </th>
+                  <th class="w-20 px-2 py-2.5 text-end font-medium">
+                    {{ text('应收', 'Exp') }}
+                  </th>
+                  <th class="w-20 px-2 py-2.5 text-end font-medium">
+                    {{ text('实收合格', 'Recv') }}
+                  </th>
+                  <th class="w-16 px-2 py-2.5 text-end font-medium">
+                    {{ text('残次', 'Dmg') }}
+                  </th>
+                  <th class="w-28 px-2 py-2.5 font-medium">
+                    {{ text('分配库位', 'Bin code') }}
+                  </th>
+                  <th class="w-22 px-2 py-2.5 font-medium">
+                    {{ text('差异状态', 'Status') }}
+                  </th>
+                  <th class="w-10 px-2 py-2.5 text-end font-medium">
+                    {{ text('操作', 'Act') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-default">
+                <tr v-for="(row, idx) in form.items" :key="row.id" class="align-top hover:bg-muted/25">
+                  <td class="px-3 py-3 font-mono text-muted tabular-nums">
+                    {{ idx + 1 }}
+                  </td>
+                  <td class="px-2.5 py-2.5">
+                    <UInput
+                      v-model="row.sku"
+                      size="xs"
+                      class="w-full font-mono"
+                      :color="fieldErrors[`row_${idx}_sku`] ? 'error' : 'neutral'"
+                    />
+                  </td>
+                  <td class="space-y-1 px-2.5 py-2.5">
+                    <UInput
+                      v-model="row.name"
+                      size="xs"
+                      class="w-full"
+                      :color="fieldErrors[`row_${idx}_name`] ? 'error' : 'neutral'"
+                      :placeholder="text('SKU 商品名称', 'SKU name')"
+                    />
+                    <UInput v-model="row.spec" size="xs" class="w-full text-muted" />
+                  </td>
+                  <td class="space-y-1 px-2.5 py-2.5">
+                    <UInput
+                      v-model="row.batchNo"
+                      size="xs"
+                      class="w-full font-mono"
+                      :color="fieldErrors[`row_${idx}_batch`] ? 'error' : 'neutral'"
+                      :placeholder="text('批次号', 'Batch')"
+                    />
+                    <UInput
+                      v-model="row.expDate"
+                      type="date"
+                      size="xs"
+                      class="w-full tabular-nums"
+                    />
+                  </td>
+                  <td class="px-2.5 py-2.5">
+                    <UInput
+                      v-model.number="row.expectedQty"
+                      type="number"
+                      min="0"
+                      size="xs"
+                      class="w-full text-end tabular-nums"
+                    />
+                  </td>
+                  <td class="px-2.5 py-2.5">
+                    <UInput
+                      v-model.number="row.receivedQty"
+                      type="number"
+                      min="0"
+                      size="xs"
+                      class="w-full text-end tabular-nums"
+                    />
+                  </td>
+                  <td class="px-2.5 py-2.5">
+                    <UInput
+                      v-model.number="row.damagedQty"
+                      type="number"
+                      min="0"
+                      size="xs"
+                      class="w-full text-end tabular-nums"
+                    />
+                  </td>
+                  <td class="px-2.5 py-2.5">
+                    <UInput
+                      v-model="row.binCode"
+                      size="xs"
+                      class="w-full font-mono"
+                      :color="fieldErrors[`row_${idx}_bin`] ? 'error' : 'neutral'"
+                      placeholder="A01-01-01"
+                    />
+                  </td>
+                  <td class="px-2.5 py-3">
+                    <UBadge
+                      :color="rowVariance(row).color"
+                      variant="soft"
+                      size="xs"
+                      class="whitespace-nowrap"
+                    >
+                      {{ rowVariance(row).label }}
+                    </UBadge>
+                  </td>
+                  <td class="px-2.5 py-2.5 text-end">
+                    <UButton
+                      size="xs"
+                      color="error"
+                      variant="ghost"
+                      icon="i-lucide-trash-2"
+                      square
+                      :aria-label="text('删除 SKU 行', 'Remove SKU row')"
+                      @click="removeSkuRow(idx)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </ProScrollArea>
+
+          <!-- Summary Footer -->
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-muted/25 px-4 py-3 text-xs tabular-nums">
+            <div class="flex flex-wrap items-center gap-4">
+              <span>{{ text('应收', 'Expected') }}: <strong class="font-semibold text-highlighted">{{ totals.expected }}</strong></span>
+              <span>{{ text('实收合格', 'Received') }}: <strong class="font-semibold text-primary">{{ totals.received }}</strong></span>
+              <span>{{ text('合格率', 'Pass rate') }}: <strong class="font-semibold text-success">{{ totals.passRate }}%</strong></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+              <span>{{ text('预计托盘', 'Est. pallets') }}: <strong class="font-semibold text-highlighted">{{ totals.pallets }}</strong></span>
+              <span>{{ text('总重', 'Weight') }}: <strong class="font-semibold text-highlighted">{{ number(totals.weight) }} KG</strong></span>
+              <span>{{ text('总体积', 'Volume') }}: <strong class="font-semibold text-highlighted">{{ totals.volume }} CBM</strong></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </component>
 
     <!-- Demo Receipt Modal -->
     <UModal

@@ -265,6 +265,36 @@ async function showDetail(row: DemoRow) {
     if (current === detailGeneration) detailLoading.value = false
   }
 }
+const canViewHistory = computed(() => props.resource !== 'audit')
+const {
+  open: historyOpen,
+  row: historyRow,
+  entries: historyEntries,
+  loading: historyLoading,
+  loadingMore: historyLoadingMore,
+  hasMore: historyHasMore,
+  total: historyTotal,
+  error: historyError,
+  pageSize: historyPageSize,
+  openHistory,
+  loadMoreHistory,
+  onQueryChange: onHistoryQueryChange,
+  refreshHistory
+} = useWorkspaceRowHistory({
+  resource: () => props.resource,
+  canView: canViewHistory,
+  pageSize: 5
+})
+const fieldLabels = computed<Record<string, string>>(() =>
+  Object.fromEntries(config.value.fields.map(field => [field.key, text(...field.label)]))
+)
+
+function formatHistoryValue(field: string, value: unknown) {
+  if (field === 'amount' && typeof value === 'number') {
+    return number(value, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
+  }
+  return valueLabel(field, value)
+}
 </script>
 
 <template>
@@ -285,10 +315,12 @@ async function showDetail(row: DemoRow) {
       :display-fn-in-delete-modal="deleteRecordLabel"
       :expandable="!tree"
       :tree="tree"
+      :show-history="canViewHistory"
       row-dblclick-action="detail"
       @create="edit()"
       @edit="edit"
       @detail="showDetail"
+      @history="openHistory"
       @loaded="grants = $event"
     >
       <template v-if="resource === 'orders'" #card-field="{ field, value }">
@@ -298,7 +330,13 @@ async function showDetail(row: DemoRow) {
         <span v-else>{{ valueLabel(field.key, value) }}</span>
       </template>
       <template #expanded="{ row }">
-        <DashboardResourceExpansion :row="row.original" :config="config" :value-label="valueLabel" />
+        <DashboardResourceExpansion
+          :row="row.original"
+          :config="config"
+          :value-label="valueLabel"
+          :show-history-button="canViewHistory"
+          @history="openHistory"
+        />
       </template>
     </ProResourceTable>
     <UModal
@@ -364,6 +402,38 @@ async function showDetail(row: DemoRow) {
         })),
         { key: 'version', label: text('版本', 'Version') }
       ]"
+    >
+      <template v-if="canViewHistory && detail" #footer>
+        <div class="flex w-full justify-end">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-history"
+            :label="text('查看变更历史', 'Change history')"
+            @click="() => { if (detail) { detailOpen = false; void openHistory(detail) } }"
+          />
+        </div>
+      </template>
+    </ProDetailDrawer>
+
+    <ProRowHistoryDrawer
+      v-if="canViewHistory"
+      v-model:open="historyOpen"
+      server-side
+      :page-size="historyPageSize"
+      :record-label="historyRow ? `#${String(historyRow.id).padStart(4, '0')} · ${deleteRecordLabel(historyRow) ?? text(...config.label)}` : undefined"
+      :entries="historyEntries"
+      :loading="historyLoading"
+      :loading-more="historyLoadingMore"
+      :has-more="historyHasMore"
+      :total="historyTotal"
+      :error="historyError"
+      :field-labels="fieldLabels"
+      :format-value="formatHistoryValue"
+      @load-more="loadMoreHistory"
+      @query-change="onHistoryQueryChange"
+      @refresh="refreshHistory"
     />
   </div>
 </template>
