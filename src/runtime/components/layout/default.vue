@@ -2,7 +2,7 @@
 import { useSidebarMenus } from '#v/composables/useSidebarMenu'
 import { useTheme } from '#v/composables/useTheme'
 import { useApp } from '#v/composables/useApp'
-import type { DropdownMenuItem, SplitterItem } from '@nuxt/ui'
+import type { DropdownMenuItem, NavigationMenuItem, SplitterItem } from '@nuxt/ui'
 import { navigateTo, useRoute } from 'nuxt/app'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { useFullscreen } from '@vueuse/core'
@@ -181,6 +181,22 @@ function selectPrimaryMenu(item: ShallowNavigationMenuItem) {
     void navigateTo(target)
   }
 }
+
+const topNavItems = computed<NavigationMenuItem[]>(() => {
+  const activeKey = menuItemKey(activePrimaryMenu.value ?? {})
+  if (activeLayout.value === 'header') {
+    return sidebarMenus.value.map(item => ({
+      ...item,
+      active: menuItemKey(item) === activeKey
+    }))
+  }
+  return sidebarMenus.value.map(item => ({
+    label: item.label,
+    icon: item.icon,
+    active: menuItemKey(item) === activeKey,
+    onSelect: () => selectPrimaryMenu(item)
+  }))
+})
 
 const hasSecondarySidebar = computed(() => {
   if (app.isSidebarMobile.value) return false
@@ -403,19 +419,14 @@ const mainSurfaceStyle = computed(() => {
 
 <template>
   <div
-    class="flex h-dvh flex-1 flex-col overflow-hidden"
-    :class="[
-      showTabs
-        ? 'bg-elevated/80 dark:bg-neutral-950'
-        : (theme.sidebarVariant.value === 'inset' && 'bg-neutral-50 dark:bg-neutral-950')
-    ]"
+    class="flex h-dvh flex-1 flex-col overflow-hidden bg-(--v-shell-bg)"
   >
     <!-- Top Header for Header / Mixed Layout Modes (desktop only) -->
     <header
       v-if="isTopNavLayout && !app.isSidebarMobile.value"
       class="relative z-40 flex h-13 shrink-0 items-center gap-3 px-4"
       :class="[
-        showTabs ? 'bg-transparent' : 'bg-default shadow-[inset_0_-1px_0_0_var(--ui-border)]',
+        showTabs ? 'bg-transparent' : 'bg-(--v-shell-bg) shadow-[inset_0_-1px_0_0_var(--ui-border)]',
         semiDarkClass
       ]"
     >
@@ -472,11 +483,9 @@ const mainSurfaceStyle = computed(() => {
       </div>
 
       <UNavigationMenu
-        v-if="activeLayout === 'header'"
-        :key="`top-nav-${navigationMenuKey}`"
-        :items="sidebarMenus"
+        :key="`top-nav-${activeLayout}-${navigationMenuKey}`"
+        :items="topNavItems"
         orientation="horizontal"
-        highlight
         content-orientation="vertical"
         :ui="{
           root: 'h-full items-stretch [&>div:not([data-slot=viewportWrapper])]:h-full',
@@ -484,7 +493,7 @@ const mainSurfaceStyle = computed(() => {
           viewport: 'pointer-events-auto z-40',
           list: 'h-full items-stretch gap-0.5',
           item: 'flex h-full items-stretch py-0',
-          link: 'h-full gap-1.5 px-2.5 py-0 text-sm before:inset-x-px before:inset-y-2 after:bottom-0 after:inset-x-2.5 after:h-px',
+          link: 'h-full gap-1.5 px-2.5 py-0 text-sm before:inset-x-px before:inset-y-2',
           linkLeadingIcon: 'size-4',
           linkTrailingIcon: 'size-3.5',
           childList: 'min-w-40 p-1.5',
@@ -492,25 +501,8 @@ const mainSurfaceStyle = computed(() => {
           childLinkIcon: 'size-3.5'
         }"
         class="h-full min-w-0 flex-1"
+        :class="activeLayout === 'mixed' && 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'"
       />
-
-      <div
-        v-else
-        class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <UButton
-          v-for="item in sidebarMenus"
-          :key="menuItemKey(item)"
-          size="md"
-          :color="menuItemKey(item) === menuItemKey(activePrimaryMenu ?? {}) ? 'primary' : 'neutral'"
-          :variant="menuItemKey(item) === menuItemKey(activePrimaryMenu ?? {}) ? 'soft' : 'ghost'"
-          :icon="item.icon"
-          :label="item.label"
-          :ui="{ leadingIcon: 'size-4' }"
-          class="shrink-0"
-          @click="selectPrimaryMenu(item)"
-        />
-      </div>
 
       <div class="flex shrink-0 items-center gap-1">
         <slot name="header-actions" />
@@ -550,7 +542,7 @@ const mainSurfaceStyle = computed(() => {
         v-if="hasLeftRail"
         class="flex w-[72px] shrink-0 flex-col items-center pb-2.5"
         :class="[
-          semiDarkClass || (showTabs ? 'bg-transparent' : 'bg-default'),
+          semiDarkClass || 'bg-transparent',
           theme.sidebarSide.value === 'right' && 'order-last',
           (!showTabs || (hasSecondarySidebar && !sidebarCollapsed))
             && (theme.sidebarSide.value === 'right' ? 'border-s border-default' : 'border-e border-default')
@@ -665,7 +657,7 @@ const mainSurfaceStyle = computed(() => {
           <div
             class="flex h-full min-h-0 w-full flex-col"
             :class="[
-              semiDarkClass || (!showTabs && !app.isSidebarMobile.value && 'bg-default'),
+              semiDarkClass,
               !showTabs && !app.isSidebarMobile.value && !sidebarHidden
                 && (theme.sidebarSide.value === 'right' && activeLayout !== 'mixed' ? 'border-s border-default' : 'border-e border-default')
             ]"
@@ -781,7 +773,7 @@ const mainSurfaceStyle = computed(() => {
               :inert="!app.isSidebarMobile.value && sidebarCollapsed && theme.sidebarCollapsible.value === 'offcanvas'"
               :ui="{
                 root: 'min-h-0 flex-1 w-full',
-                body: '!p-0',
+                body: '!p-0 flex min-h-0 flex-1 flex-col',
                 header: app.isSidebarMobile.value
                   ? 'h-(--ui-header-height) min-h-0 shrink-0 ps-4 pe-2'
                   : 'hidden',
@@ -823,37 +815,49 @@ const mainSurfaceStyle = computed(() => {
               </template>
 
               <template #default>
-                <ScrollArea>
+                <div class="flex h-full min-h-0 flex-col">
+                  <ScrollArea class="min-h-0 flex-1">
+                    <div
+                      class="flex flex-col"
+                      :class="collapsedToIcons ? 'items-center gap-1.5 px-0 py-2.5' : (showTabs ? 'gap-2 px-2.5 py-2' : 'gap-2 p-3')"
+                    >
+                      <slot
+                        v-if="$slots['sidebar-top'] && !collapsedToIcons"
+                        name="sidebar-top"
+                        :collapsed="collapsedToIcons"
+                      />
+                      <UNavigationMenu
+                        :key="navigationMenuKey"
+                        :items="displayedSidebarMenus"
+                        :collapsed="collapsedToIcons"
+                        trailing-icon="i-lucide-chevron-down"
+                        orientation="vertical"
+                        tooltip
+                        popover
+                        :ui="{
+                          root: collapsedToIcons ? 'w-full justify-center' : '',
+                          list: collapsedToIcons ? 'flex flex-col items-center gap-1' : '',
+                          item: collapsedToIcons ? 'flex justify-center' : '',
+                          link: collapsedToIcons
+                            ? 'size-8 justify-center overflow-hidden p-0 before:inset-0 before:rounded-lg'
+                            : 'overflow-hidden py-2',
+                          linkLeadingIcon: collapsedToIcons ? 'size-4' : '',
+                          content: collapsedToIcons ? '' : 'overflow-hidden motion-reduce:animate-none'
+                        }"
+                      />
+                    </div>
+                  </ScrollArea>
+
                   <div
-                    class="flex flex-col"
-                    :class="collapsedToIcons ? 'items-center gap-1.5 px-0 py-2.5' : (showTabs ? 'gap-2 px-2.5 py-2' : 'gap-2 p-3')"
+                    v-if="$slots['sidebar-bottom'] && !collapsedToIcons"
+                    class="shrink-0 px-2.5 pb-2 pt-1"
                   >
                     <slot
-                      v-if="$slots['sidebar-top'] && !collapsedToIcons"
-                      name="sidebar-top"
+                      name="sidebar-bottom"
                       :collapsed="collapsedToIcons"
-                    />
-                    <UNavigationMenu
-                      :key="navigationMenuKey"
-                      :items="displayedSidebarMenus"
-                      :collapsed="collapsedToIcons"
-                      trailing-icon="i-lucide-chevron-down"
-                      orientation="vertical"
-                      tooltip
-                      popover
-                      :ui="{
-                        root: collapsedToIcons ? 'w-full justify-center' : '',
-                        list: collapsedToIcons ? 'flex flex-col items-center gap-1' : '',
-                        item: collapsedToIcons ? 'flex justify-center' : '',
-                        link: collapsedToIcons
-                          ? 'size-8 justify-center overflow-hidden p-0 before:inset-0 before:rounded-lg'
-                          : 'overflow-hidden py-2',
-                        linkLeadingIcon: collapsedToIcons ? 'size-4' : '',
-                        content: collapsedToIcons ? '' : 'overflow-hidden motion-reduce:animate-none'
-                      }"
                     />
                   </div>
-                </ScrollArea>
+                </div>
               </template>
 
               <template
@@ -978,7 +982,7 @@ const mainSurfaceStyle = computed(() => {
                   ]
               ]"
               :style="mainSurfaceStyle"
-              class="flex min-h-0 min-w-0 flex-1 flex-col w-full overflow-hidden bg-default"
+              class="flex min-h-0 min-w-0 flex-1 flex-col w-full overflow-hidden bg-default dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.035)]"
             >
               <div
                 v-if="(showTabs || (!isTopNavLayout && toolsInSidebar)) && theme.showBreadcrumb.value && breadcrumbs.length"

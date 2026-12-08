@@ -165,11 +165,19 @@ const scrollVerticallyBy = (
   })
 }
 
+const scrollToTop = (behavior: ScrollBehavior = 'auto') => {
+  scrollArea.value?.viewport?.scrollTo({
+    top: 0,
+    behavior
+  })
+}
+
 defineExpose({
   scrollHorizontally,
   scrollVertically,
   scrollHorizontallyBy,
-  scrollVerticallyBy
+  scrollVerticallyBy,
+  scrollToTop
 })
 
 // 否则一开始模糊边界都会显示出来

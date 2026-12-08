@@ -1051,12 +1051,6 @@ onBeforeUnmount(() => {
         @click="app.toggleContentMaximized()"
       />
 
-      <span
-        v-if="hasOverflow || $slots.actions || $slots.tools || app.contentMaximized.value"
-        aria-hidden="true"
-        class="mx-1 h-3.5 w-px shrink-0 bg-(--ui-border-accented)/65"
-      />
-
       <UDropdownMenu
         :items="overflowMenuItems"
         size="sm"

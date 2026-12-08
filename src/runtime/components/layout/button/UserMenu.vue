@@ -77,14 +77,12 @@ const items = computed<DropdownMenuItem[][]>(() => {
       :aria-label="collapsed ? displayName : undefined"
       leading-icon="i-lucide-user-circle"
       :size="props.size"
-      :trailing-icon="(collapsed || headerMode) ? undefined : 'i-lucide-chevrons-up-down'"
       color="neutral"
       variant="ghost"
       square
       class="data-[state=open]:bg-elevated w-full overflow-hidden"
       :ui="{
-        leadingIcon: 'size-4',
-        trailingIcon: 'text-dimmed ms-auto size-4'
+        leadingIcon: 'size-4'
       }"
     />
 

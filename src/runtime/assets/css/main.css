@@ -4,6 +4,18 @@
   --ui-header-height: 2.75rem;
   --ui-table-header-height: 2.5rem;
   --ui-footer-height: 2.5rem;
+  --v-shell-bg: color-mix(in oklab, var(--ui-color-neutral-50) 78%, white);
+}
+
+.dark {
+  /* Linear-inspired 4-tier dark surface hierarchy: obsidian shell -> lifted canvas -> muted -> elevated */
+  --v-shell-bg: color-mix(in oklab, var(--ui-color-neutral-950) 76%, black);
+  --ui-bg: color-mix(in oklab, var(--ui-color-neutral-900) 64%, var(--ui-color-neutral-950));
+  --ui-bg-muted: color-mix(in oklab, var(--ui-color-neutral-900) 90%, var(--ui-color-neutral-800));
+  --ui-bg-elevated: color-mix(in oklab, var(--ui-color-neutral-800) 70%, var(--ui-color-neutral-900));
+  --ui-border: color-mix(in oklab, white 9%, var(--ui-color-neutral-950));
+  --ui-border-muted: color-mix(in oklab, white 6%, var(--ui-color-neutral-950));
+  --ui-border-accented: color-mix(in oklab, white 15%, var(--ui-color-neutral-950));
 }
 
 ::-webkit-scrollbar {
