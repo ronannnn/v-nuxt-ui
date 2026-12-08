@@ -20,6 +20,7 @@ const props = defineProps<{
   selectable?: boolean
   clickToSelect?: boolean
   expandable?: boolean
+  hideActions?: boolean
   clickable?: boolean
   rowIdOf: (row: T) => string | number
   rowActions: (row: T) => DropdownMenuItem[][]
@@ -219,7 +220,7 @@ const cards = computed(() => rows.value.map((row) => {
       v-for="(card, index) in cards"
       :key="card.row.id"
       data-resource-card
-      class="@container flex min-w-0 flex-col rounded-lg border"
+      class="@container flex min-w-0 flex-col rounded-lg border transition-[background-color,border-color,box-shadow] duration-200 ease-out"
       :class="pendingDeleteIds?.has(Number(card.row.id))
         ? 'border-error/45 bg-error/6'
         : card.row.getIsSelected()
@@ -288,7 +289,12 @@ const cards = computed(() => rows.value.map((row) => {
               :ui="{ label: 'sr-only @min-[20rem]:not-sr-only' }"
               @click.stop="card.row.toggleExpanded()"
             />
-            <UDropdownMenu :items="rowActions(card.row.original)" size="sm" :content="{ align: 'end' }">
+            <UDropdownMenu
+              v-if="!hideActions && rowActions(card.row.original).length"
+              :items="rowActions(card.row.original)"
+              size="sm"
+              :content="{ align: 'end' }"
+            >
               <UButton
                 icon="i-lucide-ellipsis"
                 color="neutral"

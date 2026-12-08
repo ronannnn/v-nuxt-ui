@@ -19,6 +19,7 @@ export interface UseTableScrollEdgesOptions {
   container: MaybeRefOrGetter<HTMLElement | null | undefined>
   tableEl?: MaybeRefOrGetter<HTMLElement | null | undefined>
   stickyExpanded?: MaybeRefOrGetter<boolean>
+  hideLastRowBorder?: MaybeRefOrGetter<boolean>
   hideLastRowBorderOnOverflow?: boolean
   watchSources?: MaybeRefOrGetter<unknown>[]
 }
@@ -144,7 +145,7 @@ export function useTableScrollEdges(options: UseTableScrollEdgesOptions) {
     PINNED_SHADOW_CLASSES.right.base,
     hiddenLeft.value ? PINNED_SHADOW_CLASSES.left.show : PINNED_SHADOW_CLASSES.left.hide,
     hiddenRight.value ? PINNED_SHADOW_CLASSES.right.show : PINNED_SHADOW_CLASSES.right.hide,
-    options.hideLastRowBorderOnOverflow !== false && verticalOverflow.value
+    Boolean(toValue(options.hideLastRowBorder)) || (options.hideLastRowBorderOnOverflow !== false && verticalOverflow.value)
       ? TABLE_HIDE_LAST_ROW_BORDER_CLASS
       : '',
     toValue(options.stickyExpanded) ? 'resource-sticky-expanded' : ''

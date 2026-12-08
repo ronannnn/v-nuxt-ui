@@ -11,7 +11,7 @@ const appearance = useTableAppearance()
   <UBadge
     :size="size ?? appearance.badgeSize"
     :color="color"
-    :variant="variant"
+    :variant="variant ?? 'outline'"
     :label="label"
   >
     <slot>{{ label }}</slot>

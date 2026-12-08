@@ -47,6 +47,8 @@ export interface UseResourceTableColumnsOptions<T extends Record<string, any>> {
   openFilterField: (key: string) => void
   openSortField?: (key: string) => void
   resizable: MaybeRefOrGetter<boolean>
+  selectable?: MaybeRefOrGetter<boolean>
+  hideActions?: MaybeRefOrGetter<boolean>
   expandable: MaybeRefOrGetter<boolean | undefined>
   tree: MaybeRefOrGetter<boolean | undefined>
   treeColumn: MaybeRefOrGetter<string | undefined>
@@ -177,7 +179,7 @@ export function useResourceTableColumns<T extends Record<string, any>>(
     const treeColKey = toValue(options.treeColumn) ?? 'name'
     const iconSize = toValue(options.expandIconSize) ?? options.effectiveIconSize.value
 
-    if (options.can('view')) {
+    if (options.can('view') && toValue(options.selectable) !== false) {
       result.push({
         id: 'select',
         enableHiding: false,
@@ -376,17 +378,19 @@ export function useResourceTableColumns<T extends Record<string, any>>(
       meta: { class: { th: 'p-0', td: 'p-0' } }
     })
 
-    const resolvedActionWidth = toValue(options.actionColumnWidth) ?? ACTION_COLUMN_WIDTH
-    result.push({
-      id: 'actions',
-      enableHiding: false,
-      header: () => h('span', { class: `block truncate text-center font-medium ${options.tableTextClass.value}` }, text('操作', 'Actions')),
-      size: resolvedActionWidth,
-      minSize: resolvedActionWidth,
-      maxSize: resolvedActionWidth,
-      enableResizing: false,
-      meta: { class: { th: 'px-0', td: 'px-0' } }
-    })
+    if (!toValue(options.hideActions)) {
+      const resolvedActionWidth = toValue(options.actionColumnWidth) ?? ACTION_COLUMN_WIDTH
+      result.push({
+        id: 'actions',
+        enableHiding: false,
+        header: () => h('span', { class: `block truncate text-center font-medium ${options.tableTextClass.value}` }, text('操作', 'Actions')),
+        size: resolvedActionWidth,
+        minSize: resolvedActionWidth,
+        maxSize: resolvedActionWidth,
+        enableResizing: false,
+        meta: { class: { th: 'px-0', td: 'px-0' } }
+      })
+    }
 
     return result.map((column, index): TableColumn<T> => {
       const marker = `resource-width-column-${index}`

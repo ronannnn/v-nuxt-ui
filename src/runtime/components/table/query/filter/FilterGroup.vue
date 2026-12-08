@@ -18,9 +18,19 @@ const props = withDefaults(defineProps<{
   depth?: number
   autoOpenAdd?: boolean
   addTarget?: HTMLElement | null
-}>(), { depth: 0 })
+  allowGroups?: boolean
+  disabled?: boolean
+}>(), { depth: 0, allowGroups: true, disabled: false })
 const model = defineModel<Filter[]>({ required: true })
 const logic = defineModel<'and' | 'or'>('logic', { default: 'and' })
+defineSlots<{
+  value?: (props: {
+    rule: Filter
+    type?: string
+    choices?: FilterChoice[]
+    update: (next: Filter) => void
+  }) => unknown
+}>()
 const { text } = useLibraryLocale()
 const root = useTemplateRef<HTMLElement>('root')
 const [DefineRemove, ReuseRemove] = createReusableTemplate<{ index: number, group?: boolean }>()
@@ -187,6 +197,7 @@ const tableAppearance = useTableAppearance()
     ref="root"
     class="@container min-w-0 space-y-2"
     :class="depth ? ['rounded-lg border border-accented p-2.5', depth % 2 === 1 ? 'bg-muted/35' : 'bg-default'] : ''"
+    :style="depth === 0 ? { '--table-query-control-height': `${tableAppearance.controlHeight}px` } : undefined"
     :role="depth ? 'group' : undefined"
     :aria-label="depth ? text('条件组', 'Condition group') : undefined"
   >
@@ -196,6 +207,7 @@ const tableAppearance = useTableAppearance()
         color="neutral"
         variant="outline"
         icon="i-lucide-trash-2"
+        :disabled="disabled"
         :aria-label="group ? text('移除条件组', 'Remove group') : text('移除条件', 'Remove condition')"
         class="size-(--table-query-control-height) shrink-0 justify-center p-0 text-muted hover:bg-error/10 hover:text-error focus-visible:text-error"
         :class="group && 'self-start'"
@@ -216,6 +228,7 @@ const tableAppearance = useTableAppearance()
             :size="tableAppearance.size"
             color="neutral"
             :variant="index === 1 ? 'outline' : 'ghost'"
+            :disabled="disabled"
             :label="logicLabel"
             :aria-label="logic === 'and' ? text('且，切换为或', 'And, switch to Or') : text('或，切换为且', 'Or, switch to And')"
             :title="text('点击切换逻辑关系', 'Click to toggle logic')"
@@ -239,6 +252,7 @@ const tableAppearance = useTableAppearance()
             :size="tableAppearance.size"
             color="neutral"
             value-key="value"
+            :disabled="disabled"
             class="w-[min(34%,8.5rem)] min-w-0 hover:bg-default"
             :icon="fieldItems.find(field => field.value === rule.field)?.icon"
             :model-value="rule.field"
@@ -252,20 +266,30 @@ const tableAppearance = useTableAppearance()
             color="neutral"
             value-key="value"
             :search-input="false"
+            :disabled="disabled"
             class="w-[min(29%,7.5rem)] min-w-0 hover:bg-default"
             :model-value="rule.op"
             :items="operators(rule.field, rule.op)"
             :aria-label="text('查询条件', 'Filter operator')"
             @update:model-value="replace(index, newFilterCondition(rule.field, $event))"
           />
-          <FilterValue
-            v-if="!rule.op.startsWith('is_')"
-            :key="`${rule.field}:${rule.op}`"
-            :model-value="rule"
-            :type="fieldMap.get(rule.field)?.type"
-            :choices="choices(rule.field)"
-            @update:model-value="replace(index, $event)"
-          />
+          <template v-if="!rule.op.startsWith('is_')">
+            <slot
+              name="value"
+              :rule="rule"
+              :type="fieldMap.get(rule.field)?.type"
+              :choices="choices(rule.field)"
+              :update="(next: Filter) => replace(index, next)"
+            >
+              <FilterValue
+                :key="`${rule.field}:${rule.op}`"
+                :model-value="rule"
+                :type="fieldMap.get(rule.field)?.type"
+                :choices="choices(rule.field)"
+                @update:model-value="replace(index, $event)"
+              />
+            </slot>
+          </template>
           <ReuseRemove :index="index" />
         </UFieldGroup>
         <div v-else-if="'or' in rule || 'and' in rule" class="flex min-w-0 flex-1 items-start gap-1.5">
@@ -278,10 +302,22 @@ const tableAppearance = useTableAppearance()
             :field-choices="fieldChoices"
             :depth="depth + 1"
             :auto-open-add="newGroupKey === keyFor(rule)"
+            :allow-groups="allowGroups"
+            :disabled="disabled"
             class="min-w-0 flex-1"
             @update:model-value="replace(index, 'or' in rule ? { or: $event } : { and: $event })"
             @update:logic="replace(index, $event === 'or' ? { or: 'or' in rule ? rule.or : rule.and } : { and: 'or' in rule ? rule.or : rule.and })"
-          />
+          >
+            <template
+              v-if="$slots.value"
+              #value="slotProps"
+            >
+              <slot
+                name="value"
+                v-bind="slotProps"
+              />
+            </template>
+          </FilterGroup>
           <ReuseRemove :index="index" :group="true" />
         </div>
         <div v-else class="flex min-w-0 flex-1 items-start gap-1.5">
@@ -292,11 +328,11 @@ const tableAppearance = useTableAppearance()
         </div>
       </div>
     </div>
-    <Teleport v-if="fieldItems.length" :to="addTarget ?? 'body'" :disabled="!addTarget">
+    <Teleport v-if="fieldItems.length && !disabled" :to="addTarget ?? 'body'" :disabled="!addTarget">
       <QueryAdd
         v-model:open="addOpen"
         :items="addItems"
-        :footer-actions="depth < 3 ? [{ label: text('添加条件组', 'Add condition group'), icon: 'i-lucide-copy-plus', onSelect: addGroup }] : undefined"
+        :footer-actions="allowGroups && depth < 3 ? [{ label: text('添加条件组', 'Add condition group'), icon: 'i-lucide-copy-plus', onSelect: addGroup }] : undefined"
         :modal="false"
         :content="{ onCloseAutoFocus: onCloseAddAutoFocus }"
       />

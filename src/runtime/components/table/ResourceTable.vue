@@ -77,6 +77,10 @@ const props = withDefaults(defineProps<{
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
   displayFnInDeleteModal?: (row: T) => string | undefined
   readOnly?: boolean
+  selectable?: boolean
+  hideActions?: boolean
+  hideViews?: boolean
+  defaultPageSize?: number
   fill?: boolean
   tree?: boolean
   treeColumn?: string
@@ -99,6 +103,9 @@ const props = withDefaults(defineProps<{
   /** @deprecated Filters now use one list of rule rows. */
   queryColumns?: 1 | 2 | 3 | 4
 }>(), {
+  selectable: true,
+  hideActions: false,
+  hideViews: true,
   showRowQuickActions: false
 })
 const emit = defineEmits<{
@@ -127,8 +134,10 @@ const state = useResourceQuery<T>(
   props.tree
     ? { page: { mode: 'offset', number: 1, size: 500 } }
     : props.paginationMode === 'cursor'
-      ? { page: { mode: 'cursor', size: 10 }, includeTotal: false }
-      : {}
+      ? { page: { mode: 'cursor', size: props.defaultPageSize ?? 10 }, includeTotal: false }
+      : props.defaultPageSize
+        ? { page: { mode: 'offset', number: 1, size: props.defaultPageSize } }
+        : {}
 )
 const {
   items,
@@ -342,10 +351,15 @@ const {
   resetColumnSettings,
   viewColumnSettings,
   restoreColumnSettings
-} = useResourceColumnSettings(() => props.settingsKey, () => baseColumns.value, () => [
-  ...(can('view') ? ['select'] : []),
-  ...(props.expandable && !props.tree ? ['expand'] : [])
-])
+} = useResourceColumnSettings(
+  () => props.settingsKey,
+  () => baseColumns.value,
+  () => [
+    ...(can('view') && props.selectable ? ['select'] : []),
+    ...(props.expandable && !props.tree ? ['expand'] : [])
+  ],
+  () => props.hideActions ? [] : ['actions']
+)
 
 const {
   rowIdOf,
@@ -398,7 +412,7 @@ const {
   can,
   canColumn,
   refresh,
-  viewActions: () => viewActions.value,
+  viewActions: () => props.hideViews ? [] : viewActions.value,
   requestToolbarOverlay,
   onCreate: () => emit('create'),
   onEdit: row => emit('edit', row),
@@ -483,6 +497,8 @@ const {
   openFilterField,
   openSortField,
   resizable: () => displaySettings.value.resizable,
+  selectable: () => props.selectable,
+  hideActions: () => props.hideActions,
   expandable: () => props.expandable,
   tree: () => props.tree,
   treeColumn: () => props.treeColumn,
@@ -499,6 +515,7 @@ const { viewportWidth: measuredViewportWidth, tableHeight, verticalOverflow, pin
   container: tableContainer,
   tableEl: (): HTMLElement | null | undefined => isCards.value ? cardContainer.value : table.value?.tableRef,
   stickyExpanded: () => displaySettings.value.sticky,
+  hideLastRowBorder: () => !props.fill && selectedIds.value.length === 0,
   watchSources: [tableWidth, items, expanded, displaySettings, isCards]
 })
 watch(measuredViewportWidth, (w) => {
@@ -951,7 +968,7 @@ function triggerRowAction(action: 'detail' | 'edit' | 'expand' | 'select', row: 
   if (action === 'detail') emit('detail', row.original)
   else if (action === 'edit' && can('edit') && !props.readOnly) emit('edit', row.original)
   else if (action === 'expand' && props.expandable) row.toggleExpanded()
-  else if (action === 'select' && can('view')) row.toggleSelected()
+  else if (action === 'select' && can('view') && props.selectable) row.toggleSelected()
 }
 
 function handleRowSelect(event: Event, row: TableRow<T>, action = props.rowClickAction) {
@@ -1177,7 +1194,7 @@ onBeforeUnmount(() => {
   cleanupHeaderDrag?.()
   window.removeEventListener('keydown', onGlobalKeydown)
 })
-defineExpose({ refresh, state, table, selectedIds })
+defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection: clearBulkSelection })
 </script>
 
 <template>
@@ -1195,7 +1212,7 @@ defineExpose({ refresh, state, table, selectedIds })
     :style="{
       '--resource-action-column-width': `${actionColumnWidth}px`,
       '--resource-toolbar-control-height': `${tableControlHeight}px`,
-      '--resource-toolbar-inset': 'max(0px, calc((var(--resource-action-column-width) - var(--resource-toolbar-control-height)) / 2))',
+      '--resource-toolbar-inset': hideActions ? '1rem' : 'max(0px, calc((var(--resource-action-column-width) - var(--resource-toolbar-control-height)) / 2))',
       '--resource-row-height': `${displaySettings.rowHeight}px`,
       '--ui-table-header-height': `${tableAppearance.headerHeight}px`,
       '--ui-table-cell-inset': `${tableAppearance.cellInset}px`
@@ -1213,9 +1230,10 @@ defineExpose({ refresh, state, table, selectedIds })
           :title="title ?? text('卡片列表', 'Card list')"
           :loading="!preview && loading"
           :preview="preview"
-          :selectable="!preview && can('view')"
-          :click-to-select="!rowClickAction || rowClickAction === 'select'"
+          :selectable="!preview && selectable && can('view')"
+          :click-to-select="selectable && (!rowClickAction || rowClickAction === 'select')"
           :expandable="!preview && expandable"
+          :hide-actions="hideActions"
           :clickable="!preview && (can('view') || !!rowClickAction || !!rowDblclickAction)"
           :row-id-of="rowIdOf"
           :row-actions="rowActions"
@@ -1256,7 +1274,7 @@ defineExpose({ refresh, state, table, selectedIds })
             {{ title }}
           </h2>
           <UDropdownMenu
-            v-if="can('view')"
+            v-if="can('view') && !hideViews"
             :items="activeViewMenuItems"
             :size="effectiveButtonSize"
             :content="{ align: 'start' }"
@@ -1532,6 +1550,7 @@ defineExpose({ refresh, state, table, selectedIds })
       <div
         v-if="error"
         class="flex min-h-64 flex-col items-center justify-center gap-3 p-8"
+        :class="fill && 'flex-1'"
         role="alert"
       >
         <UIcon name="i-lucide-circle-alert" class="size-8 text-error" />
@@ -1738,6 +1757,7 @@ defineExpose({ refresh, state, table, selectedIds })
           </div>
         </div>
         <BulkActionBar
+          v-if="selectable"
           :selected="items.length || loading ? selectedIds.length : 0"
           :page-selected="pageSelectedCount"
           :total="items.length"

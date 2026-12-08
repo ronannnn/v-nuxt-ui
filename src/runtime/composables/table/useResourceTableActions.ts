@@ -458,12 +458,11 @@ export function useResourceTableActions<T extends Record<string, any>>(
 
   function rowActions(row: T): DropdownMenuItem[][] {
     const isReadOnly = Boolean(toValue(options.readOnly))
-    const basic: DropdownMenuItem[] = [
-      { label: text('查看详情', 'View details'), icon: 'i-lucide-eye', onSelect: () => options.onDetail(row) }
-    ]
+    const basic: DropdownMenuItem[] = []
     if (options.can('edit') && !isReadOnly) {
       basic.push({ label: text('编辑记录', 'Edit record'), icon: 'i-lucide-clipboard-pen-line', onSelect: () => options.onEdit(row) })
     }
+    basic.push({ label: text('查看详情', 'View details'), icon: 'i-lucide-eye', onSelect: () => options.onDetail(row) })
     const actions = [basic, ...menuGroups(options.rowMenuItems?.(row))]
     if (canBulkDelete.value) {
       actions.push([

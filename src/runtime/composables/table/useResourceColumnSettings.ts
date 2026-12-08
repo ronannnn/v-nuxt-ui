@@ -26,7 +26,8 @@ export function describeColumn(column: { accessorKey?: unknown, id?: unknown, he
 export function useResourceColumnSettings<T>(
   settingsKey: () => string,
   columns: () => TableColumn<T>[],
-  fixedLeft: () => string[]
+  fixedLeft: () => string[],
+  fixedRight: () => string[] = () => ['actions']
 ) {
   const preferences = useLocalStorage(() => `v:resource-table:${settingsKey()}`, defaultPreferences(), { mergeDefaults: true })
   const visibility = computed({
@@ -38,7 +39,7 @@ export function useResourceColumnSettings<T>(
   const pinning = computed({
     get: () => ({
       left: [...fixedLeft(), ...(preferences.value.pinning?.left ?? []).filter(key => !fixedColumns.has(key))],
-      right: [...(preferences.value.pinning?.right ?? []).filter(key => !fixedColumns.has(key)), 'actions']
+      right: [...(preferences.value.pinning?.right ?? []).filter(key => !fixedColumns.has(key)), ...fixedRight()]
     }),
     set: (value) => {
       preferences.value.pinning = {
@@ -83,7 +84,7 @@ export function useResourceColumnSettings<T>(
     const [left = [], , right = []] = byRegion
     preferences.value = {
       ...preferences.value,
-      order: [...fixedLeft(), ...byRegion.flat(), 'resource-spacer', 'actions'],
+      order: [...fixedLeft(), ...byRegion.flat(), 'resource-spacer', ...fixedRight()],
       pinning: { left, right },
       visibility: Object.fromEntries(columns.map(column => [column.accessorKey, column.checked !== false]))
     }

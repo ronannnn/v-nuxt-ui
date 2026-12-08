@@ -10,7 +10,15 @@ import QueryPanel from '../QueryPanel.vue'
 import QueryAdd from '../QueryAdd.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
-const props = defineProps<{ fields: { label: string, value: string, icon?: string }[], loading?: boolean }>()
+const props = withDefaults(defineProps<{
+  fields: { label: string, value: string, icon?: string }[]
+  loading?: boolean
+  iconOnly?: boolean
+  size?: 'xs' | 'sm'
+}>(), {
+  iconOnly: false,
+  size: 'sm'
+})
 const emit = defineEmits<{ focus: [] }>()
 const applied = defineModel<Sort[]>({ required: true })
 const model = ref<Sort[]>([])
@@ -104,13 +112,21 @@ const tableAppearance = useTableAppearance()
     <UButton
       icon="i-lucide-arrow-up-down"
       :color="applied.length ? 'primary' : 'neutral'"
-      variant="ghost"
-      size="sm"
-      :label="text('排序', 'Sort')"
+      :variant="iconOnly && applied.length ? 'soft' : 'ghost'"
+      :size="size"
+      :square="iconOnly && !applied.length"
+      :label="iconOnly ? undefined : text('排序', 'Sort')"
+      :title="iconOnly ? text('排序', 'Sort') : undefined"
       :aria-label="text('排序', 'Sort')"
       class="resource-toolbar-control"
     >
-      <template #trailing>
+      <span
+        v-if="iconOnly && applied.length"
+        class="text-[11px] font-semibold tabular-nums"
+      >
+        {{ applied.length }}
+      </span>
+      <template v-if="!iconOnly" #trailing>
         <UBadge
           v-if="applied.length"
           :label="String(applied.length)"

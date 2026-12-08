@@ -10,6 +10,7 @@ const props = defineProps<{
   sort: Sort[]
   fieldLabels?: Record<string, string>
   disabled?: boolean
+  paddingClass?: string
 }>()
 
 const emit = defineEmits<{
@@ -29,7 +30,8 @@ const groupOr = computed(() => props.ruleLogic === 'or'
 <template>
   <div
     v-if="chips.length || sort.length"
-    class="flex flex-wrap items-center gap-1.5 border-b border-default bg-muted/15 px-4 py-1.5 text-xs"
+    class="flex flex-wrap items-center gap-1.5 border-b border-default bg-muted/15 py-1.5 text-xs"
+    :class="paddingClass ?? 'px-4'"
     role="region"
     :aria-label="text('当前筛选与排序', 'Active filters and sorts')"
   >

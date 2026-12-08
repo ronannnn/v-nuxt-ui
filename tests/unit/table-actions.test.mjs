@@ -32,6 +32,8 @@ registerHooks({
 })
 
 const { useResourceTableActions } = await import('../../src/runtime/composables/table/useResourceTableActions.ts')
+const { useResourceColumnSettings } = await import('../../src/runtime/composables/table/useResourceColumnSettings.ts')
+const { TABLE_HIDE_LAST_ROW_BORDER_CLASS } = await import('../../src/runtime/utils/tableStyle.ts')
 
 function setupActions(overrides = {}) {
   const settingsKey = ref('demo:users')
@@ -168,6 +170,24 @@ test('deleting records only removes deleted IDs from selection and clears cache 
     settingsKey.value = 'demo:roles'
     selection.value = {}
     assert.deepEqual(actions.selectedRows.value, [])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('useResourceColumnSettings respects custom fixedRight', () => {
+  const scope = effectScope()
+  try {
+    const cols = scope.run(() => useResourceColumnSettings(
+      () => 'test:embedded',
+      () => [{ accessorKey: 'name', header: 'Name' }],
+      () => [],
+      () => []
+    ))
+    assert.deepEqual(cols.pinning.value.right, [])
+    cols.fixColumn({ accessorKey: 'name', checked: true, fixed: 'unfixed' }, 'right')
+    assert.deepEqual(cols.order.value, ['name', 'resource-spacer'])
+    assert.equal(TABLE_HIDE_LAST_ROW_BORDER_CLASS, '[&_tbody_tr:last-child_td]:border-b-0')
   } finally {
     scope.stop()
   }
