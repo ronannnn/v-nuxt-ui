@@ -52,3 +52,6 @@ The user's existing styles take precedence. Nuxt UI templates may inform capabil
 工作台分析界面采用连贯指标带与主次分析面板；不重复页面标题。时间范围与业务入口保留在 shell header。数字使用等宽数字、中性文字，主色只表达数据系列；收入趋势支持面积/折线切换，区域贡献用紧凑环图与同色占比排行。明细表格使用浅底表头、右侧紧凑工作区入口列表。通用 AnalyticsPanel 提供 actions/footer 插槽，BreakdownList 统一金额和占比轨道，StatCard integrated 模式去除独立边框。模拟趋势必须明确标注，不能虚构环比。
 
 表格设置和列设置使用相同的侧边面板，设置行最小高度分别为 56px 和 44px。行高和表头高度使用默认 ToggleGroup，四档为特小、小、中、大，默认选「中」。单元格左右留白为 16px，表头和单元格字号使用 text-sm。表格控件固定使用 sm。列宽、显隐、顺序和固定位置按 settingsKey 保存。查询规则使用 FieldGroup 拼接字段、运算符和值。面板根据运算符和条件组层级调整宽度。排序使用默认 ToggleGroup。
+
+- 多布局外壳主次比例更新：`header` / `mixed` 布局的一级顶栏使用 52px（`h-13`）与 Nuxt UI 原生 `size="md"` 导航/控制钮；次级页面工具栏（`VPageToolbar` / `PAGE_TOOLBAR_NAV_UI`）与未启用多标签时的次级侧栏头部统一使用 `--ui-header-height: 2.75rem`（44px、`h-11`）及 `text-sm` + `size-4` 尺度，表格底部栏维持 40px（`h-10`）。
+- 桌面端 `sidebar` / `sidebar-mixed` 在关闭多标签且工具已沉入侧栏时省略冗余顶栏，收起态由左上角品牌位原位切换为展开按钮；`status` / `error` 页面统一由 `VStatusPage` 承载。

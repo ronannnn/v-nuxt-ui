@@ -1,6 +1,6 @@
 ---
 name: v-nuxt-ui-consumer
-description: 在 Nuxt 应用接入 v-nuxt-ui 的资源表格、表单、仪表盘和 infra 客户端时使用。根据实际库版本选择组件、配置前缀并验证宿主中的权限和数据流程。
+description: 在 Nuxt 应用接入 v-nuxt-ui 的资源表格、表单、仪表盘、多布局外壳和 infra 客户端时使用。根据实际库版本选择组件、配置前缀并验证宿主中的权限和数据流程。
 ---
 
 # 接入 v-nuxt-ui
@@ -10,14 +10,27 @@ description: 在 Nuxt 应用接入 v-nuxt-ui 的资源表格、表单、仪表�
 - 默认组件前缀为 `V`（仓库 Playground 示例中配置为 `Pro`）。可选功能模块通过 `vNuxtUI.features: { flow, code, excel }` 控制（对应 `@vue-flow/*`、`monaco-editor`、`exceljs` 可选 peerDependencies）。
 
 ## 2. 组件选型矩阵（严守 Nuxt UI v4 原生优先原则）
-- **资源 CRUD 与高级表格**：使用 `VResourceManager`（全生命周期 CRUD 容器）或 `VResourceTable`（对接 `v-nuxt-ui/infra` `QuerySource`，支持高级筛选 AST、列固定/拖拽调整宽度、树形行、游标/偏移分页、流式 NDJSON/CSV/Excel 导出）。
-- **声明式表单与分步向导**：使用 `VForm`（24 栅格 + Zod 校验，内置 `input`、`select`、`tags`、`date-picker`、`async-select`、`async-tree-select`、`sql-editor` 等字段）或 `VStepForm`（基于 `UStepper` + `VForm`）。
+- **多布局外壳与多页签体系**：使用 `VLayoutDefault`（支持 `sidebar` 垂直侧栏、`sidebar-mixed` 双列侧栏、`header` 顶部导航、`mixed` 混合导航四种模式，支持 `tabs` Chrome 风格多页签 + `keepalive`、`brand` 品牌配置、`onLogout` 与 `onUnlock` 锁屏校验）、`VLayoutTabs`、`VLayoutBreadcrumb`、`VLayoutLockScreen`、`VPageToolbar`（`44px` 次级页头导航工具栏）、`VStatusPage`（`403`/`404`/`500`/`503`/`empty` 统一状态页）与 `useLayoutTabs`（含页签未保存保护 `setTabDirty`）。
+- **资源 CRUD、高级表格与列表**：使用 `VResourceManager`（全生命周期 CRUD 容器）、`VResourceTable`（对接 `v-nuxt-ui/infra` `QuerySource`，支持表格/卡片视图切换、高级筛选 AST、列固定/拖拽调整宽度、树形行、游标/偏移分页、流式 NDJSON/CSV/Excel 导出）或 `VResourceList`（轻量侧栏/选择器卡片列表，内置搜索、字段筛选与排序）。
+- **声明式表单与选择器**：使用 `VForm`（24 栅格 + Zod 校验，内置 `input`、`select`、`tags`、`date-picker`、`async-select`、`async-tree-select`、`sql-editor` 等字段）、`VTreeSelect`（树形单选/搜索定位选择器）或 `VStepForm`（基于 `UStepper` + `VForm`）。
 - **详情、审计历史与 409 冲突处理**：使用 `VDescriptionList`、`VDetailDrawer`、`VRowHistoryDrawer`（对接 `client.audit().rowHistory`）、`VVersionConflictDialog`（409 乐观锁冲突对比）与 `VImportModal`（CSV 预览导入）。
 - **仪表盘与可视化**：使用 `VStatCard`、`VAnalyticsPanel`、`VBreakdownList`、`VAggregateChart`（对接 `POST {base}/aggregate`）、`VCronInput`、`VJsonViewer`。
 - **原生 Nuxt UI 组件直接复用**：空状态直接用 `UEmpty`，页头直接用 `UPageHeader`，命令面板用 `UCommandPalette` / `UContentSearch`。
 
 ## 3. `v-nuxt-ui/infra` 协议接入
-- 从 `v-nuxt-ui/infra` 导入 `createInfraClient`、`useResourceQuery`、`useResourceAggregate`、`useInfraForm`、`useInfraSession`、`createDirtyPatch`。
-- 资源客户端：`const orders = client.resource<OrderRow>('/orders', 'orders')`。
-- 领域客户端：`client.views()`（`/query-views/` 查询视图与 `/column-metas/*` 列覆盖）、`client.audit()`（`/row-records/history` 行变更历史）、`client.permissions()`（`/permissions/*`、`/api-permissions/*`、`/apis/query`、`/role-permissions`、`/delegations/current`、`/policies/evaluate/*`）、`client.system()`（`/auth/*`、`/users/pwd/*`、`/menus/current`）。
+- 从 `v-nuxt-ui/infra` 导入 `createInfraClient`、`createLocalQuerySource`、`matchesFilter`、`useResourceQuery`、`useResourceAggregate`、`useInfraForm`、`useInfraSession`、`createDirtyPatch`。
+- 资源客户端：`const orders = client.resource<OrderRow>('/orders', 'orders')`；纯前端内存列表可通过 `createLocalQuerySource({ rows, fields, resource })` 直接接入 `VResourceTable` / `VResourceList`。
+- 领域客户端：
+  - `client.views()`：`/query-views/` 查询视图与 `/column-metas/*` 列覆盖
+  - `client.audit()`：`/row-records/history` 行变更历史
+  - `client.permissions()`：`/permissions/*`、`/api-permissions/*`、`/apis/query`、`/component-permissions/*`、`/components/query`、`/menu-permissions/tree`、`/menu-resources/tree`、`/role-permissions`、`/delegations/current`、`/policies/inspect-subject`、`/policies/effective` 与 `/policies/evaluate/*`
+  - `client.system()`：`/auth/*`、`/users/pwd/*`、`/departments/:id/roles`
 - 详细组件清单与协议参考见 [references/components-and-infra.md](./references/components-and-infra.md)。
+
+## 4. 页面编排与 UI/UX 约定
+
+- **单层顶栏、主次尺寸比例与 `VPageToolbar`**：职责独立的业务模块拆为独立侧栏菜单或路由；全局一级顶栏（`header`/`mixed`）采用 `52px` 高度与 Nuxt UI 原生 `size="md"` 控件，页面级次级横向切换栏统一复用 `<VPageToolbar>`（基于 `--ui-header-height: 2.75rem` / `44px` 高度、`shadow-[inset_0_-1px_0_0_var(--ui-border)]` 与 `PAGE_TOOLBAR_NAV_UI` 的 `viewportWrapper: 'pointer-events-none'` + `text-sm`/`size-4` 贴底线），将 `UTabs` 留给表单设置等紧凑分段控件。标准资源表页面直接由 `VResourceTable` / `VResourceManager` 的工具栏承担首行，不再叠加外层页头或冗余折叠按钮。
+- **响应式 `<USplitter>` 与小屏降级**：Reka UI `<USplitter>` 会注入内联 `display: flex` 样式，响应式显隐类（如 `hidden lg:flex`）必须挂在外层包装 `<div>` 上而非 `<USplitter>` 本身；多栏复杂分栏页面在 `< lg` 窄屏下应降级为侧抽屉 + 分段标签的单栏交互。
+- **统一对齐与固定数字列宽**：同一容器的顶栏、已选筛选条与列表卡片保持一致水平内边距以对齐左缘；卡片行内并排出现的动态计数设置固定列宽与 `tabular-nums` 右对齐，表格金额/指标数值同样使用 `tabular-nums` 与语义主题色 token，防止位数变化引起错位或硬编码色彩割裂。
+- **克制的卡片反馈**：同屏多栏卡片列表统一未选中边框风格；可点击卡片（含 `VResourceTable` 卡片模式）Hover 默认仅使用 `cursor-pointer`，不额外变更边框或添加阴影；悬停浮现的操作按钮统一使用原地纯透明度交叉淡入淡出 `transition-opacity duration-150 ease-out`（禁用位移、缩放与 `transition-all`）。
+- **紧凑信息与视觉弱化**：卡片内容保持精简摘要并将明细收进 `#expanded`；页签上的统计 Badge 使用紧凑尺寸（`size="xs"`）且仅显示当前数量；隐藏、停用或无权限项的前部徽标与标题同步降透明度/置灰，树形与列表搜索支持一键清空和命中关键词高亮。
