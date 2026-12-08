@@ -34,6 +34,7 @@ const toast = useToast()
 const commandOpen = useState<boolean>('v-demo-command-open', () => false)
 const commandQuery = ref('')
 const shortcutsOpen = useState<boolean>('v-demo-shortcuts-open', () => false)
+const changelogOpen = useState<boolean>('v-demo-changelog-open', () => false)
 const notifyOpen = ref(false)
 const notifyTab = ref<'all' | 'todo' | 'alert' | 'system'>('all')
 
@@ -109,7 +110,6 @@ function openNotification(entry: NotificationEntry) {
 
 function markAllRead() {
   for (const n of notifications.value) n.read = true
-  toast.add({ title: text('已全部标为已读', 'All notifications marked read'), color: 'neutral' })
 }
 
 const showSearchButton = computed(() =>
@@ -233,6 +233,15 @@ const commandGroups = computed(() => [
         onSelect: () => {
           commandOpen.value = false
           shortcutsOpen.value = true
+        }
+      },
+      {
+        id: 'release-changelog',
+        label: text('查看版本更新日志', 'View release changelog'),
+        icon: 'i-lucide-sparkles',
+        onSelect: () => {
+          commandOpen.value = false
+          changelogOpen.value = true
         }
       },
       {

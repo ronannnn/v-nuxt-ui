@@ -112,37 +112,43 @@ function onSecondaryAction() {
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col bg-default">
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-default">
     <ProPageToolbar
       :items="statusNavItems"
       :aria-label="text('异常状态页切换', 'Status pages switcher')"
     />
 
-    <ProStatusPage
-      card
-      :status="activeStatus"
-      :code="statusMeta.code"
-      :icon="statusMeta.icon"
-      :tone-class="statusMeta.tone"
-      :title="statusMeta.title"
-      :description="statusMeta.description"
+    <ProScrollArea
+      class="min-h-0 flex-1"
+      viewport-class="bg-default [&>div]:!flex [&>div]:min-h-full [&>div]:flex-col"
+      :enable-horizontal="false"
     >
-      <template #actions>
-        <UButton
-          color="primary"
-          size="sm"
-          :icon="statusMeta.primaryIcon"
-          :label="statusMeta.primaryLabel"
-          @click="onPrimaryAction"
-        />
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :label="statusMeta.secondaryLabel"
-          @click="onSecondaryAction"
-        />
-      </template>
-    </ProStatusPage>
+      <ProStatusPage
+        card
+        :status="activeStatus"
+        :code="statusMeta.code"
+        :icon="statusMeta.icon"
+        :tone-class="statusMeta.tone"
+        :title="statusMeta.title"
+        :description="statusMeta.description"
+      >
+        <template #actions>
+          <UButton
+            color="primary"
+            size="sm"
+            :icon="statusMeta.primaryIcon"
+            :label="statusMeta.primaryLabel"
+            @click="onPrimaryAction"
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            :label="statusMeta.secondaryLabel"
+            @click="onSecondaryAction"
+          />
+        </template>
+      </ProStatusPage>
+    </ProScrollArea>
   </div>
 </template>

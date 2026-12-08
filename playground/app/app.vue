@@ -126,9 +126,10 @@ useHead({
   <UTheme
     :props="{
       toaster: {
-        position: 'top-center',
-        progress: true,
-        duration: 2000
+        position: 'bottom-right',
+        expand: false,
+        progress: false,
+        duration: 3500
       },
       tooltip: {
         delayDuration: 300,
