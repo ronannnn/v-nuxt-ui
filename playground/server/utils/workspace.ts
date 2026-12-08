@@ -1,5 +1,6 @@
 import { createError } from 'h3'
 import { adminResources, type DemoRow } from '../../shared/resources'
+import { matchesFilter } from '../../../src/runtime/infra/local'
 import type {
   Filter,
   QueryRequest,
@@ -36,11 +37,13 @@ const customers = [
 const base = (id: number) => ({
   id,
   version: 1,
+  createdBy: ((id - 1) % 6) + 1,
+  updatedBy: ((id - 1) % 6) + 1,
   createdAt: `2026-11-${String(8 - (id % 7)).padStart(2, '0')}T${String(9 + (id % 9)).padStart(2, '0')}:30:00+08:00`,
   updatedAt: now
 })
 const store: Record<string, DemoRow[]> = {
-  users: Array.from({ length: 48 }, (_, i) => ({
+  'users': Array.from({ length: 48 }, (_, i) => ({
     ...base(i + 1),
     nickname: names[i % names.length],
     username: `member${String(i + 1).padStart(3, '0')}`,
@@ -49,7 +52,7 @@ const store: Record<string, DemoRow[]> = {
     status: i % 9 === 0 ? 'inactive' : i % 7 === 0 ? 'pending' : 'active',
     description: 'Mock team member'
   })),
-  roles: [
+  'roles': [
     '系统管理员',
     '团队负责人',
     '产品经理',
@@ -69,7 +72,7 @@ const store: Record<string, DemoRow[]> = {
     ][i],
     status: 'active'
   })),
-  departments: [
+  'departments': [
     '企业总部',
     '研发中心',
     '产品设计',
@@ -80,38 +83,54 @@ const store: Record<string, DemoRow[]> = {
     '用户体验'
   ].map((name, i) => ({
     ...base(i + 1),
+    code: ['HQ', 'ENG', 'PRD', 'OPS', 'FIN', 'ENG-PLAT', 'ENG-APP', 'PRD-UX'][i],
     name,
+    leaderId: i + 1,
     owner: names[i],
     parentId: i === 0 ? 0 : i > 4 ? (i === 7 ? 3 : 2) : 1,
-    description: 'Mock organization',
+    sort: i + 1,
+    description: [
+      '负责公司整体战略、组织治理与跨部门协同',
+      '负责核心平台架构、研发工程与技术交付',
+      '负责产品规划、交互设计与用户体验',
+      '负责业务运营、客户成功与数据分析',
+      '负责预算管理、财务核算与合规审计',
+      '负责基础设施、组件库与基础中间件研发',
+      '负责核心业务应用与客户交付',
+      '负责设计系统与用户研究'
+    ][i],
     status: 'active'
   })),
-  menus: [
-    { name: '工作台', path: '/', parentId: 0, icon: 'i-lucide-layout-dashboard' },
-    { name: '系统管理', path: '/examples/manage', parentId: 0, icon: 'i-lucide-panels-top-left' },
-    ...['users', 'roles', 'departments', 'menus', 'policies', 'audit'].map((key, i) => ({ name: ['用户管理', '角色管理', '组织管理', '菜单管理', '权限策略', '操作日志'][i], path: `/examples/manage/${key}`, parentId: 2, icon: 'i-lucide-folder' })),
-    { name: '系统设置', path: '/examples/settings', parentId: 0, icon: 'i-lucide-settings-2' },
-    ...['general', 'members', 'notifications', 'security'].map((key, i) => ({ name: ['常规', '成员', '通知', '安全'][i], path: `/examples/settings/${key}`, parentId: 9, icon: 'i-lucide-settings-2' }))
-  ].map((menu, i) => ({ ...base(i + 1), ...menu, sort: i + 1, status: 'active' })),
-  policies: ['团队数据读取', '用户资料维护', '订单导出', '角色目录只读'].map(
+  'policies': ['团队数据读取', '用户资料维护', '订单导出', '角色目录只读'].map(
     (name, i) => ({
       ...base(i + 1),
+      code: ['team-read', 'user-profile-edit', 'order-export', 'role-readonly'][i],
       name,
-      resource: ['users', 'users', 'orders', 'roles'][i],
-      action: ['view', 'edit', 'export', 'view'][i],
-      effect: 'allow',
-      priority: 10 + i,
-      description: 'Mock policy definition'
+      enabled: true,
+      description: 'Mock policy pack definition',
+      rules: [
+        {
+          id: i + 1,
+          resourceType: 'table',
+          resourceId: [1, 1, 5, 2][i],
+          action: ['view', 'edit', 'export', 'view'][i],
+          effect: 'allow',
+          priority: 10 + i,
+          enabled: true
+        }
+      ],
+      rowRules: []
     })
   ),
-  audit: Array.from({ length: 36 }, (_, i) => ({
+  'policy-bindings': [],
+  'audit': Array.from({ length: 36 }, (_, i) => ({
     ...base(i + 1),
     actor: names[i % 12],
     action: ['query', 'create', 'edit', 'export', 'login'][i % 5],
     resource: ['users', 'roles', 'orders', 'departments'][i % 4],
     result: i % 11 === 0 ? 'denied' : 'success'
   })),
-  orders: Array.from({ length: 128 }, (_, i) => ({
+  'orders': Array.from({ length: 128 }, (_, i) => ({
     ...base(i + 1),
     title: `${['企业协作平台', '数据分析服务', '云资源订阅', '产品设计咨询'][i % 4]} · ${String(i + 1).padStart(3, '0')}`,
     customer: customers[i % 8],
@@ -177,6 +196,8 @@ export function workspaceMetadata(resource: string): QueryMetadata {
               : 'string',
       enum: f.options?.map(o => o.value)
     })),
+    { key: 'createdBy', type: 'number' },
+    { key: 'updatedBy', type: 'number' },
     { key: 'createdAt', type: 'datetime' },
     { key: 'updatedAt', type: 'datetime' }
   ]
@@ -223,75 +244,14 @@ export function workspaceMetadata(resource: string): QueryMetadata {
   }
 }
 export function matches(row: Record<string, any>, filter?: Filter): boolean {
-  if (!filter) return true
-  if ('and' in filter) return filter.and.every(f => matches(row, f))
-  if ('or' in filter) return filter.or.some(f => matches(row, f))
-  if ('not' in filter) return !matches(row, filter.not)
-  if (!('field' in filter))
-    workspaceFailure(400, 'query.invalid_filter', 'Relations are not enabled')
-  const isTimestamp = filter.field === 'createdAt' || filter.field === 'updatedAt'
-  const normalize = <T>(value: T) => isTimestamp && typeof value === 'string' ? Date.parse(value) : value
-  const actual = normalize(row[filter.field])
-  const value = 'value' in filter ? normalize(filter.value) : undefined
-  switch (filter.op) {
-    case 'eq':
-      return actual === value
-    case 'ne':
-      return actual !== value
-    case 'contains':
-      return String(actual ?? '')
-        .toLowerCase()
-        .includes(String(value).toLowerCase())
-    case 'not_contains':
-      return !String(actual ?? '')
-        .toLowerCase()
-        .includes(String(value).toLowerCase())
-    case 'starts_with':
-      return String(actual ?? '').startsWith(String(value))
-    case 'ends_with':
-      return String(actual ?? '').endsWith(String(value))
-    case 'in':
-      return Array.isArray(value) && value.some(item => normalize(item) === actual)
-    case 'not_in':
-      return Array.isArray(value) && !value.some(item => normalize(item) === actual)
-    case 'gt':
-      return actual > value!
-    case 'gte':
-      return actual >= value!
-    case 'lt':
-      return actual < value!
-    case 'lte':
-      return actual <= value!
-    case 'is_null':
-      return actual == null
-    case 'is_not_null':
-      return actual != null
-    case 'is_empty':
-      return actual === '' || (Array.isArray(actual) && !actual.length)
-    case 'is_not_empty':
-      return (
-        actual !== ''
-        && actual != null
-        && (!Array.isArray(actual) || actual.length > 0)
-      )
-    case 'between':
-      return (
-        (filter.value.start === undefined
-          || (filter.value.includeStart === false
-            ? actual > normalize(filter.value.start)
-            : actual >= normalize(filter.value.start)))
-          && (filter.value.end === undefined
-            || (filter.value.includeEnd === false
-              ? actual < normalize(filter.value.end)
-              : actual <= normalize(filter.value.end)))
-      )
-    default:
-      workspaceFailure(
-        400,
-        'query.invalid_operator',
-        'Unsupported filter operator'
-      )
-  }
+  return matchesFilter(row, filter, {
+    normalizeValue: (field, value) =>
+      (field === 'createdAt' || field === 'updatedAt') && typeof value === 'string'
+        ? Date.parse(value)
+        : value,
+    onUnsupportedRelation: () => workspaceFailure(400, 'query.invalid_filter', 'Relations are not enabled'),
+    onUnsupportedOperator: () => workspaceFailure(400, 'query.invalid_operator', 'Unsupported filter operator')
+  })
 }
 export function queryWorkspace(resource: string, request: QueryRequest) {
   const rows = workspaceRows(resource).filter(row =>
@@ -375,7 +335,8 @@ export function aggregateWorkspace(
 export function saveWorkspace(
   resource: string,
   input: Record<string, any>,
-  update: boolean
+  update: boolean,
+  actorId?: number
 ) {
   const config = adminResources[resource]!
   if (config.readOnly)
@@ -475,6 +436,8 @@ export function saveWorkspace(
     ...base(old?.id ?? Math.max(0, ...rows.map(r => r.id)) + 1),
     ...old,
     ...input,
+    createdBy: old ? old.createdBy : (actorId ?? 1),
+    updatedBy: actorId ?? old?.updatedBy ?? 1,
     version: (old?.version ?? 0) + 1,
     updatedAt: new Date().toISOString()
   } as DemoRow
@@ -498,14 +461,15 @@ export function auditWorkspace(action: string, resource: string) {
 export function batchWorkspace(
   resource: string,
   items: Record<string, any>[],
-  update: boolean
+  update: boolean,
+  actorId?: number
 ) {
   if (!Array.isArray(items) || !items.length || items.length > 100)
     workspaceFailure(400, 'request.invalid', 'Batch must contain 1–100 items')
   const before = structuredClone(workspaceRows(resource))
   const auditBefore = structuredClone(store.audit!)
   try {
-    return items.map(input => saveWorkspace(resource, input, update))
+    return items.map(input => saveWorkspace(resource, input, update, actorId))
   } catch (error) {
     store[resource] = before
     store.audit = auditBefore

@@ -19,7 +19,6 @@ const resources = [
   'users',
   'roles',
   'departments',
-  'menus',
   'policies',
   'audit',
   'orders'

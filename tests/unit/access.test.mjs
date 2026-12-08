@@ -1,58 +1,341 @@
-import assert from 'node:assert/strict'
 import test from 'node:test'
-import { accessDecision, accessRowFilter, conditionFilter } from '../../playground/shared/access.ts'
+import assert from 'node:assert/strict'
+import {
+  accessDecision,
+  accessRowFilter,
+  apiTouchesTable,
+  bindingMatches,
+  buildMenuTree,
+  conditionFilter,
+  departmentDelegationDecision,
+  roleDelegationDecision,
+  userDelegationDecision
+} from '../../playground/shared/access.ts'
 
-const actor = { id: 8, roles: [2, 3] }
-const table = { id: 1, key: 'users', label: '用户', fields: [{ id: 1001, key: 'id', label: 'ID', type: 'integer' }, { id: 1002, key: 'department', label: '部门', type: 'string' }] }
-const policy = (id, extra = {}) => ({ id, version: 1, name: 'test', subjectType: 'role', subjectId: 2, resourceType: 'table', resourceId: 1, action: 'view', effect: 'allow', priority: 0, enabled: true, description: '', conditions: [], ...extra })
-const condition = (extra = {}) => ({ groupNo: 1, joinType: 'and', fieldKey: 'id', operator: 'eq', valueSource: 'literal', valueLiteral: '5', enabled: true, ...extra })
+const actor = {
+  id: 8,
+  username: 'alice',
+  roles: [2, 3],
+  departmentId: 6,
+  departmentIds: [6, 2, 1],
+  departmentTreeIds: [6],
+  managedDepartmentIds: [6]
+}
 
-test('higher priority user allow can override a lower priority role deny', () => {
-  const result = accessDecision([policy(1, { effect: 'deny', priority: 100 }), policy(2, { subjectType: 'user', subjectId: 8, priority: 200 })], actor, 'table', 1, 'view')
-  assert.equal(result.allowed, true)
-  assert.equal(result.trace[0].id, 2)
+const table = {
+  id: 1,
+  fields: [
+    { key: 'id', type: 'number' },
+    { key: 'department', type: 'string' },
+    { key: 'departmentId', type: 'number' },
+    { key: 'ownerId', type: 'number' },
+    { key: 'ownerName', type: 'string' },
+    { key: 'status', type: 'string' }
+  ]
+}
+
+const pack = (id, overrides = {}) => ({
+  id,
+  version: 1,
+  code: `pack-${id}`,
+  name: `pack-${id}`,
+  description: '',
+  enabled: true,
+  rules: [],
+  rowRules: [],
+  ...overrides
 })
 
-test('equal priority denies win, disabled or unrelated subjects do not match', () => {
-  const policies = [policy(1), policy(2, { subjectId: 3, effect: 'deny' }), policy(3, { subjectType: 'user', subjectId: 99, priority: 900 }), policy(4, { enabled: false, priority: 999 })]
-  const result = accessDecision(policies, actor, 'table', 1, 'view')
-  assert.equal(result.allowed, false)
-  assert.deepEqual(result.trace.map(p => p.id), [2, 1])
-  assert.equal(accessDecision(policies, actor, 'table', 2, 'view').allowed, false)
+const rule = (id, overrides = {}) => ({
+  id,
+  resourceType: 'table',
+  resourceId: 1,
+  tableId: 1,
+  action: 'view',
+  effect: 'allow',
+  priority: 100,
+  enabled: true,
+  ...overrides
 })
 
-test('role assignment checks use an exact role ID', () => {
-  const policies = [policy(1, { resourceType: 'role', resourceId: 4, action: 'assign' })]
-  assert.equal(accessDecision(policies, actor, 'role', 4, 'assign').allowed, true)
-  assert.equal(accessDecision(policies, actor, 'role', 5, 'assign').allowed, false)
+const rowRule = (id, overrides = {}) => ({
+  id,
+  tableId: 1,
+  action: 'view',
+  enabled: true,
+  conditions: [],
+  ...overrides
 })
 
-test('row scope subtracts denies regardless of their lower priority', () => {
-  const policies = [policy(1, { resourceType: 'row', tableId: 1, priority: 999, conditions: [condition({ fieldKey: 'department', valueLiteral: 'engineering' })] }), policy(2, { resourceType: 'row', tableId: 1, effect: 'deny', priority: 0, conditions: [condition()] })]
-  assert.deepEqual(accessRowFilter(policies, actor, table, 'view'), { and: [{ field: 'department', op: 'eq', value: 'engineering' }, { not: { field: 'id', op: 'eq', value: 5 } }] })
-  assert.equal(accessRowFilter(policies, actor, table, 'edit'), undefined)
+const binding = (id, policyId, overrides = {}) => ({
+  id,
+  version: 1,
+  policyId,
+  subjectType: 'role',
+  subjectId: 2,
+  enabled: true,
+  description: '',
+  ...overrides
 })
 
-test('row context uses the evaluated actor and preserves numeric literal types', () => {
-  assert.deepEqual(conditionFilter(condition({ valueSource: 'ctx', valueExpr: 'ctx.userId', valueLiteral: '999' }), actor, table), { field: 'id', op: 'eq', value: 8 })
-  assert.deepEqual(conditionFilter(condition({ operator: 'in', valueLiteral: '1, 5' }), actor, table), { field: 'id', op: 'in', value: [1, 5] })
-  assert.deepEqual(conditionFilter(condition({ operator: 'is_null' }), actor, table), { field: 'id', op: 'is_null' })
+const cond = (overrides = {}) => ({
+  groupNo: 1,
+  joinType: 'and',
+  fieldKey: 'department',
+  operator: 'eq',
+  valueSource: 'literal',
+  valueLiteral: 'engineering',
+  enabled: true,
+  ...overrides
 })
 
-test('row policies with no allow produce an empty scope rather than broadening access', () => {
-  const scope = accessRowFilter([policy(1, { resourceType: 'row', tableId: 1, effect: 'deny', conditions: [condition()] })], actor, table, 'view')
-  assert.deepEqual(scope.and[0], { field: 'id', op: 'in', value: [] })
+test('policy packs can be reused across multiple subjects and disabled independently from bindings', () => {
+  const sharedPack = pack(1, { rules: [rule(1, { resourceType: 'table', resourceId: 1, action: 'view' })] })
+  const roleBinding = binding(1, 1, { subjectType: 'role', subjectId: 2 })
+  const userBinding = binding(2, 1, { subjectType: 'user', subjectId: 99 })
+
+  const roleRes = accessDecision([sharedPack], [roleBinding, userBinding], actor, 'table', 1, 'view')
+  assert.equal(roleRes.allowed, true)
+  assert.equal(roleRes.matched?.bindingId, 1)
+
+  const otherUser = { ...actor, id: 99, roles: [] }
+  const userRes = accessDecision([sharedPack], [roleBinding, userBinding], otherUser, 'table', 1, 'view')
+  assert.equal(userRes.allowed, true)
+  assert.equal(userRes.matched?.bindingId, 2)
+
+  // Disabling the binding stops role 2 without affecting user 99
+  const disabledBinding = { ...roleBinding, enabled: false }
+  assert.equal(accessDecision([sharedPack], [disabledBinding, userBinding], actor, 'table', 1, 'view').allowed, false)
+  assert.equal(accessDecision([sharedPack], [disabledBinding, userBinding], otherUser, 'table', 1, 'view').allowed, true)
+
+  // Disabling the pack stops all bound subjects
+  const disabledPack = { ...sharedPack, enabled: false }
+  assert.equal(accessDecision([disabledPack], [roleBinding, userBinding], actor, 'table', 1, 'view').allowed, false)
+  assert.equal(accessDecision([disabledPack], [roleBinding, userBinding], otherUser, 'table', 1, 'view').allowed, false)
 })
 
-test('row conditions preserve backend AND precedence and AND across numbered groups', () => {
-  const policies = [policy(1, { resourceType: 'row', tableId: 1, conditions: [
-    condition({ valueLiteral: '1' }),
-    condition({ joinType: 'or', valueLiteral: '2' }),
-    condition({ joinType: 'and', valueLiteral: '3' }),
-    condition({ groupNo: 2, fieldKey: 'department', valueLiteral: 'engineering' })
-  ] })]
-  assert.deepEqual(accessRowFilter(policies, actor, table, 'view'), { and: [
-    { or: [{ field: 'id', op: 'eq', value: 1 }, { and: [{ field: 'id', op: 'eq', value: 2 }, { field: 'id', op: 'eq', value: 3 }] }] },
-    { field: 'department', op: 'eq', value: 'engineering' }
-  ] })
+test('policy rules resolve highest priority across packs and deny wins equal-priority ties', () => {
+  const packs = [
+    pack(1, { rules: [rule(1, { effect: 'allow', priority: 100 })] }),
+    pack(2, { rules: [rule(2, { effect: 'deny', priority: 100 })] })
+  ]
+  const bindings = [
+    binding(1, 1, { subjectType: 'role', subjectId: 2 }),
+    binding(2, 2, { subjectType: 'user', subjectId: 8 })
+  ]
+  const tied = accessDecision(packs, bindings, actor, 'table', 1, 'view')
+  assert.equal(tied.allowed, false)
+  assert.equal(tied.matched?.policyId, 2)
+
+  const higherAllow = [
+    pack(1, { rules: [rule(1, { effect: 'allow', priority: 200 })] }),
+    pack(2, { rules: [rule(2, { effect: 'deny', priority: 100 })] })
+  ]
+  const won = accessDecision(higherAllow, bindings, actor, 'table', 1, 'view')
+  assert.equal(won.allowed, true)
+  assert.equal(won.matched?.policyId, 1)
+})
+
+test('all 7 capability/resource layers evaluate cleanly through 3-layer bindings', () => {
+  const fullPack = pack(1, {
+    rules: [
+      rule(1, { resourceType: 'api', resourceId: 101, action: 'invoke' }),
+      rule(2, { resourceType: 'table', resourceId: 1, action: 'view' }),
+      rule(3, { resourceType: 'column', resourceId: 1001, tableId: 1, action: 'edit' }),
+      rule(4, { resourceType: 'menu', resourceId: 3, action: 'view' }),
+      rule(5, { resourceType: 'component', resourceId: 5, tableId: 1, action: 'view' }),
+      rule(6, { resourceType: 'role', resourceId: 4, action: 'assign' })
+    ]
+  })
+  const b = [binding(1, 1, { subjectType: 'role', subjectId: 2 })]
+
+  assert.equal(accessDecision([fullPack], b, actor, 'api', 101, 'invoke').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'table', 1, 'view').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'column', 1001, 'edit').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'menu', 3, 'view').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'component', 5, 'view').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'role', 4, 'assign').allowed, true)
+  assert.equal(accessDecision([fullPack], b, actor, 'role', 5, 'assign').allowed, false)
+})
+
+test('department policy bindings support exact match vs includeChildren with viaAncestor provenance', () => {
+  const p = pack(1, { rules: [rule(1, { resourceType: 'component', resourceId: 2, action: 'view' })] })
+  const localOnly = binding(1, 1, { subjectType: 'department', subjectId: 2, includeChildren: false })
+  const subtree = binding(2, 1, { subjectType: 'department', subjectId: 2, includeChildren: true })
+
+  assert.equal(bindingMatches(localOnly, actor).matched, false)
+  assert.deepEqual(bindingMatches(subtree, actor), { matched: true, viaAncestor: true })
+
+  assert.equal(accessDecision([p], [localOnly], actor, 'component', 2, 'view').allowed, false)
+  const inherited = accessDecision([p], [subtree], actor, 'component', 2, 'view')
+  assert.equal(inherited.allowed, true)
+  assert.equal(inherited.matched?.viaAncestor, true)
+})
+
+test('row rules compose allow union with negation operators and export reuses view scope', () => {
+  const deptPack = pack(1, {
+    rowRules: [rowRule(1, {
+      conditions: [
+        cond(),
+        cond({ fieldKey: 'id', operator: 'ne', valueLiteral: '5' })
+      ]
+    })]
+  })
+  const excludePack = pack(2, {
+    rowRules: [rowRule(2, {
+      conditions: [cond({ fieldKey: 'status', operator: 'not_in', valueLiteral: 'archived,deleted' })]
+    })]
+  })
+  const bindings = [
+    binding(1, 1, { subjectType: 'role', subjectId: 2 }),
+    binding(2, 2, { subjectType: 'role', subjectId: 3 })
+  ]
+
+  const viewFilter = accessRowFilter([deptPack, excludePack], bindings, actor, table, 'view')
+  assert.deepEqual(viewFilter, {
+    or: [
+      {
+        and: [
+          { field: 'department', op: 'eq', value: 'engineering' },
+          { field: 'id', op: 'ne', value: 5 }
+        ]
+      },
+      { field: 'status', op: 'not_in', value: ['archived', 'deleted'] }
+    ]
+  })
+  assert.deepEqual(accessRowFilter([deptPack, excludePack], bindings, actor, table, 'export'), viewFilter)
+  assert.equal(accessRowFilter([deptPack, excludePack], bindings, actor, table, 'edit'), undefined)
+})
+
+test('row condition groups keep AND-over-OR precedence and resolve all org ctx variables', () => {
+  const p = pack(1, {
+    rowRules: [
+      rowRule(1, {
+        conditions: [
+          cond({ groupNo: 1, joinType: 'and', fieldKey: 'department', operator: 'eq', valueLiteral: 'engineering' }),
+          cond({ groupNo: 1, joinType: 'and', fieldKey: 'status', operator: 'eq', valueLiteral: 'active' }),
+          cond({ groupNo: 1, joinType: 'or', fieldKey: 'ownerId', operator: 'eq', valueSource: 'ctx', valueExpr: 'ctx.userId' }),
+          cond({ groupNo: 2, joinType: 'and', fieldKey: 'departmentId', operator: 'in', valueSource: 'ctx', valueExpr: 'ctx.departmentTreeIds' })
+        ]
+      })
+    ]
+  })
+  const b = [binding(1, 1, { subjectType: 'role', subjectId: 2 })]
+
+  assert.deepEqual(accessRowFilter([p], b, actor, table, 'view'), {
+    and: [
+      {
+        or: [
+          {
+            and: [
+              { field: 'department', op: 'eq', value: 'engineering' },
+              { field: 'status', op: 'eq', value: 'active' }
+            ]
+          },
+          { field: 'ownerId', op: 'eq', value: 8 }
+        ]
+      },
+      { field: 'departmentId', op: 'in', value: [6] }
+    ]
+  })
+
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'ownerName', operator: 'eq', valueSource: 'ctx', valueExpr: 'ctx.username' }), actor), {
+    field: 'ownerName',
+    op: 'eq',
+    value: 'alice'
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'departmentId', operator: 'eq', valueSource: 'ctx', valueExpr: 'ctx.departmentId' }), actor), {
+    field: 'departmentId',
+    op: 'eq',
+    value: 6
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'departmentId', operator: 'in', valueSource: 'ctx', valueExpr: 'ctx.managedDepartmentIds' }), actor), {
+    field: 'departmentId',
+    op: 'in',
+    value: [6]
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'createdBy', operator: 'eq', valueSource: 'ctx', valueExpr: 'ctx.userId' }), actor), {
+    field: 'createdBy',
+    op: 'eq',
+    value: 8
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'updatedBy', operator: 'in', valueLiteral: '1, 2, 8' }), actor), {
+    field: 'updatedBy',
+    op: 'in',
+    value: [1, 2, 8]
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'departmentId', operator: 'in', valueLiteral: '2,6,7' }), actor), {
+    field: 'departmentId',
+    op: 'in',
+    value: [2, 6, 7]
+  })
+  assert.deepEqual(conditionFilter(cond({ fieldKey: 'departmentId', operator: 'in', valueSource: 'ctx', valueExpr: 'ctx.departmentId' }), actor), {
+    field: 'departmentId',
+    op: 'in',
+    value: [6]
+  })
+})
+
+test('buildMenuTree builds hierarchical tree, prunes denied ancestors, and annotates diagnostic tree', () => {
+  const menus = [
+    { id: 1, parentId: 0, key: 'overview', type: 'menu', name: 'Overview', path: '/', sort: 1, enabled: true },
+    { id: 2, parentId: 0, key: 'sys', type: 'catalog', name: 'System', path: '/sys', sort: 2, enabled: true },
+    { id: 3, parentId: 2, key: 'sys.org', type: 'menu', name: 'Org', path: '/sys/org', sort: 1, enabled: true },
+    { id: 4, parentId: 2, key: 'sys.policies', type: 'menu', name: 'Policies', path: '/sys/policies', sort: 2, enabled: true }
+  ]
+  const decisions = new Map([
+    [1, { allowed: true }],
+    [2, { allowed: false }],
+    [3, { allowed: true }],
+    [4, { allowed: true }]
+  ])
+  const pruned = buildMenuTree(menus, decisions, true)
+  assert.equal(pruned.length, 1)
+  assert.equal(pruned[0].key, 'overview')
+
+  const diag = buildMenuTree(menus, decisions, false)
+  assert.equal(diag.length, 2)
+  assert.equal(diag[1].allowed, false)
+  assert.equal(diag[1].children?.[0]?.allowed, false)
+})
+
+test('apiTouchesTable supports standalone, single-table, and multi-table APIs', () => {
+  const standalone = { tableIds: [] }
+  const single = { tableId: 2, tableIds: [2] }
+  const multi = { tableIds: [1, 3] }
+
+  assert.equal(apiTouchesTable(standalone, 1), false)
+  assert.equal(apiTouchesTable(single, 2), true)
+  assert.equal(apiTouchesTable(single, 1), false)
+  assert.equal(apiTouchesTable(multi, 1), true)
+  assert.equal(apiTouchesTable(multi, 3), true)
+  assert.equal(apiTouchesTable(multi, 2), false)
+})
+
+test('delegation evaluators resolve role, department, and user grant scopes with deny override', () => {
+  const p = pack(1, {
+    rules: [
+      rule(1, { resourceType: 'role', resourceId: 0, tableId: undefined, action: 'assign', effect: 'allow', priority: 100 }),
+      rule(2, { resourceType: 'role', resourceId: 1, tableId: undefined, action: 'assign', effect: 'deny', priority: 100 }),
+      rule(3, { resourceType: 'role', resourceId: 3, tableId: undefined, action: 'grant', effect: 'allow', priority: 100 }),
+      rule(4, { resourceType: 'department', resourceId: 0, tableId: undefined, action: 'grant_managed', effect: 'allow', priority: 100 }),
+      rule(5, { resourceType: 'department', resourceId: 2, tableId: undefined, action: 'grant_tree', effect: 'allow', priority: 100 }),
+      rule(6, { resourceType: 'user', resourceId: 0, tableId: undefined, action: 'grant_managed', effect: 'allow', priority: 100 }),
+      rule(7, { resourceType: 'user', resourceId: 99, tableId: undefined, action: 'grant', effect: 'allow', priority: 100 })
+    ]
+  })
+  const b = [binding(1, 1, { subjectType: 'role', subjectId: 2 })]
+
+  assert.equal(roleDelegationDecision([p], b, actor, 3, 'assign').allowed, true)
+  assert.equal(roleDelegationDecision([p], b, actor, 1, 'assign').allowed, false)
+  assert.equal(roleDelegationDecision([p], b, actor, 3, 'grant').allowed, true)
+  assert.equal(roleDelegationDecision([p], b, actor, 4, 'grant').allowed, false)
+
+  assert.equal(departmentDelegationDecision([p], b, actor, 6, [2, 1]).allowed, true)
+  assert.equal(departmentDelegationDecision([p], b, actor, 7, [2, 1]).allowed, true)
+  assert.equal(departmentDelegationDecision([p], b, actor, 5, [1]).allowed, false)
+
+  assert.equal(userDelegationDecision([p], b, actor, { id: 12, departmentId: 6 }).allowed, true)
+  assert.equal(userDelegationDecision([p], b, actor, { id: 15, departmentId: 5 }).allowed, false)
+  assert.equal(userDelegationDecision([p], b, actor, { id: 99, departmentId: 5 }).allowed, true)
 })

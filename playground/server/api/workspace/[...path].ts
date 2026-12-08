@@ -1,4 +1,4 @@
-import { requestAccessActor, resourceAccess, scopedMetadata, authorizeRead, authorizeWrite, scopedQuery, accessTable, accessPolicies, apiAllowed, requireAccess } from '../../utils/access'
+import { requestAccessActor, resourceAccess, scopedMetadata, authorizeRead, authorizeWrite, scopedQuery, accessTable, accessPolicies, accessBindings, apiAllowed, requireAccess } from '../../utils/access'
 import { accessRowFilter } from '../../../shared/access'
 import { adminResources } from '../../../shared/resources'
 import { validateQuery } from '../../../../src/runtime/infra/query'
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
     ) {
       authorizeRead(actor, resource, action === 'query' ? 'query' : action === 'export' ? 'export-page' : 'export')
       const rawBody = (await readBody(event)) ?? {}
-      const body = scopedQuery(actor, resource, rawBody, action === 'query' ? 'view' : 'export')
+      const body = scopedQuery(actor, resource, rawBody, 'view')
       try {
         validateQuery(rawBody, workspaceMetadata(resource))
       } catch (error) {
@@ -81,12 +81,12 @@ export default defineEventHandler(async (event) => {
       const input = await readBody(event)
       if (!Array.isArray(input.items)) workspaceFailure(400, 'request.invalid', 'Invalid batch')
       for (const item of input.items) authorizeWrite(actor, resource, item, method === 'PUT' ? 'edit' : 'create', method === 'PUT' ? 'batch-edit' : 'batch-create')
-      return workspaceSuccess(batchWorkspace(resource, input.items, method === 'PUT'))
+      return workspaceSuccess(batchWorkspace(resource, input.items, method === 'PUT', actor.id))
     }
     if (action === '' && (method === 'POST' || method === 'PUT')) {
       const input = await readBody(event)
       authorizeWrite(actor, resource, input, method === 'PUT' ? 'edit' : 'create')
-      return workspaceSuccess(saveWorkspace(resource, input, method === 'PUT'))
+      return workspaceSuccess(saveWorkspace(resource, input, method === 'PUT', actor.id))
     }
     if (
       (action === 'batch-delete' && method === 'POST')
@@ -113,7 +113,7 @@ export default defineEventHandler(async (event) => {
       const row = workspaceRows(resource).find(r => r.id === Number(action))
       if (!row)
         workspaceFailure(404, 'resource.not_found', 'Record no longer exists')
-      const scope = accessRowFilter(accessPolicies, actor, accessTable(resource), 'view')
+      const scope = accessRowFilter(accessPolicies, accessBindings, actor, accessTable(resource), 'view')
       requireAccess(!scope || matches(row!, scope), '该记录不在可见行范围内')
       const columns = resourceAccess(actor, resource).columns
       return workspaceSuccess(Object.fromEntries(Object.entries(row!).filter(([key]) => columns[key]?.view === true)))

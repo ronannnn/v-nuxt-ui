@@ -25,7 +25,7 @@ const status: AdminField = {
   ]
 }
 export const adminResources: Record<string, AdminResource> = {
-  users: {
+  'users': {
     label: ['用户管理', 'Users'],
     description: [
       '管理团队成员、账户资料与访问状态。',
@@ -48,11 +48,12 @@ export const adminResources: Record<string, AdminResource> = {
           { value: 'finance', label: ['财务中心', 'Finance'] }
         ]
       },
+      { key: 'departmentId', label: ['所属部门 ID', 'Department ID'], type: 'number' },
       status,
       { key: 'description', label: ['备注', 'Notes'], type: 'textarea' }
     ]
   },
-  roles: {
+  'roles': {
     label: ['角色管理', 'Roles'],
     description: [
       '维护角色目录与职责；权限策略通过独立策略资源管理。',
@@ -70,64 +71,58 @@ export const adminResources: Record<string, AdminResource> = {
       status
     ]
   },
-  departments: {
+  'departments': {
     label: ['组织管理', 'Organization'],
     description: [
       '管理组织结构、负责人和部门信息。',
       'Manage your organization, department owners and structure.'
     ],
     icon: 'i-lucide-building-2',
-    search: ['name', 'owner'],
+    search: ['name', 'code', 'owner'],
     fields: [
       { key: 'name', label: ['部门名称', 'Department name'], required: true },
+      { key: 'code', label: ['部门编码', 'Department code'], required: true },
+      { key: 'leaderId', label: ['负责人 ID', 'Leader ID'], type: 'number' },
       { key: 'owner', label: ['负责人', 'Owner'], required: true },
       {
         key: 'parentId',
-        label: ['上级部门 ID', 'Parent department ID'],
+        label: ['上级部门', 'Parent department'],
         type: 'number'
       },
-      { key: 'description', label: ['说明', 'Description'], type: 'textarea' },
+      { key: 'sort', label: ['排序', 'Sort'], type: 'number' },
+      { key: 'description', label: ['部门职责', 'Description'], type: 'textarea' },
       status
     ]
   },
-  menus: {
-    label: ['菜单管理', 'Navigation'],
-    description: [
-      '维护导航名称、路径与菜单层级。菜单可见性不替代数据权限。',
-      'Manage navigation labels, paths and hierarchy. Menu visibility does not grant data access.'
-    ],
-    icon: 'i-lucide-panel-left',
-    search: ['name', 'path'],
-    fields: [
-      { key: 'name', label: ['菜单名称', 'Menu name'], required: true },
-      { key: 'path', label: ['路由路径', 'Route path'], required: true },
-      { key: 'icon', label: ['图标', 'Icon'] },
-      { key: 'parentId', label: ['父级 ID', 'Parent ID'], type: 'number' },
-      { key: 'sort', label: ['排序', 'Order'], type: 'number' },
-      status
-    ]
-  },
-  policies: {
+  'policies': {
     label: ['权限策略', 'Policies'],
-    description: ['维护接口、表、列、行策略与角色分配授权。', 'Manage API, table, column, row and role-assignment policies.'],
+    description: ['维护纯权限策略（不含授权主体），内含能力规则与行规则。', 'Manage pure policies (without subjects) containing capability rules and row rules.'],
     icon: 'i-lucide-key-round',
-    search: ['name', 'description'],
+    search: ['code', 'name', 'description'],
     fields: [
+      { key: 'code', label: ['策略编码', 'Policy code'], required: true },
       { key: 'name', label: ['策略名称', 'Policy name'], required: true },
-      { key: 'subjectType', label: ['授权对象类型', 'Subject type'], type: 'select', options: ['user', 'role'].map(value => ({ value, label: [value, value] })) },
-      { key: 'subjectId', label: ['授权对象 ID', 'Subject ID'], type: 'number' },
-      { key: 'resourceType', label: ['资源类型', 'Resource type'], type: 'select', options: ['api', 'table', 'column', 'row', 'role'].map(value => ({ value, label: [value, value] })) },
-      { key: 'resourceId', label: ['资源 ID', 'Resource ID'], type: 'number' },
-      { key: 'tableId', label: ['表 ID', 'Table ID'], type: 'number' },
-      { key: 'action', label: ['动作', 'Action'], type: 'select', options: ['invoke', 'view', 'create', 'edit', 'delete', 'export', 'filter', 'sort', 'assign', 'inspect_permissions'].map(value => ({ value, label: [value, value] })) },
-      { key: 'effect', label: ['效果', 'Effect'], type: 'select', options: [{ value: 'allow', label: ['允许', 'Allow'] }, { value: 'deny', label: ['拒绝', 'Deny'] }] },
-      { key: 'priority', label: ['优先级', 'Priority'], type: 'number' },
       { key: 'enabled', label: ['启用', 'Enabled'], type: 'boolean' },
-      { key: 'conditions', label: ['条件', 'Conditions'], type: 'textarea' },
+      { key: 'description', label: ['说明', 'Description'], type: 'textarea' },
+      { key: 'rules', label: ['能力规则', 'Capability rules'], type: 'textarea' },
+      { key: 'rowRules', label: ['行范围规则', 'Row rules'], type: 'textarea' }
+    ]
+  },
+  'policy-bindings': {
+    label: ['策略分配', 'Policy bindings'],
+    description: ['将权限策略包绑定到角色、部门或用户，部门支持向下继承。', 'Bind policy packs to roles, departments, or users with optional department inheritance.'],
+    icon: 'i-lucide-link',
+    search: ['subjectType', 'description'],
+    fields: [
+      { key: 'policyId', label: ['策略包 ID', 'Policy ID'], type: 'number', required: true },
+      { key: 'subjectType', label: ['授权对象类型', 'Subject type'], type: 'select', options: ['user', 'role', 'department'].map(value => ({ value, label: [value, value] })), required: true },
+      { key: 'subjectId', label: ['授权对象 ID', 'Subject ID'], type: 'number', required: true },
+      { key: 'includeChildren', label: ['包含子部门', 'Include children'], type: 'boolean' },
+      { key: 'enabled', label: ['启用', 'Enabled'], type: 'boolean' },
       { key: 'description', label: ['说明', 'Description'], type: 'textarea' }
     ]
   },
-  audit: {
+  'audit': {
     label: ['操作日志', 'Audit log'],
     description: [
       '查看 Mock 环境中的操作、结果与时间；日志只读。',
@@ -144,7 +139,7 @@ export const adminResources: Record<string, AdminResource> = {
       { key: 'createdAt', label: ['操作时间', 'Time'], readOnly: true }
     ]
   },
-  orders: {
+  'orders': {
     label: ['业务订单', 'Orders'],
     description: [
       '完整 CRUD、组合筛选、详情、导出及列配置。',
