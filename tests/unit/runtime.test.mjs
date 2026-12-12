@@ -12,6 +12,12 @@ import { cronToCn } from '../../src/runtime/utils/cron.ts'
 import { filterNumberAndDot, uuid } from '../../src/runtime/utils/string.ts'
 import { validateQuery } from '../../src/runtime/infra/query.ts'
 import { buildConcaveWingGeometry, computeTabSeamRadius, cubicBezierEase } from '../../src/runtime/utils/tabSeam.ts'
+import {
+  buildFlowLaneIndex,
+  buildFlowTimelineBoard,
+  parseFlowTimeLabelMs,
+  resolveFlowFocusState
+} from '../../src/runtime/utils/flowLaneGraph.ts'
 
 test('date input rejects overflow dates and accepts leap dates', () => {
   for (const value of ['2026-02-31', '2026-13-01', '2026-00-10', '2026-2-3', '2025-02-29']) assert.equal(parseDateStrict(value).isValid(), false, value)
@@ -175,5 +181,141 @@ test('cubicBezierEase evaluates endpoints cleanly and progresses monotonically',
     const val = cubicBezierEase(0.22, 1, 0.36, 1, t)
     assert.ok(val > prev && val < 1, `expected monotonic progression at t=${t}, got ${val}`)
     prev = val
+  }
+})
+
+test('flowLaneGraph indexes nodes, markers, downstream edges, and focus sets', () => {
+  const sampleGraph = {
+    viewWidth: 1200,
+    viewHeight: 400,
+    parties: [
+      { id: 'all', label: 'All' },
+      { id: 'customs', label: 'Customs' }
+    ],
+    root: { id: 'root', lane: 'root', x: 70, y: 200, title: 'Start', status: 'done' },
+    lanes: [
+      {
+        id: 'docs',
+        name: 'Docs',
+        color: '#2563eb',
+        y: 160,
+        nodes: [
+          { id: 'd1', lane: 'docs', x: 300, y: 160, title: 'D1', status: 'done', prereqs: ['root'], parties: ['customs'] }
+        ]
+      }
+    ],
+    gateNode: { id: 'gate', lane: 'trunk', x: 500, y: 200, title: 'Gate', status: 'in_progress', prereqs: ['d1'] },
+    timeMarkers: [
+      { id: 'tm1', kind: 'deadline', x: 420, title: 'Cut-off', timeLabel: '12-16 12:00', status: 'done', targets: ['gate'], parties: ['customs'] }
+    ],
+    edges: [['root', 'd1'], ['d1', 'gate']]
+  }
+
+  const index = buildFlowLaneIndex(sampleGraph)
+  assert.equal(index.nodes.length, 3)
+  assert.equal(index.timeMarkers.length, 1)
+  assert.deepEqual(index.nexts.d1, ['gate'])
+  assert.deepEqual(index.nexts.tm1, ['gate'])
+  assert.equal(index.partyCounts.all, 4)
+  assert.equal(index.partyCounts.customs, 2)
+
+  const focus = resolveFlowFocusState(index, 'gate', 'all')
+  assert.equal(focus.focusItem?.id, 'gate')
+  assert.equal(focus.preSet.has('d1'), true)
+  assert.equal(focus.isPartySpotlight, false)
+
+  const spotlight = resolveFlowFocusState(index, '', 'customs')
+  assert.equal(spotlight.focusItem, null)
+  assert.equal(spotlight.isPartySpotlight, true)
+})
+
+test('buildFlowTimelineBoard parses real dates, scales day>week>month, folds done runs, and avoids collisions', () => {
+  const refMs = Date.UTC(2026, 11, 10)
+  assert.equal(parseFlowTimeLabelMs('实 12-16 06:40', refMs), Date.UTC(2026, 11, 16, 6, 40))
+  assert.equal(parseFlowTimeLabelMs('箱5逼近12-20', refMs), Date.UTC(2026, 11, 20, 12, 0))
+  assert.equal(parseFlowTimeLabelMs('结关 01-05', refMs), Date.UTC(2027, 0, 5, 12, 0))
+  assert.equal(parseFlowTimeLabelMs('待前置', refMs), null)
+
+  const ganttGraph = {
+    viewWidth: 2000,
+    viewHeight: 420,
+    timeline: {
+      startDate: '2026-12-09',
+      endDate: '2027-01-03',
+      currentDate: '2026-12-18',
+      defaultScale: 'day'
+    },
+    root: { id: 'root', lane: 'docs', x: 70, y: 160, title: '接单建档', timeLabel: '12-12 09:30', status: 'done' },
+    lanes: [
+      {
+        id: 'docs',
+        name: '单证换单',
+        color: '#2563eb',
+        y: 160,
+        nodes: [
+          { id: 'd1', lane: 'docs', x: 300, y: 160, title: '收集单证', timeLabel: '实 12-13 10:30', status: 'done', prereqs: ['root'] },
+          { id: 'd2', lane: 'docs', x: 500, y: 160, title: 'AI校验', timeLabel: '实 12-13 14:20', status: 'done', prereqs: ['d1'] },
+          { id: 'd3', lane: 'docs', x: 750, y: 160, title: '异常分支', timeLabel: '未触发', status: 'untriggered', prereqs: ['d2'] },
+          { id: 'd4', lane: 'docs', x: 960, y: 160, title: '放行审核', timeLabel: '处理中 12-18', status: 'in_progress', prereqs: ['d2'] },
+          { id: 'd5', lane: 'docs', x: 1300, y: 160, title: '回传EIR', timeLabel: '待前置', status: 'pending', prereqs: ['d4'] }
+        ]
+      }
+    ],
+    timeMarkers: [
+      { id: 'tm1', kind: 'schedule', x: 340, title: 'ATD 启运', timeLabel: '实 12-12 22:00', status: 'done' },
+      { id: 'tm2', kind: 'deadline', x: 360, title: 'ETA 到港', timeLabel: '实 12-12 23:00', status: 'done' },
+      { id: 'tm3', kind: 'redline', x: 1800, title: '滞报红线', timeLabel: '红线 12-30', status: 'waiting' },
+      { id: 'tm_unused', kind: 'reminder', x: 800, title: '可选提醒', timeLabel: '未触发', status: 'untriggered' }
+    ],
+    edges: []
+  }
+
+  const dayFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'day', hideUntriggered: true, foldCompleted: true })
+  const weekFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'week', hideUntriggered: true, foldCompleted: true })
+  const monthFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'month', hideUntriggered: true, foldCompleted: true })
+  assert.ok(dayFolded.totalWidth > weekFolded.totalWidth && weekFolded.totalWidth > monthFolded.totalWidth)
+  assert.equal(dayFolded.untriggeredCount, 2)
+  assert.ok(dayFolded.todayX !== null && dayFolded.todayX > 0 && dayFolded.todayX < dayFolded.totalWidth)
+  assert.equal(dayFolded.lanes[0].bars.some(b => b.isFoldedGroup && b.foldedCount === 3), true)
+  const foldedBar = dayFolded.lanes[0].bars.find(b => b.isFoldedGroup)
+  assert.ok(foldedBar && foldedBar.widthPx >= 170)
+  assert.equal(dayFolded.milestoneRowCount, 1)
+  assert.equal(dayFolded.milestones[0].groupedMarkers.length, 2)
+
+  const dayExpanded = buildFlowTimelineBoard(ganttGraph, {
+    scale: 'day',
+    hideUntriggered: true,
+    foldCompleted: true,
+    expandedLanes: ['docs']
+  })
+  assert.equal(dayExpanded.lanes[0].bars.some(b => b.isFoldedGroup), false)
+  assert.equal(dayExpanded.lanes[0].bars.length, 5)
+
+  // Verify 0 horizontal bar/milestone overlaps within same sub-row across day, week, and month
+  for (const b of [dayExpanded, weekFolded, monthFolded]) {
+    for (const lane of b.lanes) {
+      const byRow = new Map()
+      for (const bar of lane.bars) {
+        if (!byRow.has(bar.subRow)) byRow.set(bar.subRow, [])
+        byRow.get(bar.subRow).push(bar)
+      }
+      for (const list of byRow.values()) {
+        list.sort((x, y) => x.leftPx - y.leftPx)
+        for (let i = 1; i < list.length; i++) {
+          assert.ok(list[i].leftPx >= list[i - 1].leftPx + list[i - 1].widthPx, 'bars must not overlap in sub-row')
+        }
+      }
+    }
+    const msByRow = new Map()
+    for (const ms of b.milestones) {
+      if (!msByRow.has(ms.subRow)) msByRow.set(ms.subRow, [])
+      msByRow.get(ms.subRow).push(ms)
+    }
+    for (const list of msByRow.values()) {
+      list.sort((x, y) => x.leftPx - y.leftPx)
+      for (let i = 1; i < list.length; i++) {
+        assert.ok(list[i].leftPx >= list[i - 1].leftPx + list[i - 1].widthPx, 'milestones must not overlap in sub-row')
+      }
+    }
   }
 })

@@ -65,5 +65,6 @@
   "ImportModal",
   "CronInput",
   "JsonViewer",
+  "FlowLaneGraph",
   "ResourceManager"
 ]
