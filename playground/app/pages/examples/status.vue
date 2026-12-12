@@ -106,7 +106,7 @@ function onSecondaryAction() {
   if (activeStatus.value === '404') void navigateTo('/examples/inbound')
   else if (activeStatus.value === '500') void navigateTo('/examples/manage/audit')
   else if (activeStatus.value === 'maintenance') void navigateTo('/examples/manage/policies')
-  else if (activeStatus.value === 'empty') void navigateTo('/examples/manage/orders')
+  else if (activeStatus.value === 'empty') void navigateTo('/examples/freight/import')
   else void navigateTo('/')
 }
 </script>

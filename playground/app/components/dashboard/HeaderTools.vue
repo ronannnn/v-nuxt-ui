@@ -78,12 +78,12 @@ const notifications = useState<NotificationEntry[]>('v-demo-notifications-center
   {
     id: 'n-3',
     category: 'todo',
-    title: ['华东区大额订单复核', 'East region high-value order review'],
-    desc: ['ORD-202612-081 触发行级大额保护规则，请主管复核。', 'ORD-202612-081 triggered row-level threshold review.'],
+    title: ['进口查验与免期预警', 'Import inspection & detention alert'],
+    desc: ['IM-2612-0188 箱5海关查验中，逼近免堆期红线请跟进。', 'IM-2612-0188 container #5 inspection approaching free-storage cutoff.'],
     time: ['1 小时前', '1h ago'],
     icon: 'i-lucide-clipboard-check',
     read: false,
-    to: '/examples/manage/orders'
+    to: '/examples/freight/import'
   },
   {
     id: 'n-4',

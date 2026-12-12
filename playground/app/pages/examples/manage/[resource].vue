@@ -12,6 +12,9 @@ definePageMeta({
       if (res === 'roles') {
         return navigateTo('/examples/manage/grants', { replace: true })
       }
+      if (res === 'orders') {
+        return navigateTo('/examples/freight/import', { replace: true })
+      }
       if (!adminResources[res]) {
         return abortNavigation(createError({ statusCode: 404, statusMessage: 'Resource not found' }))
       }

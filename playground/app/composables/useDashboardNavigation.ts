@@ -1,7 +1,7 @@
 import { createInfraClient } from '#v/infra/client'
 import type { AccessMenuTreeNode } from '../../shared/access'
 
-type DashboardLink = { label: string, icon: string, to?: string, exact?: boolean, defaultOpen?: boolean, children?: DashboardLink[] }
+type DashboardLink = { label: string, icon: string, to?: string, value?: string, exact?: boolean, defaultOpen?: boolean, children?: DashboardLink[] }
 
 function collectAllowedPaths(nodes: AccessMenuTreeNode[], out = new Set<string>()) {
   for (const node of nodes) {
@@ -61,7 +61,16 @@ export function useDashboardNavigation() {
       defaultOpen: true,
       children: [
         { label: text('组件与模板', 'Components & templates'), icon: 'i-lucide-sparkles', to: '/examples/components' },
-        { label: text('订单表格示例', 'Orders table'), icon: 'i-lucide-shopping-bag', to: '/examples/manage/orders' },
+        {
+          label: text('国际货代', 'International freight'),
+          icon: 'i-lucide-ship',
+          value: 'showcase-freight',
+          defaultOpen: true,
+          children: [
+            { label: text('进口货代订单', 'Import freight'), icon: 'i-lucide-anchor', to: '/examples/freight/import' },
+            { label: text('出口货代订单', 'Export freight'), icon: 'i-lucide-container', to: '/examples/freight/export' }
+          ]
+        },
         { label: text('WMS 单据流示例', 'WMS inbound flow'), icon: 'i-lucide-warehouse', to: '/examples/inbound' },
         { label: text('异常状态页', 'Status pages'), icon: 'i-lucide-triangle-alert', to: '/examples/status' }
       ]

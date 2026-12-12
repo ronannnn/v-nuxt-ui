@@ -188,7 +188,9 @@ accessCatalogue.menus = ([
   { id: 18, parentId: 16, key: 'access.grants', type: 'menu', name: '授权管理', path: '/examples/manage/grants', icon: 'i-lucide-users', sort: 3, enabled: true },
   { id: 6, parentId: 0, key: 'business', type: 'catalog', name: '示例中心', path: '/examples', icon: 'i-lucide-blocks', sort: 4, enabled: true },
   { id: 10, parentId: 6, key: 'business.components', type: 'menu', name: '组件与模板', path: '/examples/components', icon: 'i-lucide-sparkles', sort: 1, enabled: true },
-  { id: 7, parentId: 6, key: 'business.orders', type: 'menu', name: '订单表格示例', path: '/examples/manage/orders', icon: 'i-lucide-shopping-bag', sort: 2, enabled: true },
+  { id: 7, parentId: 6, key: 'business.freight', type: 'catalog', name: '国际货代', path: '/examples/freight', icon: 'i-lucide-ship', sort: 2, enabled: true },
+  { id: 20, parentId: 7, key: 'business.freight.import', type: 'menu', name: '进口货代订单', path: '/examples/freight/import', icon: 'i-lucide-anchor', sort: 1, enabled: true },
+  { id: 21, parentId: 7, key: 'business.freight.export', type: 'menu', name: '出口货代订单', path: '/examples/freight/export', icon: 'i-lucide-container', sort: 2, enabled: true },
   { id: 19, parentId: 6, key: 'business.inbound', type: 'menu', name: 'WMS 单据流示例', path: '/examples/inbound', icon: 'i-lucide-warehouse', sort: 3, enabled: true },
   { id: 9, parentId: 6, key: 'business.status', type: 'menu', name: '异常状态页', path: '/examples/status', icon: 'i-lucide-triangle-alert', sort: 4, enabled: true },
   { id: 11, parentId: 0, key: 'settings', type: 'menu', name: '系统设置', path: '/examples/settings', icon: 'i-lucide-settings-2', sort: 5, enabled: true }
@@ -345,7 +347,7 @@ const adminPolicy = seedPack({
 seedBinding({ policyId: adminPolicy.id, subjectType: 'role', subjectId: 1, description: '系统管理员默认绑定全量策略' })
 
 // 2. Org & Member Management Policy (Team Lead)
-const leadMenuKeys = ['overview', 'system', 'system.organization', 'access', 'access.catalog', 'access.policies', 'access.grants', 'business', 'business.orders']
+const leadMenuKeys = ['overview', 'system', 'system.organization', 'access', 'access.catalog', 'access.policies', 'access.grants', 'business', 'business.freight', 'business.freight.import', 'business.freight.export']
 const leadCompKeys = ['users.create', 'users.export', 'users.roles.link', 'departments.roles.link', 'policies.preview.tab', 'policies.bindings.section']
 const orgManagePolicy = seedPack({
   code: 'org-member-manage',
@@ -378,7 +380,7 @@ const orgManagePolicy = seedPack({
 seedBinding({ policyId: orgManagePolicy.id, subjectType: 'role', subjectId: 2, description: '团队负责人绑定组织与成员管理' })
 
 // 3. Enterprise Directory Read-only & Field Masking Policy (Viewer)
-const viewerMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.orders']
+const viewerMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.freight', 'business.freight.import', 'business.freight.export']
 const viewerDenyCompKeys = ['users.create', 'users.batch-delete', 'policies.create']
 const viewerDirectoryPolicy = seedPack({
   code: 'org-directory-readonly',
@@ -406,7 +408,7 @@ const viewerDirectoryPolicy = seedPack({
 seedBinding({ policyId: viewerDirectoryPolicy.id, subjectType: 'role', subjectId: 6, description: '只读访客绑定企业通讯录只读策略' })
 
 // 4. Business Orders & Workspace Operations Policy (reused across roles 2, 3, 4, 5)
-const bizMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.components', 'business.orders', 'business.inbound', 'business.status', 'settings']
+const bizMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.components', 'business.freight', 'business.freight.import', 'business.freight.export', 'business.inbound', 'business.status', 'settings']
 const bizOrdersPolicy = seedPack({
   code: 'biz-orders-ops',
   name: '业务模块读写权限',

@@ -398,7 +398,7 @@ const recentColumns = computed<TableColumn<DemoRow>[]>(() => [
 ])
 
 const shortcuts = computed(() => [
-  { label: text('订单管理', 'Orders'), desc: text('增删改查与高级筛选', 'CRUD & query builder'), icon: 'i-lucide-shopping-bag', to: '/examples/manage/orders' },
+  { label: text('国际货代订单', 'Freight orders'), desc: text('进出口复杂表格、泳道图与大单据', 'Import/export tables, flows & forms'), icon: 'i-lucide-ship', to: '/examples/freight/import' },
   { label: text('组织与成员', 'Organization & members'), desc: text('部门架构与人员台账', 'Departments & roster'), icon: 'i-lucide-building-2', to: '/examples/manage/organization' },
   { label: text('权限策略', 'Policies'), desc: text('7 层访问控制与规则树', '7-layer RBAC engine'), icon: 'i-lucide-shield-check', to: '/examples/manage/policies' },
   { label: text('异常状态页', 'Status pages'), desc: text('403 / 404 / 500 及空状态规范', '403 / 404 / 500 templates'), icon: 'i-lucide-triangle-alert', to: '/examples/status' },
@@ -484,12 +484,12 @@ onDeactivated(() => {
 
     <Teleport v-if="pageActive && headerActionsEl" :to="headerActionsEl">
       <UButton
-        to="/examples/manage/orders"
+        to="/examples/freight/import"
         size="xs"
         color="neutral"
         variant="outline"
         icon="i-lucide-arrow-up-right"
-        :label="text('查看订单数据', 'Explore orders')"
+        :label="text('查看货代订单', 'Explore freight orders')"
       />
     </Teleport>
 
@@ -1151,12 +1151,12 @@ onDeactivated(() => {
           <ProAnalyticsPanel :title="text('最新订单', 'Recent orders')">
             <template #actions>
               <UButton
-                to="/examples/manage/orders"
+                to="/examples/freight/import"
                 color="neutral"
                 variant="ghost"
                 size="xs"
                 trailing-icon="i-lucide-arrow-up-right"
-                :label="text('查看全部', 'View all')"
+                :label="text('查看货代订单', 'Freight orders')"
               />
             </template>
             <UTable

@@ -58,12 +58,29 @@ function exportSelectedCsv() {
   toast.add({ title: text(`已导出 ${rows.length} 条选中记录`, `Exported ${rows.length} row(s)`), color: 'success' })
 }
 
-watch([version, statusFilter], () => {
+const isViewActive = ref(true)
+let syncedVersion = version.value
+
+watch(statusFilter, () => {
   void inboundTableRef.value?.refresh()
 })
 
-onActivated(() => {
+watch(version, (next) => {
+  if (!isViewActive.value) return
+  syncedVersion = next
   void inboundTableRef.value?.refresh()
+})
+
+onDeactivated(() => {
+  isViewActive.value = false
+})
+
+onActivated(() => {
+  isViewActive.value = true
+  if (syncedVersion !== version.value) {
+    syncedVersion = version.value
+    void inboundTableRef.value?.refresh()
+  }
 })
 
 const statusFilterItems = computed(() => [
