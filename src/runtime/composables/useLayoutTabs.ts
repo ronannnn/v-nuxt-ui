@@ -160,12 +160,17 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
     return [...names]
   })
 
-  function scheduleEviction(removed: LayoutTabItem[]) {
+  function scheduleEviction(removed: LayoutTabItem[], remainingTabs: LayoutTabItem[]) {
     if (!import.meta.client) return
-    const entries = removed
-      .map(t => t.componentName)
-      .filter((name): name is string => Boolean(name))
-      .map(name => ({ id: ++leavingCounter.value, name }))
+    const activeNames = new Set(
+      remainingTabs.map(t => t.componentName).filter((name): name is string => Boolean(name))
+    )
+    if (activeComponentName.value) activeNames.add(activeComponentName.value)
+    const entries = [...new Set(
+      removed
+        .map(t => t.componentName)
+        .filter((name): name is string => typeof name === 'string' && name.length > 0 && !activeNames.has(name))
+    )].map(name => ({ id: ++leavingCounter.value, name }))
     if (!entries.length) return
     leavingComponents.value = [...leavingComponents.value, ...entries]
     const ids = new Set(entries.map(e => e.id))
@@ -213,8 +218,9 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
     }
     const currentTarget = tabs.value.find(item => item.key === key)
     if (!currentTarget) return
-    scheduleEviction([currentTarget])
-    tabs.value = tabs.value.filter(item => item.key !== key)
+    const remaining = tabs.value.filter(item => item.key !== key)
+    scheduleEviction([currentTarget], remaining)
+    tabs.value = remaining
   }
 
   async function closeOtherTabs(key: string = activeTabKey.value) {
@@ -227,8 +233,9 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
       if (target && target.fullPath !== route.fullPath) await navigateTo(target.fullPath)
     }
     const removedKeys = new Set(removed.map(t => t.key))
-    scheduleEviction(removed)
-    tabs.value = tabs.value.filter(item => !removedKeys.has(item.key))
+    const remaining = tabs.value.filter(item => !removedKeys.has(item.key))
+    scheduleEviction(removed, remaining)
+    tabs.value = remaining
   }
 
   async function closeRightTabs(key: string = activeTabKey.value) {
@@ -241,8 +248,9 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
       if (target && target.fullPath !== route.fullPath) await navigateTo(target.fullPath)
     }
     const removedKeys = new Set(removed.map(t => t.key))
-    scheduleEviction(removed)
-    tabs.value = tabs.value.filter(item => !removedKeys.has(item.key))
+    const remaining = tabs.value.filter(item => !removedKeys.has(item.key))
+    scheduleEviction(removed, remaining)
+    tabs.value = remaining
   }
 
   async function closeLeftTabs(key: string = activeTabKey.value) {
@@ -255,8 +263,9 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
       if (target && target.fullPath !== route.fullPath) await navigateTo(target.fullPath)
     }
     const removedKeys = new Set(removed.map(t => t.key))
-    scheduleEviction(removed)
-    tabs.value = tabs.value.filter(item => !removedKeys.has(item.key))
+    const remaining = tabs.value.filter(item => !removedKeys.has(item.key))
+    scheduleEviction(removed, remaining)
+    tabs.value = remaining
   }
 
   async function closeAllTabs() {
@@ -268,8 +277,9 @@ export function useLayoutTabs(options: UseLayoutTabsOptions = {}) {
       if (nextList[0].fullPath !== route.fullPath) await navigateTo(nextList[0].fullPath)
     }
     const removedKeys = new Set(removed.map(t => t.key))
-    scheduleEviction(removed)
-    tabs.value = tabs.value.filter(item => !removedKeys.has(item.key))
+    const remaining = tabs.value.filter(item => !removedKeys.has(item.key))
+    scheduleEviction(removed, remaining)
+    tabs.value = remaining
   }
 
   function togglePinTab(key: string) {

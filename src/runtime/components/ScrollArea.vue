@@ -28,12 +28,14 @@ const props = withDefaults(defineProps<{
   enableLeftTransparent?: boolean
   enableRightTransparent?: boolean
   enableHorizontal?: boolean
+  enableVertical?: boolean
   enableHorizontalTooltip?: boolean
   viewportClass?: string
   viewportStyle?: StyleValue
   onScrollEvent?: (ele: HTMLElement) => void
 }>(), {
-  enableHorizontal: true
+  enableHorizontal: true,
+  enableVertical: true
 })
 
 // following tooltip
@@ -249,7 +251,12 @@ onActivated(() => {
     </Transition>
 
     <ScrollAreaViewport
-      :class="['size-full overscroll-contain outline-none', !enableHorizontal && '[&>div]:w-full [&>div]:min-w-0', viewportClass]"
+      :class="[
+        'size-full outline-none',
+        enableVertical ? 'overscroll-contain' : 'overscroll-x-contain !overflow-y-hidden',
+        !enableHorizontal && '[&>div]:w-full [&>div]:min-w-0',
+        viewportClass
+      ]"
       :style="viewportStyle"
       @scroll="onViewportScroll"
     >
@@ -257,6 +264,7 @@ onActivated(() => {
     </ScrollAreaViewport>
 
     <ScrollAreaScrollbar
+      v-if="enableVertical"
       class="w-4 py-0.5 pr-0.5 pl-2.5 hover:pl-2"
       :class="scrollbarClass"
       orientation="vertical"
