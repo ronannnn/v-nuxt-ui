@@ -25,7 +25,7 @@ export interface FlowTimeMarker {
   kind: FlowTimeMarkerKind
   level?: 1 | 2
   align?: 'left' | 'right'
-  x: number
+  x?: number
   title: string
   timeLabel: string
   status: FlowLaneStatus
@@ -43,8 +43,8 @@ export interface FlowLaneNode {
   id: string
   lane: string
   laneName?: string
-  x: number
-  y: number
+  x?: number
+  y?: number
   title: string
   subtitle?: string
   timeLabel?: string
@@ -67,7 +67,7 @@ export interface FlowLaneTrack {
   id: string
   name: string
   color: string
-  y: number
+  y?: number
   waitCross?: boolean
   nodes: FlowLaneNode[]
 }
@@ -98,8 +98,8 @@ export interface FlowGateCheckItem {
 }
 
 export interface FlowLaneGraphData {
-  viewWidth: number
-  viewHeight: number
+  viewWidth?: number
+  viewHeight?: number
   timeline?: FlowTimelineConfig
   root: FlowLaneNode
   lanes: FlowLaneTrack[]
@@ -110,7 +110,7 @@ export interface FlowLaneGraphData {
   extraNodes?: FlowLaneNode[]
   timeMarkers?: FlowTimeMarker[]
   stages?: FlowStageBand[]
-  edges: [string, string][]
+  edges?: [string, string][]
   crossLinks?: FlowCrossLink[]
   parties?: FlowPartyOption[]
 }
