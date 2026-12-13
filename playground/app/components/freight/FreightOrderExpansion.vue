@@ -2,81 +2,57 @@
 import type { FreightOrderRecord } from '../../composables/useFreightOrders'
 import { buildFreightFlowData } from '../../data/freightFlowBuilders'
 
-const props = defineProps<{
-  order: FreightOrderRecord
-}>()
-
-const emit = defineEmits<{
-  edit: [order: FreightOrderRecord]
-  history: [order: FreightOrderRecord]
-}>()
+const props = defineProps<{ order: FreightOrderRecord }>()
+const emit = defineEmits<{ edit: [order: FreightOrderRecord], history: [order: FreightOrderRecord] }>()
 
 const { text, number, locale } = useLibraryLocale()
 const activeTab = ref<'flow' | 'finance' | 'record'>('flow')
 
 const navigation = computed(() => [
-  {
-    label: text('流程与时间线', 'Flow & timeline'),
-    icon: 'i-lucide-git-branch',
-    active: activeTab.value === 'flow',
-    onSelect: () => {
-      activeTab.value = 'flow'
-    }
-  },
-  {
-    label: text('财务四线', 'Finance'),
-    icon: 'i-lucide-landmark',
-    active: activeTab.value === 'finance',
-    onSelect: () => {
-      activeTab.value = 'finance'
-    }
-  },
-  {
-    label: text('记录信息', 'Record information'),
-    icon: 'i-lucide-history',
-    active: activeTab.value === 'record',
-    onSelect: () => {
-      activeTab.value = 'record'
-    }
+  { id: 'flow' as const, label: text('流程与时间线', 'Flow & timeline'), icon: 'i-lucide-git-branch' },
+  { id: 'finance' as const, label: text('财务四线', 'Finance'), icon: 'i-lucide-landmark' },
+  { id: 'record' as const, label: text('记录信息', 'Record information'), icon: 'i-lucide-history' }
+].map(tab => ({
+  label: tab.label,
+  icon: tab.icon,
+  active: activeTab.value === tab.id,
+  onSelect: () => {
+    activeTab.value = tab.id
   }
-])
+})))
 
-const flowData = computed(() =>
-  buildFreightFlowData(props.order.direction, props.order.scenarioId, {
-    orderNo: props.order.orderNo,
-    orderStatus: props.order.orderStatus,
-    customsStatus: props.order.customsStatus,
-    arriveDate: props.order.arriveDate,
-    etdDate: props.order.etdDate,
-    totalContainers: props.order.totalContainers,
-    serviceRule: props.order.serviceRule
-  })
-)
+const flowData = computed(() => buildFreightFlowData(props.order.direction, props.order.scenarioId, {
+  orderNo: props.order.orderNo,
+  orderStatus: props.order.orderStatus,
+  customsStatus: props.order.customsStatus,
+  arriveDate: props.order.arriveDate,
+  etdDate: props.order.etdDate,
+  totalContainers: props.order.totalContainers,
+  serviceRule: props.order.serviceRule
+}))
 
 const graphTitle = computed(() =>
-  props.order.direction === 'import'
-    ? text('进口全局流程 · 时间标尺', 'Import flow & timeline')
-    : text('出口全局流程 · 时间标尺', 'Export flow & timeline')
+  props.order.direction === 'import' ? text('进口全局流程 · 时间标尺', 'Import flow & timeline') : text('出口全局流程 · 时间标尺', 'Export flow & timeline')
 )
 
 const graphSubtitle = computed(() => {
-  const nodeCount = flowData.value.root
-    ? 1
-    + flowData.value.lanes.reduce((sum, l) => sum + l.nodes.length, 0)
-    + (flowData.value.gateNode ? 1 : 0)
-    + (flowData.value.trunkNodes?.length ?? 0)
+  const f = flowData.value
+  const nodeCount = f.root
+    ? 1 + f.lanes.reduce((sum, l) => sum + l.nodes.length, 0) + (f.gateNode ? 1 : 0) + (f.trunkNodes?.length ?? 0)
     : 0
-  const markerCount = flowData.value.timeMarkers?.length ?? 0
-  return text(
-    `${nodeCount} 节点 · ${markerCount} 标尺`,
-    `${nodeCount} nodes · ${markerCount} markers`
-  )
+  return text(`${nodeCount} 节点 · ${f.timeMarkers?.length ?? 0} 标尺`, `${nodeCount} nodes · ${f.timeMarkers?.length ?? 0} markers`)
 })
 
-function formatDateTime(value?: string) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-}
+const headerActions = computed(() => [
+  { color: 'neutral' as const, icon: 'i-lucide-history', label: text('变更历史', 'History'), fn: () => emit('history', props.order) },
+  { color: 'primary' as const, icon: 'i-lucide-square-pen', label: text('编辑完整业务单', 'Edit full order'), fn: () => emit('edit', props.order) }
+])
+
+const formatDateTime = (value?: string) => value
+  ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  : '—'
+
+const formatCurrency = (val: number) => number(val, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
 
 const recordFields = computed(() => [
   { label: text('货代订单号', 'Order No.'), value: props.order.orderNo },
@@ -86,10 +62,6 @@ const recordFields = computed(() => [
   { label: text('创建时间', 'Created'), value: formatDateTime(props.order.createdAt) },
   { label: text('更新时间', 'Updated'), value: formatDateTime(props.order.updatedAt) }
 ])
-
-function formatCurrency(val: number) {
-  return number(val, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
-}
 </script>
 
 <template>
@@ -102,23 +74,16 @@ function formatCurrency(val: number) {
         class="-mb-px min-w-0 overflow-x-auto"
         :ui="{ root: 'py-1', item: 'py-0', list: 'gap-0', link: 'h-7 gap-1 px-2 py-1 text-xs after:-bottom-1', linkLeadingIcon: 'size-3.5' }"
       />
-
       <div class="hidden shrink-0 items-center gap-1 sm:flex">
         <UButton
+          v-for="act in headerActions"
+          :key="act.icon"
           size="xs"
-          color="neutral"
+          :color="act.color"
           variant="ghost"
-          icon="i-lucide-history"
-          :label="text('变更历史', 'History')"
-          @click="emit('history', order)"
-        />
-        <UButton
-          size="xs"
-          color="primary"
-          variant="ghost"
-          icon="i-lucide-square-pen"
-          :label="text('编辑完整业务单', 'Edit full order')"
-          @click="emit('edit', order)"
+          :icon="act.icon"
+          :label="act.label"
+          @click="act.fn"
         />
       </div>
     </div>
@@ -176,14 +141,8 @@ function formatCurrency(val: number) {
 
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-(--ui-radius) border border-default bg-muted/30 px-3.5 py-2.5 text-xs tabular-nums dark:bg-elevated/50">
           <div class="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <span>
-              <span class="text-muted">{{ text('预计收入：', 'Est. revenue: ') }}</span>
-              <strong class="text-highlighted">{{ formatCurrency(order.finance.profit.revenue) }}</strong>
-            </span>
-            <span>
-              <span class="text-muted">{{ text('预计成本：', 'Est. cost: ') }}</span>
-              <strong class="text-highlighted">{{ formatCurrency(order.finance.profit.cost) }}</strong>
-            </span>
+            <span><span class="text-muted">{{ text('预计收入：', 'Est. revenue: ') }}</span><strong class="text-highlighted">{{ formatCurrency(order.finance.profit.revenue) }}</strong></span>
+            <span><span class="text-muted">{{ text('预计成本：', 'Est. cost: ') }}</span><strong class="text-highlighted">{{ formatCurrency(order.finance.profit.cost) }}</strong></span>
             <span>
               <span class="text-muted">{{ text('预计毛利：', 'Est. margin: ') }}</span>
               <strong :class="order.finance.profit.margin >= 0 ? 'text-success' : 'text-error'">
@@ -191,20 +150,14 @@ function formatCurrency(val: number) {
               </strong>
             </span>
           </div>
-          <span class="text-[11px] text-muted">
-            {{ text('财务锁单后允许经审批追加/冲销，不覆盖历史记录', 'Post-lock adjustments require approval without overwriting history') }}
-          </span>
+          <span class="text-[11px] text-muted">{{ text('财务锁单后允许经审批追加/冲销，不覆盖历史记录', 'Post-lock adjustments require approval without overwriting history') }}</span>
         </div>
       </div>
     </section>
 
     <div v-else class="mt-3 space-y-3 rounded-(--ui-radius) border border-default p-4">
       <dl class="grid gap-5 @md:grid-cols-3">
-        <div
-          v-for="field in recordFields"
-          :key="field.label"
-          class="flex min-w-0 flex-col gap-1"
-        >
+        <div v-for="field in recordFields" :key="field.label" class="flex min-w-0 flex-col gap-1">
           <dt class="text-xs leading-4 text-muted">
             {{ field.label }}
           </dt>

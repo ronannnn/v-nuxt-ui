@@ -3,25 +3,19 @@ import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import ProResourceTable from '#v/components/table/ResourceTable.vue'
 import { rowsToCSV } from '#v/infra/query'
 import {
+  FREIGHT_CUSTOMS_COLORS,
+  FREIGHT_ORDER_STATUS_META,
   useFreightOrders,
-  type FreightCustomsStatus,
   type FreightDirection,
   type FreightOrderRecord,
   type FreightOrderStatus
 } from '../../composables/useFreightOrders'
 
-const props = defineProps<{
-  direction: FreightDirection
-}>()
+const props = defineProps<{ direction: FreightDirection }>()
 
 const { text, number } = useLibraryLocale()
 const toast = useToast()
-const {
-  version,
-  batchUpdateStatus,
-  getOrderHistory,
-  createFreightQuerySource
-} = useFreightOrders()
+const { version, batchUpdateStatus, getOrderHistory, createFreightQuerySource } = useFreightOrders()
 
 const statusFilter = ref<'all' | FreightOrderStatus>('all')
 const source = createFreightQuerySource(props.direction, statusFilter)
@@ -32,37 +26,23 @@ const freightTableRef = useTemplateRef<{
 }>('freightTableRef')
 
 const selectedRows = computed<FreightOrderRecord[]>(() => freightTableRef.value?.selectedRows ?? [])
-
 const historyOpen = ref(false)
 const historyRow = ref<FreightOrderRecord | null>(null)
 const historySearch = ref('')
 const historyOperation = ref<'create' | 'update' | 'delete' | undefined>()
 const historyVisibleCount = ref(5)
 
-const allHistoryEntries = computed(() => {
-  if (!historyRow.value) return []
-  return getOrderHistory(props.direction, historyRow.value.id)
-})
+const allHistoryEntries = computed(() => historyRow.value ? getOrderHistory(props.direction, historyRow.value.id) : [])
 
 const filteredHistoryEntries = computed(() => {
   let list = allHistoryEntries.value
-  if (historyOperation.value) {
-    list = list.filter(entry => entry.operation === historyOperation.value)
-  }
+  if (historyOperation.value) list = list.filter(e => e.operation === historyOperation.value)
   const q = historySearch.value.trim().toLowerCase()
-  if (q) {
-    list = list.filter(entry => JSON.stringify(entry).toLowerCase().includes(q))
-  }
-  return list
+  return q ? list.filter(e => JSON.stringify(e).toLowerCase().includes(q)) : list
 })
 
-const displayedHistoryEntries = computed(() =>
-  filteredHistoryEntries.value.slice(0, historyVisibleCount.value)
-)
-
-const historyHasMore = computed(() =>
-  displayedHistoryEntries.value.length < filteredHistoryEntries.value.length
-)
+const displayedHistoryEntries = computed(() => filteredHistoryEntries.value.slice(0, historyVisibleCount.value))
+const historyHasMore = computed(() => displayedHistoryEntries.value.length < filteredHistoryEntries.value.length)
 
 const historyCounts = computed(() => {
   const all = allHistoryEntries.value
@@ -91,20 +71,15 @@ function onHistoryQueryChange(payload: { operation?: 'create' | 'update' | 'dele
 const isViewActive = ref(true)
 let syncedVersion = version.value
 
-watch(statusFilter, () => {
-  void freightTableRef.value?.refresh()
-})
-
+watch(statusFilter, () => void freightTableRef.value?.refresh())
 watch(version, (next) => {
   if (!isViewActive.value) return
   syncedVersion = next
   void freightTableRef.value?.refresh()
 })
-
 onDeactivated(() => {
   isViewActive.value = false
 })
-
 onActivated(() => {
   isViewActive.value = true
   if (syncedVersion !== version.value) {
@@ -123,104 +98,79 @@ const statusFilterItems = computed(() => [
 ])
 
 const columns = computed<TableColumn<FreightOrderRecord>[]>(() => {
-  const isImport = props.direction === 'import'
+  const imp = props.direction === 'import'
   return [
     { accessorKey: 'orderNo', header: text('货代订单号', 'Order No.'), size: 176 },
-    {
-      accessorKey: isImport ? 'blNo' : 'bookingNo',
-      header: isImport ? text('海运提单 / 单证', 'MBL / Docs') : text('SO 订舱 / 提单', 'SO / MBL'),
-      size: 184
-    },
-    { accessorKey: 'customerName', header: isImport ? text('客户 / 消费单位', 'Customer / Consignee') : text('客户 / 发货人', 'Customer / Shipper'), size: 204 },
-    { accessorKey: 'vesselName', header: isImport ? text('船名航次 / 码头', 'Vessel / Terminal') : text('船名航次 / 航线', 'Vessel / Route'), size: 196 },
+    { accessorKey: imp ? 'blNo' : 'bookingNo', header: imp ? text('海运提单 / 单证', 'MBL / Docs') : text('SO 订舱 / 提单', 'SO / MBL'), size: 184 },
+    { accessorKey: 'customerName', header: imp ? text('客户 / 消费单位', 'Customer / Consignee') : text('客户 / 发货人', 'Customer / Shipper'), size: 204 },
+    { accessorKey: 'vesselName', header: imp ? text('船名航次 / 码头', 'Vessel / Terminal') : text('船名航次 / 航线', 'Vessel / Route'), size: 196 },
     { accessorKey: 'containerNorm', header: text('标箱 / 件重体', 'Containers / Wt'), size: 164 },
-    {
-      accessorKey: isImport ? 'arriveDate' : 'etdDate',
-      header: isImport ? text('到港 / 末还箱日', 'ETA / Last return') : text('ETD / 截关 / 截港', 'ETD / Cutoffs'),
-      size: 172
-    },
+    { accessorKey: imp ? 'arriveDate' : 'etdDate', header: imp ? text('到港 / 末还箱日', 'ETA / Last return') : text('ETD / 截关 / 截港', 'ETD / Cutoffs'), size: 172 },
     { accessorKey: 'customsStatus', header: text('报关 / 单证', 'Customs / Docs'), size: 152 },
     { accessorKey: 'profit', header: text('收支与毛利', 'Rev / Margin'), size: 148 },
     { accessorKey: 'orderStatus', header: text('状态', 'Status'), size: 100 }
   ]
 })
 
+const STACKED_CELL_KEYS = ['blNo', 'bookingNo', 'customerName', 'vesselName', 'containerNorm', 'arriveDate', 'etdDate'] as const
+type StackedCellKey = (typeof STACKED_CELL_KEYS)[number]
+
+const formatDateTimeShort = (iso?: string) => iso ? iso.replace('T', ' ').slice(5, 16) : '—'
+
+function stackedCell(key: StackedCellKey, r: FreightOrderRecord): {
+  top: string
+  subTop?: string
+  bottom: string
+  mono?: boolean
+  bottomMono?: boolean
+  tabular?: boolean
+  boldTop?: boolean
+} {
+  const imp = props.direction === 'import'
+  if (key === 'blNo') return { top: r.blNo || '—', bottom: r.forwarderBlNo || r.customerDocsNo || '—', mono: true, bottomMono: true }
+  if (key === 'bookingNo') return { top: r.bookingNo || '—', bottom: `BL: ${r.blNo || '—'}`, mono: true, bottomMono: true }
+  if (key === 'customerName') return { top: r.customerName, bottom: imp ? (r.ownerUnit || '—') : (r.domesticShipper || '—') }
+  if (key === 'vesselName') return { top: r.vesselName || '—', subTop: r.voyageNo, bottom: imp ? r.portZone : `${r.portOfLoading} → ${r.portOfDischarge}` }
+  if (key === 'containerNorm') return { top: r.containerNorm, bottom: `${r.totalPackages} ${text('件', 'pkgs')} · ${r.totalGrossWeightT}T · ${r.totalVolumeCbm}m³`, tabular: true, boldTop: true }
+  if (key === 'arriveDate') return { top: `${text('到港', 'ETA')} ${r.arriveDate ? r.arriveDate.slice(5) : '—'}`, bottom: `${text('末还', 'Ret')} ${r.lastReturnDate ? r.lastReturnDate.slice(5) : '—'}`, mono: true, bottomMono: true, tabular: true }
+  return { top: `ETD ${r.etdDate ? r.etdDate.slice(5) : '—'}`, bottom: `${text('截关', 'Cut')} ${formatDateTimeShort(r.cutCustomsAt)}`, mono: true, bottomMono: true, tabular: true }
+}
+
+const opt = (zh: string, en: string, value: string) => ({ label: text(zh, en), value })
 const filterChoices = computed(() => ({
-  declarationType: [
-    { label: text('一般贸易', 'General trade'), value: '一般贸易' },
-    { label: text('保税', 'Bonded'), value: '保税' }
-  ],
+  declarationType: [opt('一般贸易', 'General trade', '一般贸易'), opt('保税', 'Bonded', '保税')],
   packingMode: props.direction === 'import'
-    ? [
-        { label: text('全套委托', 'Full service'), value: '全套委托' },
-        { label: text('仅换单自提', 'D/O self-pickup'), value: '仅换单自提' }
-      ]
-    : [
-        { label: text('仓库装柜', 'Warehouse stuffing'), value: '仓库装柜' },
-        { label: text('工厂产装', 'Factory loading'), value: '工厂产装' },
-        { label: text('客户自送', 'Customer drop-off'), value: '客户自送' }
-      ],
+    ? [opt('全套委托', 'Full service', '全套委托'), opt('仅换单自提', 'D/O self-pickup', '仅换单自提')]
+    : [opt('仓库装柜', 'Warehouse stuffing', '仓库装柜'), opt('工厂产装', 'Factory loading', '工厂产装'), opt('客户自送', 'Customer drop-off', '客户自送')],
   customsStatus: [
-    { label: text('已接单', 'Received'), value: '已接单' },
-    { label: text('已申报', 'Declared'), value: '已申报' },
-    { label: text('待付税', 'Tax pending'), value: '待付税' },
-    { label: text('待查验', 'Inspection'), value: '待查验' },
-    { label: text('已审结', 'Cleared'), value: '已审结' },
-    { label: text('已放行', 'Released'), value: '已放行' }
+    opt('已接单', 'Received', '已接单'), opt('已申报', 'Declared', '已申报'), opt('待付税', 'Tax pending', '待付税'),
+    opt('待查验', 'Inspection', '待查验'), opt('已审结', 'Cleared', '已审结'), opt('已放行', 'Released', '已放行')
   ],
   orderStatus: [
-    { label: text('草稿', 'Draft'), value: 'draft' },
-    { label: text('作业中', 'In progress'), value: 'in_progress' },
-    { label: text('查验监管', 'Inspection'), value: 'inspection' },
-    { label: text('预警阻断', 'Exception'), value: 'exception' },
-    { label: text('可提/可装', 'Ready'), value: 'ready' },
-    { label: text('已办结', 'Completed'), value: 'completed' }
+    opt('草稿', 'Draft', 'draft'), opt('作业中', 'In progress', 'in_progress'), opt('查验监管', 'Inspection', 'inspection'),
+    opt('预警阻断', 'Exception', 'exception'), opt('可提/可装', 'Ready', 'ready'), opt('已办结', 'Completed', 'completed')
   ]
 }))
 
 function orderStatusMeta(s: FreightOrderStatus) {
-  if (s === 'completed') return { label: text('已办结', 'Completed'), color: 'success' as const }
   if (s === 'ready') return { label: props.direction === 'import' ? text('全箱可提', 'Ready') : text('可配载装船', 'Ready'), color: 'info' as const }
-  if (s === 'inspection') return { label: text('查验隔离', 'Inspection'), color: 'warning' as const }
-  if (s === 'exception') return { label: text('截点/甩柜预警', 'Blocked'), color: 'error' as const }
-  if (s === 'draft') return { label: text('草稿', 'Draft'), color: 'neutral' as const }
-  return { label: text('作业中', 'In progress'), color: 'primary' as const }
+  const m = FREIGHT_ORDER_STATUS_META[s]
+  return { label: text(m.zh, m.en), color: m.color }
 }
 
-function customsBadgeColor(status: FreightCustomsStatus) {
-  if (status === '已放行' || status === '已审结') return 'success' as const
-  if (status === '待查验') return 'error' as const
-  if (status === '待付税') return 'warning' as const
-  if (status === '已申报') return 'info' as const
-  return 'neutral' as const
-}
-
-function formatMoney(val: number) {
-  return number(val, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
-}
-
-function openCreatePage() {
-  void navigateTo(`/examples/freight/${props.direction}/new`)
-}
-
-function openEditPage(row: FreightOrderRecord) {
-  void navigateTo(`/examples/freight/${props.direction}/${row.id}`)
-}
+const formatMoney = (val: number) => number(val, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
+const openCreatePage = () => void navigateTo(`/examples/freight/${props.direction}/new`)
+const openEditPage = (row: FreightOrderRecord) => void navigateTo(`/examples/freight/${props.direction}/${row.id}`)
 
 function rowMenuItems(row: FreightOrderRecord): DropdownMenuItem[] {
-  return [
-    {
-      label: text('标记为已放行', 'Mark released'),
-      icon: 'i-lucide-check-circle-2',
-      onSelect: () => {
-        batchUpdateStatus(props.direction, [row.id], 'ready', '已放行')
-        toast.add({
-          title: text(`${row.orderNo} 已更新为海关放行`, `${row.orderNo} marked customs released`),
-          color: 'success'
-        })
-      }
+  return [{
+    label: text('标记为已放行', 'Mark released'),
+    icon: 'i-lucide-check-circle-2',
+    onSelect: () => {
+      batchUpdateStatus(props.direction, [row.id], 'ready', '已放行')
+      toast.add({ title: text(`${row.orderNo} 已更新为海关放行`, `${row.orderNo} marked customs released`), color: 'success' })
     }
-  ]
+  }]
 }
 
 function batchMarkCompleted() {
@@ -228,10 +178,7 @@ function batchMarkCompleted() {
   if (!rows.length) return
   batchUpdateStatus(props.direction, rows.map(r => r.id), 'completed', '已放行')
   freightTableRef.value?.clearSelection()
-  toast.add({
-    title: text(`已批量办结 ${rows.length} 票货代订单`, `Completed ${rows.length} freight order(s)`),
-    color: 'success'
-  })
+  toast.add({ title: text(`已批量办结 ${rows.length} 票货代订单`, `Completed ${rows.length} freight order(s)`), color: 'success' })
 }
 
 function exportSelectedCsv() {
@@ -241,19 +188,12 @@ function exportSelectedCsv() {
     rows as unknown as Record<string, any>[],
     ['orderNo', 'blNo', 'customerName', 'containerNorm', 'totalGrossWeightT', 'customsStatus', 'revenue', 'cost', 'profit'],
     [
-      text('货代订单号', 'Order No.'),
-      text('海运提单号', 'MBL No.'),
-      text('客户名称', 'Customer'),
-      text('标箱汇总', 'Containers'),
-      text('毛重(T)', 'Gross Wt(T)'),
-      text('报关状态', 'Customs Status'),
-      text('收入', 'Revenue'),
-      text('成本', 'Cost'),
-      text('毛利', 'Profit')
+      text('货代订单号', 'Order No.'), text('海运提单号', 'MBL No.'), text('客户名称', 'Customer'),
+      text('标箱汇总', 'Containers'), text('毛重(T)', 'Gross Wt(T)'), text('报关状态', 'Customs Status'),
+      text('收入', 'Revenue'), text('成本', 'Cost'), text('毛利', 'Profit')
     ]
   )
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
   const link = document.createElement('a')
   link.href = url
   link.download = `freight-${props.direction}-orders.csv`
@@ -263,43 +203,28 @@ function exportSelectedCsv() {
 }
 
 const historyFieldLabels = computed<Record<string, string>>(() => ({
-  orderNo: text('货代订单号', 'Order No.'),
-  customerName: text('客户名称', 'Customer'),
-  blNo: text('海运提单号', 'MBL No.'),
-  bookingNo: text('SO 订舱号', 'Booking No.'),
-  vesselName: text('船名', 'Vessel'),
-  voyageNo: text('航次', 'Voyage'),
-  declarationType: text('申报类型', 'Declaration type'),
-  packingMode: text('服务/装柜方式', 'Service mode'),
-  declarationNo: text('报关单号', 'Declaration No.'),
-  customsStatus: text('报关状态', 'Customs status'),
-  docStatus: text('单证状态', 'Document status'),
-  orderStatus: text('订单状态', 'Order status'),
-  containerNorm: text('标箱汇总', 'Containers'),
-  arriveDate: text('到港日期', 'Arrive date'),
-  etdDate: text('ETD 开船日', 'ETD date'),
-  releaseDate: text('放行日期', 'Release date'),
-  lastReturnDate: text('最后还箱日', 'Last return date'),
-  revenue: text('预计收入', 'Revenue'),
-  cost: text('预计成本', 'Cost'),
-  remark: text('备注', 'Remarks')
+  orderNo: text('货代订单号', 'Order No.'), customerName: text('客户名称', 'Customer'), blNo: text('海运提单号', 'MBL No.'),
+  bookingNo: text('SO 订舱号', 'Booking No.'), vesselName: text('船名', 'Vessel'), voyageNo: text('航次', 'Voyage'),
+  declarationType: text('申报类型', 'Declaration type'), packingMode: text('服务/装柜方式', 'Service mode'),
+  declarationNo: text('报关单号', 'Declaration No.'), customsStatus: text('报关状态', 'Customs status'),
+  docStatus: text('单证状态', 'Document status'), orderStatus: text('订单状态', 'Order status'),
+  containerNorm: text('标箱汇总', 'Containers'), arriveDate: text('到港日期', 'Arrive date'),
+  etdDate: text('ETD 开船日', 'ETD date'), releaseDate: text('放行日期', 'Release date'),
+  lastReturnDate: text('最后还箱日', 'Last return date'), revenue: text('预计收入', 'Revenue'),
+  cost: text('预计成本', 'Cost'), remark: text('备注', 'Remarks')
 }))
+
+const batchActions = computed(() => [
+  { color: 'primary' as const, variant: 'soft' as const, icon: 'i-lucide-check-check', label: text('批量确认办结', 'Batch complete'), fn: batchMarkCompleted },
+  { color: 'neutral' as const, variant: 'outline' as const, icon: 'i-lucide-download', label: text('导出选中 CSV', 'Export CSV'), fn: exportSelectedCsv },
+  { color: 'neutral' as const, variant: 'ghost' as const, icon: 'i-lucide-x', label: text('取消选择', 'Clear'), fn: () => freightTableRef.value?.clearSelection() }
+])
 
 function formatHistoryValue(field: string, value: unknown): string {
   if (value == null || value === '') return '—'
-  if ((field === 'revenue' || field === 'cost') && typeof value === 'number') {
-    return formatMoney(value)
-  }
-  if (field === 'orderStatus' && typeof value === 'string') {
-    return orderStatusMeta(value as FreightOrderStatus).label
-  }
+  if ((field === 'revenue' || field === 'cost') && typeof value === 'number') return formatMoney(value)
+  if (field === 'orderStatus' && typeof value === 'string') return orderStatusMeta(value as FreightOrderStatus).label
   return String(value)
-}
-
-function formatDateTimeShort(iso?: string): string {
-  if (!iso) return '—'
-  const clean = iso.replace('T', ' ')
-  return clean.slice(5, 16)
 }
 </script>
 
@@ -340,15 +265,9 @@ function formatDateTimeShort(iso?: string): string {
       </template>
 
       <template #orderNo-cell="{ row }">
-        <button
-          type="button"
-          class="group min-w-0 cursor-pointer text-left"
-          @click.stop="openEditPage(row.original)"
-        >
+        <button type="button" class="group min-w-0 cursor-pointer text-left" @click.stop="openEditPage(row.original)">
           <div class="flex items-center gap-1.5">
-            <span class="truncate font-mono text-xs font-semibold text-primary group-hover:underline">
-              {{ row.original.orderNo }}
-            </span>
+            <span class="truncate font-mono text-xs font-semibold text-primary group-hover:underline">{{ row.original.orderNo }}</span>
             <UBadge
               :label="row.original.declarationType"
               :color="row.original.declarationType === '保税' ? 'info' : 'neutral'"
@@ -362,88 +281,25 @@ function formatDateTimeShort(iso?: string): string {
         </button>
       </template>
 
-      <template #blNo-cell="{ row }">
-        <div class="min-w-0">
-          <div class="truncate font-mono text-xs font-medium text-highlighted">
-            {{ row.original.blNo || '—' }}
+      <template v-for="colKey in STACKED_CELL_KEYS" :key="colKey" #[`${colKey}-cell`]="{ row }">
+        <template v-for="cell in [stackedCell(colKey, row.original)]" :key="`${colKey}-${cell.top}`">
+          <div class="min-w-0 text-xs" :class="{ 'font-mono': cell.mono, 'tabular-nums': cell.tabular }">
+            <div class="truncate text-highlighted" :class="cell.boldTop ? 'font-semibold' : 'font-medium'">
+              {{ cell.top }}
+              <span v-if="cell.subTop" class="font-mono font-normal text-muted">{{ cell.subTop }}</span>
+            </div>
+            <div class="truncate text-[11px] text-muted" :class="{ 'font-mono': cell.bottomMono }">
+              {{ cell.bottom }}
+            </div>
           </div>
-          <div class="truncate font-mono text-[11px] text-muted">
-            {{ row.original.forwarderBlNo || row.original.customerDocsNo || '—' }}
-          </div>
-        </div>
-      </template>
-
-      <template #bookingNo-cell="{ row }">
-        <div class="min-w-0">
-          <div class="truncate font-mono text-xs font-medium text-highlighted">
-            {{ row.original.bookingNo || '—' }}
-          </div>
-          <div class="truncate font-mono text-[11px] text-muted">
-            BL: {{ row.original.blNo || '—' }}
-          </div>
-        </div>
-      </template>
-
-      <template #customerName-cell="{ row }">
-        <div class="min-w-0">
-          <div class="truncate text-xs font-medium text-highlighted">
-            {{ row.original.customerName }}
-          </div>
-          <div class="truncate text-[11px] text-muted">
-            {{ direction === 'import' ? (row.original.ownerUnit || '—') : (row.original.domesticShipper || '—') }}
-          </div>
-        </div>
-      </template>
-
-      <template #vesselName-cell="{ row }">
-        <div class="min-w-0">
-          <div class="truncate text-xs font-medium text-highlighted">
-            {{ row.original.vesselName || '—' }} <span class="font-mono text-muted">{{ row.original.voyageNo }}</span>
-          </div>
-          <div class="truncate text-[11px] text-muted">
-            {{ direction === 'import' ? row.original.portZone : `${row.original.portOfLoading} → ${row.original.portOfDischarge}` }}
-          </div>
-        </div>
-      </template>
-
-      <template #containerNorm-cell="{ row }">
-        <div class="min-w-0 tabular-nums">
-          <div class="truncate text-xs font-semibold text-highlighted">
-            {{ row.original.containerNorm }}
-          </div>
-          <div class="truncate text-[11px] text-muted">
-            {{ row.original.totalPackages }} {{ text('件', 'pkgs') }} · {{ row.original.totalGrossWeightT }}T · {{ row.original.totalVolumeCbm }}m³
-          </div>
-        </div>
-      </template>
-
-      <template #arriveDate-cell="{ row }">
-        <div class="font-mono text-xs tabular-nums">
-          <div class="text-highlighted">
-            {{ text('到港', 'ETA') }} {{ row.original.arriveDate ? row.original.arriveDate.slice(5) : '—' }}
-          </div>
-          <div class="text-[11px] text-muted">
-            {{ text('末还', 'Ret') }} {{ row.original.lastReturnDate ? row.original.lastReturnDate.slice(5) : '—' }}
-          </div>
-        </div>
-      </template>
-
-      <template #etdDate-cell="{ row }">
-        <div class="font-mono text-xs tabular-nums">
-          <div class="text-highlighted">
-            ETD {{ row.original.etdDate ? row.original.etdDate.slice(5) : '—' }}
-          </div>
-          <div class="text-[11px] text-muted">
-            {{ text('截关', 'Cut') }} {{ formatDateTimeShort(row.original.cutCustomsAt) }}
-          </div>
-        </div>
+        </template>
       </template>
 
       <template #customsStatus-cell="{ row }">
         <div class="flex flex-wrap items-center gap-1">
           <UBadge
             :label="row.original.customsStatus"
-            :color="customsBadgeColor(row.original.customsStatus)"
+            :color="FREIGHT_CUSTOMS_COLORS[row.original.customsStatus] ?? 'neutral'"
             variant="soft"
             size="xs"
           />
@@ -469,18 +325,11 @@ function formatDateTimeShort(iso?: string): string {
       </template>
 
       <template #orderStatus-cell="{ row }">
-        <ProTableCellBadge
-          :label="orderStatusMeta(row.original.orderStatus).label"
-          :color="orderStatusMeta(row.original.orderStatus).color"
-        />
+        <ProTableCellBadge v-bind="orderStatusMeta(row.original.orderStatus)" />
       </template>
 
       <template #expanded="{ row }">
-        <FreightOrderExpansion
-          :order="row.original"
-          @edit="openEditPage($event)"
-          @history="openHistory($event)"
-        />
+        <FreightOrderExpansion :order="row.original" @edit="openEditPage($event)" @history="openHistory($event)" />
       </template>
 
       <template #card="{ row }">
@@ -494,19 +343,14 @@ function formatDateTimeShort(iso?: string): string {
                 variant="outline"
                 size="xs"
               />
-              <ProTableCellBadge
-                :label="orderStatusMeta(row.original.orderStatus).label"
-                :color="orderStatusMeta(row.original.orderStatus).color"
-              />
+              <ProTableCellBadge v-bind="orderStatusMeta(row.original.orderStatus)" />
             </div>
             <p class="mt-1 truncate text-xs text-muted">
               {{ row.original.customerName }} · {{ row.original.containerNorm }} · {{ row.original.blNo }}
             </p>
           </div>
           <div class="flex items-center gap-3 text-xs tabular-nums">
-            <strong :class="row.original.profit >= 0 ? 'text-success' : 'text-error'">
-              {{ formatMoney(row.original.profit) }}
-            </strong>
+            <strong :class="row.original.profit >= 0 ? 'text-success' : 'text-error'">{{ formatMoney(row.original.profit) }}</strong>
             <UButton
               size="xs"
               color="neutral"
@@ -521,38 +365,19 @@ function formatDateTimeShort(iso?: string): string {
     </ProResourceTable>
 
     <Transition name="fade">
-      <div
-        v-if="selectedRows.length > 0"
-        class="pointer-events-none absolute inset-x-0 bottom-14 z-30 flex justify-center px-4"
-      >
+      <div v-if="selectedRows.length > 0" class="pointer-events-none absolute inset-x-0 bottom-14 z-30 flex justify-center px-4">
         <div class="pointer-events-auto flex flex-wrap items-center gap-2 rounded-full border border-default bg-default/95 px-4 py-1.5 shadow-lg backdrop-blur">
-          <span class="text-xs font-medium text-highlighted tabular-nums">
-            {{ text(`已选 ${selectedRows.length} 票货代订单`, `${selectedRows.length} selected`) }}
-          </span>
+          <span class="text-xs font-medium text-highlighted tabular-nums">{{ text(`已选 ${selectedRows.length} 票货代订单`, `${selectedRows.length} selected`) }}</span>
           <span class="h-3.5 w-px bg-default" />
           <UButton
+            v-for="act in batchActions"
+            :key="act.icon"
             size="xs"
-            color="primary"
-            variant="soft"
-            icon="i-lucide-check-check"
-            :label="text('批量确认办结', 'Batch complete')"
-            @click="batchMarkCompleted"
-          />
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-download"
-            :label="text('导出选中 CSV', 'Export CSV')"
-            @click="exportSelectedCsv"
-          />
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-x"
-            :label="text('取消选择', 'Clear')"
-            @click="freightTableRef?.clearSelection()"
+            :color="act.color"
+            :variant="act.variant"
+            :icon="act.icon"
+            :label="act.label"
+            @click="act.fn"
           />
         </div>
       </div>
