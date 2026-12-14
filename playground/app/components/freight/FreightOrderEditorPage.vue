@@ -41,7 +41,7 @@ onMounted(syncTitle)
 async function closeAndReturn() {
   const ownPath = route.path
   setTabDirty(false, ownPath)
-  await navigateTo(`/examples/freight/${props.direction}`)
+  await navigateTo('/examples/components?tab=table')
   await closeTab(ownPath)
 }
 

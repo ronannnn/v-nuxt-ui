@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { FieldMetadata, RowHistoryEntry } from '#v/infra/contracts'
+import type { FieldMetadata, QueryRequest, RowHistoryEntry } from '#v/infra/contracts'
 import { createLocalQuerySource } from '#v/infra/local'
 import type { QuerySource } from '#v/infra/useResourceQuery'
 import {
@@ -527,7 +527,12 @@ export function useFreightOrders() {
     version.value += 1
   }
 
-  function createFreightQuerySource(direction: FreightDirection, statusFilter: Ref<string>): QuerySource<FreightOrderRecord> & {
+  function createFreightQuerySource(
+    direction: FreightDirection,
+    statusFilter: Ref<string>,
+    quickFacets?: Ref<Record<string, any>>
+  ): QuerySource<FreightOrderRecord> & {
+    exportAll: (req: QueryRequest, onItem: (item: FreightOrderRecord) => void, signal?: AbortSignal) => Promise<number>
     delete: (id: number) => Promise<void>
     batchDelete: (ids: number[]) => Promise<void>
   } {
@@ -547,8 +552,20 @@ export function useFreightOrders() {
     const baseSource = createLocalQuerySource<FreightOrderRecord>({
       resource: `freight-${direction}-orders`,
       rows: () => {
-        const list = storeOf(direction).value
-        return !statusFilter.value || statusFilter.value === 'all' ? list : list.filter(row => row.orderStatus === statusFilter.value)
+        let list = storeOf(direction).value
+        if (statusFilter.value && statusFilter.value !== 'all') {
+          list = list.filter(row => row.orderStatus === statusFilter.value)
+        }
+        const facets = quickFacets?.value
+        if (facets) {
+          for (const [k, v] of Object.entries(facets)) {
+            if (v == null || v === '' || (Array.isArray(v) && !v.length)) continue
+            list = Array.isArray(v)
+              ? list.filter(row => v.includes((row as Record<string, any>)[k]))
+              : list.filter(row => (row as Record<string, any>)[k] === v)
+          }
+        }
+        return list
       },
       fields,
       permissions: {

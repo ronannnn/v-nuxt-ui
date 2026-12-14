@@ -65,7 +65,7 @@ const recordFields = computed(() => [
 </script>
 
 <template>
-  <div class="@container min-w-0 overflow-hidden">
+  <div class="@container min-w-0 overflow-hidden whitespace-normal">
     <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border border-default bg-muted px-2 in-[[data-resource-card]]:bg-muted/40">
       <UNavigationMenu
         :items="navigation"

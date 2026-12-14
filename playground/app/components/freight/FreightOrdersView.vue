@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import ProResourceTable from '#v/components/table/ResourceTable.vue'
+import type { ExportColumnOption, ExportFormat } from '#v/components/files/ExportModal.vue'
+import type { ResourceCardView } from '#v/types'
 import { rowsToCSV } from '#v/infra/query'
 import {
   FREIGHT_CUSTOMS_COLORS,
@@ -15,10 +17,13 @@ const props = defineProps<{ direction: FreightDirection }>()
 
 const { text, number } = useLibraryLocale()
 const toast = useToast()
-const { version, batchUpdateStatus, getOrderHistory, createFreightQuerySource } = useFreightOrders()
+const { importOrders, exportOrders, version, batchUpdateStatus, getOrderHistory, createFreightQuerySource } = useFreightOrders()
 
 const statusFilter = ref<'all' | FreightOrderStatus>('all')
-const source = createFreightQuerySource(props.direction, statusFilter)
+const quickFacets = ref<Record<string, any>>({})
+const exportModalOpen = ref(false)
+const allDirectionOrders = computed(() => props.direction === 'export' ? exportOrders.value : importOrders.value)
+const source = createFreightQuerySource(props.direction, statusFilter, quickFacets)
 const freightTableRef = useTemplateRef<{
   refresh: () => Promise<void>
   selectedRows: FreightOrderRecord[]
@@ -71,7 +76,7 @@ function onHistoryQueryChange(payload: { operation?: 'create' | 'update' | 'dele
 const isViewActive = ref(true)
 let syncedVersion = version.value
 
-watch(statusFilter, () => void freightTableRef.value?.refresh())
+watch([statusFilter, quickFacets], () => void freightTableRef.value?.refresh(), { deep: true })
 watch(version, (next) => {
   if (!isViewActive.value) return
   syncedVersion = next
@@ -159,6 +164,19 @@ function orderStatusMeta(s: FreightOrderStatus) {
 }
 
 const formatMoney = (val: number) => number(val, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })
+const cardView = computed<ResourceCardView>(() => {
+  const imp = props.direction === 'import'
+  return {
+    defaultLayout: 'table',
+    columns: 2,
+    gap: 12,
+    density: 'standard',
+    titleField: 'orderNo',
+    statusField: 'orderStatus',
+    statusColor: status => orderStatusMeta(status.value as FreightOrderStatus).color,
+    fields: ['customerName', 'vesselName', 'containerNorm', imp ? 'arriveDate' : 'etdDate', 'customsStatus', 'profit']
+  }
+})
 const openCreatePage = () => void navigateTo(`/examples/freight/${props.direction}/new`)
 const openEditPage = (row: FreightOrderRecord) => void navigateTo(`/examples/freight/${props.direction}/${row.id}`)
 
@@ -181,27 +199,6 @@ function batchMarkCompleted() {
   toast.add({ title: text(`已批量办结 ${rows.length} 票货代订单`, `Completed ${rows.length} freight order(s)`), color: 'success' })
 }
 
-function exportSelectedCsv() {
-  const rows = selectedRows.value
-  if (!rows.length) return
-  const csv = rowsToCSV(
-    rows as unknown as Record<string, any>[],
-    ['orderNo', 'blNo', 'customerName', 'containerNorm', 'totalGrossWeightT', 'customsStatus', 'revenue', 'cost', 'profit'],
-    [
-      text('货代订单号', 'Order No.'), text('海运提单号', 'MBL No.'), text('客户名称', 'Customer'),
-      text('标箱汇总', 'Containers'), text('毛重(T)', 'Gross Wt(T)'), text('报关状态', 'Customs Status'),
-      text('收入', 'Revenue'), text('成本', 'Cost'), text('毛利', 'Profit')
-    ]
-  )
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `freight-${props.direction}-orders.csv`
-  link.click()
-  URL.revokeObjectURL(url)
-  toast.add({ title: text(`已导出 ${rows.length} 条货代订单`, `Exported ${rows.length} order(s)`), color: 'success' })
-}
-
 const historyFieldLabels = computed<Record<string, string>>(() => ({
   orderNo: text('货代订单号', 'Order No.'), customerName: text('客户名称', 'Customer'), blNo: text('海运提单号', 'MBL No.'),
   bookingNo: text('SO 订舱号', 'Booking No.'), vesselName: text('船名', 'Vessel'), voyageNo: text('航次', 'Voyage'),
@@ -214,9 +211,67 @@ const historyFieldLabels = computed<Record<string, string>>(() => ({
   cost: text('预计成本', 'Cost'), remark: text('备注', 'Remarks')
 }))
 
+const quickFilterFacetItems = computed(() => [
+  {
+    key: 'customsStatus',
+    label: text('报关状态', 'Customs'),
+    icon: 'i-lucide-shield-check',
+    multiple: true,
+    options: filterChoices.value.customsStatus
+  },
+  {
+    key: 'declarationType',
+    label: text('贸易方式', 'Trade mode'),
+    icon: 'i-lucide-tag',
+    options: filterChoices.value.declarationType
+  }
+])
+
+const exportColumns = computed<ExportColumnOption[]>(() => [
+  { key: 'orderNo', label: text('货代订单号', 'Order No.') },
+  { key: 'blNo', label: text('海运提单号', 'MBL No.') },
+  { key: 'customerName', label: text('客户名称', 'Customer') },
+  { key: 'containerNorm', label: text('标箱汇总', 'Containers') },
+  { key: 'totalGrossWeightT', label: text('毛重(T)', 'Gross Wt(T)') },
+  { key: 'customsStatus', label: text('报关状态', 'Customs Status') },
+  { key: 'revenue', label: text('收入', 'Revenue') },
+  { key: 'cost', label: text('成本', 'Cost') },
+  { key: 'profit', label: text('毛利', 'Profit') }
+])
+
+function handleCustomExport(payload: { format: ExportFormat, scope: 'all' | 'selected', columns: string[] }) {
+  const targetRows = payload.scope === 'selected' && selectedRows.value.length > 0
+    ? selectedRows.value
+    : allDirectionOrders.value
+  const headers = payload.columns.map(k => exportColumns.value.find(c => c.key === k)?.label ?? k)
+  let blob: Blob
+  let ext: string = payload.format
+  if (payload.format === 'csv') {
+    const csv = rowsToCSV(targetRows as unknown as Record<string, any>[], payload.columns, headers)
+    blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  } else if (payload.format === 'ndjson') {
+    const lines = targetRows.map(r => JSON.stringify(Object.fromEntries(payload.columns.map(k => [k, (r as Record<string, any>)[k]])))).join('\n')
+    blob = new Blob([lines], { type: 'application/x-ndjson;charset=utf-8;' })
+  } else {
+    ext = 'json'
+    const json = JSON.stringify(targetRows.map(r => Object.fromEntries(payload.columns.map(k => [k, (r as Record<string, any>)[k]]))), null, 2)
+    blob = new Blob([json], { type: 'application/json;charset=utf-8;' })
+  }
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `freight-${props.direction}-orders.${ext}`
+  link.click()
+  URL.revokeObjectURL(url)
+  exportModalOpen.value = false
+  toast.add({ title: text(`已导出 ${targetRows.length} 条记录 (${ext.toUpperCase()})`, `Exported ${targetRows.length} rows (${ext.toUpperCase()})`), color: 'success' })
+}
+
 const batchActions = computed(() => [
   { color: 'primary' as const, variant: 'soft' as const, icon: 'i-lucide-check-check', label: text('批量确认办结', 'Batch complete'), fn: batchMarkCompleted },
-  { color: 'neutral' as const, variant: 'outline' as const, icon: 'i-lucide-download', label: text('导出选中 CSV', 'Export CSV'), fn: exportSelectedCsv },
+  { color: 'neutral' as const, variant: 'outline' as const, icon: 'i-lucide-download', label: text('自定义导出...', 'Custom export...'), fn: () => {
+    exportModalOpen.value = true
+  } },
   { color: 'neutral' as const, variant: 'ghost' as const, icon: 'i-lucide-x', label: text('取消选择', 'Clear'), fn: () => freightTableRef.value?.clearSelection() }
 ])
 
@@ -236,6 +291,7 @@ function formatHistoryValue(field: string, value: unknown): string {
       :columns="columns"
       :title="direction === 'import' ? text('进口货代订单', 'Import freight orders') : text('出口货代订单', 'Export freight orders')"
       :settings-key="`freight-orders-${direction}`"
+      :card-view="cardView"
       :search-fields="['orderNo', 'blNo', 'bookingNo', 'customerName', 'vesselName', 'declarationNo']"
       :filter-choices="filterChoices"
       :row-menu-items="rowMenuItems"
@@ -250,24 +306,43 @@ function formatHistoryValue(field: string, value: unknown): string {
       @detail="openEditPage($event)"
       @history="openHistory($event)"
     >
-      <template #toolbar-start>
-        <UToggleGroup
-          :model-value="statusFilter"
-          :items="statusFilterItems"
-          size="xs"
-          color="neutral"
-          active-color="primary"
-          active-variant="soft"
-          class="hidden gap-0.5 rounded-md bg-muted p-0.5 lg:inline-flex"
-          :aria-label="text('按订单状态筛选', 'Filter by order status')"
-          @update:model-value="(v) => { if (typeof v === 'string') statusFilter = v as typeof statusFilter }"
-        />
+      <template #quick-filters>
+        <ProQuickFilterBar
+          v-model:active-tab="statusFilter"
+          v-model:filters="quickFacets"
+          :tabs="statusFilterItems"
+          :facets="quickFilterFacetItems"
+        >
+          <template #right>
+            <UButton
+              v-if="allDirectionOrders.length > 0"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-download"
+              :label="text('自定义导出', 'Custom export')"
+              @click="exportModalOpen = true"
+            />
+          </template>
+        </ProQuickFilterBar>
       </template>
 
       <template #orderNo-cell="{ row }">
-        <button type="button" class="group min-w-0 cursor-pointer text-left" @click.stop="openEditPage(row.original)">
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="truncate font-mono text-xs font-semibold text-primary group-hover:underline">{{ row.original.orderNo }}</span>
+            <button
+              type="button"
+              class="cursor-pointer truncate font-mono text-xs font-semibold text-primary hover:underline"
+              @click.stop="openEditPage(row.original)"
+            >
+              {{ row.original.orderNo }}
+            </button>
+            <ProCopyableText
+              :value="row.original.orderNo"
+              display=""
+              always-show-icon
+              @click.stop
+            />
             <UBadge
               :label="row.original.declarationType"
               :color="row.original.declarationType === '保税' ? 'info' : 'neutral'"
@@ -278,7 +353,7 @@ function formatHistoryValue(field: string, value: unknown): string {
           <div class="truncate text-[11px] text-dimmed">
             {{ row.original.packingMode }} · {{ row.original.transportType }}
           </div>
-        </button>
+        </div>
       </template>
 
       <template v-for="colKey in STACKED_CELL_KEYS" :key="colKey" #[`${colKey}-cell`]="{ row }">
@@ -333,32 +408,68 @@ function formatHistoryValue(field: string, value: unknown): string {
       </template>
 
       <template #card="{ row }">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-semibold text-primary">{{ row.original.orderNo }}</span>
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                class="cursor-pointer font-mono text-xs font-semibold text-primary hover:underline"
+                @click.stop="openEditPage(row.original)"
+              >
+                {{ row.original.orderNo }}
+              </button>
               <UBadge
                 :label="row.original.declarationType"
-                color="neutral"
-                variant="outline"
+                :color="row.original.declarationType === '保税' ? 'info' : 'neutral'"
+                variant="subtle"
                 size="xs"
               />
-              <ProTableCellBadge v-bind="orderStatusMeta(row.original.orderStatus)" />
+              <UBadge
+                :label="row.original.customsStatus"
+                :color="FREIGHT_CUSTOMS_COLORS[row.original.customsStatus] ?? 'neutral'"
+                variant="soft"
+                size="xs"
+              />
             </div>
-            <p class="mt-1 truncate text-xs text-muted">
-              {{ row.original.customerName }} · {{ row.original.containerNorm }} · {{ row.original.blNo }}
-            </p>
+            <ProTableCellBadge v-bind="orderStatusMeta(row.original.orderStatus)" />
           </div>
-          <div class="flex items-center gap-3 text-xs tabular-nums">
-            <strong :class="row.original.profit >= 0 ? 'text-success' : 'text-error'">{{ formatMoney(row.original.profit) }}</strong>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-square-pen"
-              :label="text('编辑', 'Edit')"
-              @click.stop="openEditPage(row.original)"
-            />
+          <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+            <div class="truncate text-highlighted">
+              {{ row.original.customerName }}
+            </div>
+            <div class="truncate font-mono text-muted">
+              {{ row.original.blNo || row.original.bookingNo }}
+            </div>
+            <div class="truncate text-muted">
+              {{ row.original.vesselName }} {{ row.original.voyageNo }}
+            </div>
+            <div class="truncate font-medium text-highlighted tabular-nums">
+              {{ row.original.containerNorm }} · {{ direction === 'import' ? row.original.arriveDate : row.original.etdDate }}
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 border-t border-default pt-2 text-xs tabular-nums">
+            <div>
+              <strong :class="row.original.profit >= 0 ? 'text-success' : 'text-error'">{{ formatMoney(row.original.profit) }}</strong>
+              <span class="ms-1 text-[11px] text-muted">({{ row.original.profitRatePct }}%)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-history"
+                :label="text('历史', 'History')"
+                @click.stop="openHistory(row.original)"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-square-pen"
+                :label="text('编辑', 'Edit')"
+                @click.stop="openEditPage(row.original)"
+              />
+            </div>
           </div>
         </div>
       </template>
@@ -397,6 +508,14 @@ function formatHistoryValue(field: string, value: unknown): string {
       @load-more="historyVisibleCount += 5"
       @query-change="onHistoryQueryChange"
       @refresh="() => {}"
+    />
+
+    <ProExportModal
+      v-model:open="exportModalOpen"
+      :columns="exportColumns"
+      :selected-count="selectedRows.length"
+      :total-count="allDirectionOrders.length"
+      @export="handleCustomExport"
     />
   </div>
 </template>

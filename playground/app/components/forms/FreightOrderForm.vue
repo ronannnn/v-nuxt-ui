@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { UInput, UInputNumber, USelect, USelectMenu } from '#components'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import ProScrollArea from '#v/components/ScrollArea.vue'
+import type { EditableSubtableColumn } from '#v/components/data/EditableSubtable.vue'
+import type { UploadedAttachment } from '#v/components/files/FileUploader.vue'
+import ProScrollArea from '#v/components/common/ScrollArea.vue'
+import { triggerFileDownloadFromUrl } from '#v/utils/download'
 import {
   FREIGHT_BROKER_OPTIONS, FREIGHT_CONTAINER_SIZES, FREIGHT_CUSTOMER_OPTIONS, FREIGHT_ORDER_STATUS_META, FREIGHT_PORT_ZONES,
   cloneFreightFormData, computeLastReturnDate, createEmptyFreightData, parseBulkContainerText, summarizeContainers, useFreightOrders,
-  type FreightAttachmentItem, type FreightCustomsStatus, type FreightDeclarationType, type FreightDirection, type FreightDocStatus,
+  type FreightCustomsStatus, type FreightDeclarationType, type FreightDirection, type FreightDocStatus,
   type FreightOrderFormData, type FreightOrderStatus, type FreightPackageType, type FreightPackingMode, type FreightTransportType
 } from '../../composables/useFreightOrders'
 
@@ -13,9 +16,6 @@ type EditableFormKey = Exclude<keyof FreightOrderFormData, 'direction' | 'scenar
 type FieldKind = 'text' | 'date' | 'datetime-local' | 'number' | 'select' | 'selectMenu' | 'readonly'
 type FOpts = { items?: readonly string[], placeholder?: string, mono?: boolean, readonly?: boolean, variant?: 'subtle', min?: number, max?: number }
 type FSpec = [EditableFormKey | '_computedLastReturn', string, string, FieldKind?, FOpts?]
-type ColKind = 'text' | 'number' | 'select' | 'selectMenu' | 'pkgBatch'
-type ColOpts = { alignEnd?: boolean, mono?: boolean, step?: number, items?: readonly string[], placeholder?: string, errorPrefix?: 'ctr_' | 'cargo_', errorSuffix?: string }
-type CSpec = [string, string, ColKind, string, ColOpts?]
 
 const props = withDefaults(defineProps<{
   direction: FreightDirection
@@ -36,7 +36,17 @@ let suppressDirty = false
 const nextRowId = ref(500)
 const bulkOpen = ref(false)
 const bulkRawText = ref('')
-const fileInputRef = ref<HTMLInputElement | null>(null)
+const previewOpen = ref(false)
+const previewIndex = ref(0)
+const uploadedFiles = ref<UploadedAttachment[]>(
+  form.value.attachments.map(att => ({
+    id: String(att.id),
+    name: att.name,
+    size: att.sizeKb * 1024,
+    status: 'done' as const,
+    uploadedAt: att.uploadedAt
+  }))
+)
 const fieldErrors = ref<Record<string, string>>({})
 const sectionIds = { header: 'freight-sec-header', customs: 'freight-sec-customs', containers: 'freight-sec-containers', cargos: 'freight-sec-cargos', audit: 'freight-sec-audit' } as const
 
@@ -82,11 +92,8 @@ const packageModeOptions: FreightPackageType[] = ['集装箱', '散货']
 const declarationTypeOptions: FreightDeclarationType[] = ['一般贸易', '保税']
 const customsStatusOptions: FreightCustomsStatus[] = ['已接单', '已申报', '待付税', '待查验', '已审结', '已放行']
 const docStatusOptions: FreightDocStatus[] = ['已接单', '已收单', '已换单', '已交单', '已放行']
-const deliveryModeOptions = ['委托拖车', '客户自提', '散货自送'] as const
-const attachmentCategoryOptions: FreightAttachmentItem['category'][] = ['海运提单', '报关单证', '箱封照片', 'SO放舱单', '费用水单', '其他附件']
-
 const toFields = (specs: FSpec[]) => specs.map(([key, zh, en, kind = 'text', opts]) => ({ key, label: text(zh, en), kind, ...opts }))
-const toCols = (specs: Array<[string, ...CSpec]>) => specs.map(([key, zh, en, kind, widthClass, opts]) => ({ key, header: text(zh, en), kind, widthClass, ...opts }))
+const toSubCols = (specs: Array<EditableSubtableColumn>): EditableSubtableColumn[] => specs
 
 // Static schema computed strictly from [isImport, locale] so keystrokes never rebuild field descriptors
 const fieldSections = computed(() => {
@@ -153,49 +160,86 @@ const fieldSections = computed(() => {
   ]
 })
 
-const editableTables = computed(() => {
+const deliveryModeOptions = ['委托拖车', '客户自提', '散货自送'] as const
+
+const containerColumns = computed<EditableSubtableColumn[]>(() => {
   void locale.value
   const imp = isImport.value
-  return [
-    {
-      key: 'containers' as const, id: sectionIds.containers, step: '03',
-      title: text('集装箱信息动态明细', 'Container ledger'), badgeColor: 'primary' as const,
-      minWidthClass: 'min-w-[1180px]', actionHeader: text('操作', 'Actions'),
-      cols: toCols([
-        ['containerNo', '集装箱号 *', 'Container No. *', 'text', 'w-32', { mono: true, errorPrefix: 'ctr_', errorSuffix: '_no' }],
-        ['containerSize', '箱型', 'Size', 'select', 'w-22', { items: FREIGHT_CONTAINER_SIZES }],
-        ['sealNo', '铅封号', 'Seal No.', 'text', 'w-24', { mono: true }],
-        ['portZone', imp ? '提箱码头' : '进港码头', imp ? 'Pickup dock' : 'Loading dock', 'text', 'w-36'],
-        ['rePortZone', imp ? '还箱地点' : '装柜点/仓', imp ? 'Return yard' : 'Stuffing loc', 'text', 'w-32'],
-        ['weightT', '净重(T)', 'Net(T)', 'number', 'w-22', { alignEnd: true, step: 0.1 }],
-        ['grossWeightT', '毛重(T)', 'Gross(T)', 'number', 'w-22', { alignEnd: true, step: 0.1 }],
-        ['packages', '件数', 'Pkgs', 'number', 'w-20', { alignEnd: true }],
-        ['volumeCbm', '体积(m³)', 'Vol', 'number', 'w-20', { alignEnd: true, step: 0.5 }],
-        ['deliveryMode', '提货方式', 'Delivery', 'select', 'w-26', { items: deliveryModeOptions }],
-        ['remark', '备注', 'Remark', 'text', 'w-32']
-      ])
-    },
-    {
-      key: 'cargos' as const, id: sectionIds.cargos, step: '04',
-      title: text('装箱货物明细 (关务归类与申报要素)', 'Stuffing cargo & customs classification items'), badgeColor: 'neutral' as const,
-      minWidthClass: 'min-w-[1340px]', actionHeader: text('删', 'Del'),
-      cols: toCols([
-        ['containerNo', '关联箱号 *', 'Container *', 'selectMenu', 'w-32', { mono: true, placeholder: text('选箱号', 'Select') }],
-        ['goodsName', '品名 *', 'Goods name *', 'text', 'w-36', { errorPrefix: 'cargo_', errorSuffix: '_name' }],
-        ['goodsSpec', '品牌 / 产地', 'Brand / Origin', 'text', 'w-28'],
-        ['goodsStyle', '型号', 'Model', 'text', 'w-24', { mono: true }],
-        ['hsCode', 'HS编码 *', 'HS Code *', 'text', 'w-28', { mono: true, errorPrefix: 'cargo_', errorSuffix: '_hs' }],
-        ['customsGoodsName', '海关货物名称', 'Customs name', 'text', 'w-32'],
-        ['declarationElements', '申报要素', 'Declaration elements', 'text', 'w-44'],
-        ['pkgBatch', '包装 / 批次', 'Pkg / Batch', 'pkgBatch', ''],
-        ['weightT', '净重(T)', 'Net(T)', 'number', 'w-20', { alignEnd: true, step: 0.1 }],
-        ['grossWeightT', '毛重(T)', 'Gross(T)', 'number', 'w-20', { alignEnd: true, step: 0.1 }],
-        ['quantity', '数量', 'Qty', 'number', 'w-18', { alignEnd: true }],
-        ['volumeCbm', '体积', 'Vol', 'number', 'w-18', { alignEnd: true, step: 0.5 }]
-      ])
-    }
-  ]
+  return toSubCols([
+    { key: 'containerNo', label: text('集装箱号', 'Container No.'), type: 'text', width: '132px', required: true },
+    { key: 'containerSize', label: text('箱型', 'Size'), type: 'select', width: '92px', options: FREIGHT_CONTAINER_SIZES.map(v => ({ label: v, value: v })) },
+    { key: 'sealNo', label: text('铅封号', 'Seal No.'), type: 'text', width: '104px' },
+    { key: 'portZone', label: imp ? text('提箱码头', 'Pickup dock') : text('进港码头', 'Loading dock'), type: 'text', width: '140px' },
+    { key: 'rePortZone', label: imp ? text('还箱地点', 'Return yard') : text('装柜点/仓', 'Stuffing loc'), type: 'text', width: '128px' },
+    { key: 'weightT', label: text('净重(T)', 'Net(T)'), type: 'number', width: '90px', align: 'right', step: 0.1, min: 0, sum: true },
+    { key: 'grossWeightT', label: text('毛重(T)', 'Gross(T)'), type: 'number', width: '90px', align: 'right', step: 0.1, min: 0, sum: true },
+    { key: 'packages', label: text('件数', 'Pkgs'), type: 'number', width: '82px', align: 'right', min: 0, sum: true },
+    { key: 'volumeCbm', label: text('体积(m³)', 'Vol'), type: 'number', width: '86px', align: 'right', step: 0.5, min: 0, sum: true },
+    { key: 'deliveryMode', label: text('提货方式', 'Delivery'), type: 'select', width: '112px', options: deliveryModeOptions.map(v => ({ label: v, value: v })) },
+    { key: 'remark', label: text('备注', 'Remark'), type: 'text', width: '128px' }
+  ])
 })
+
+const cargoColumns = computed<EditableSubtableColumn[]>(() => {
+  void locale.value
+  return toSubCols([
+    { key: 'containerNo', label: text('关联箱号', 'Container'), type: 'select', width: '136px', required: true, options: containerNoOptions.value.map(v => ({ label: v, value: v })) },
+    { key: 'goodsName', label: text('品名', 'Goods name'), type: 'text', width: '140px', required: true },
+    { key: 'goodsSpec', label: text('品牌 / 产地', 'Brand / Origin'), type: 'text', width: '112px' },
+    { key: 'goodsStyle', label: text('型号', 'Model'), type: 'text', width: '96px' },
+    { key: 'hsCode', label: text('HS编码', 'HS Code'), type: 'text', width: '116px', required: true },
+    { key: 'customsGoodsName', label: text('海关货物名称', 'Customs name'), type: 'text', width: '128px' },
+    { key: 'declarationElements', label: text('申报要素', 'Elements'), type: 'text', width: '164px' },
+    { key: 'pkgBatch', label: text('包装 / 批次', 'Pkg / Batch'), type: 'text', width: '156px' },
+    { key: 'weightT', label: text('净重(T)', 'Net(T)'), type: 'number', width: '84px', align: 'right', step: 0.1, min: 0, sum: true },
+    { key: 'grossWeightT', label: text('毛重(T)', 'Gross(T)'), type: 'number', width: '84px', align: 'right', step: 0.1, min: 0, sum: true },
+    { key: 'quantity', label: text('数量', 'Qty'), type: 'number', width: '78px', align: 'right', min: 0, sum: true },
+    { key: 'volumeCbm', label: text('体积', 'Vol'), type: 'number', width: '78px', align: 'right', step: 0.5, min: 0, sum: true }
+  ])
+})
+
+function makeContainerRow() {
+  const seq = form.value.containers.length + 1
+  return {
+    id: nextRowId.value++,
+    containerNo: `${isImport.value ? 'COSU' : 'MSCU'}${5019300 + seq}`,
+    containerSize: '40HQ',
+    sealNo: `SL${2610 + seq}`,
+    portZone: form.value.portZone || '穿山港区集装箱码头',
+    rePortZone: isImport.value ? '梅山空箱返场站' : '高新二期出口仓',
+    weightT: 20.0,
+    grossWeightT: 23.8,
+    packages: 400,
+    volumeCbm: 60.0,
+    shipUnloadingDate: form.value.shipUnloadingDate,
+    pickupDate: '',
+    returnDate: '',
+    voyageOverride: form.value.voyageNo,
+    gateStatus: '在途未靠',
+    remark: '',
+    deliveryMode: form.value.packingMode === '仅换单自提' || form.value.packingMode === '客户自送' ? '客户自提' : '委托拖车'
+  }
+}
+
+function makeCargoRow(containerNo?: string) {
+  return {
+    id: nextRowId.value++,
+    containerNo: containerNo || form.value.containers[0]?.containerNo || '',
+    goodsName: '',
+    goodsSpec: '',
+    goodsStyle: '',
+    packageType: '托盘',
+    hsCode: '',
+    customsGoodsName: '',
+    declarationElements: '0|3|用途|材质',
+    batchNo: `B2612-${form.value.cargos.length + 1}`,
+    weightT: 10.0,
+    grossWeightT: 11.8,
+    quantity: 100,
+    volumeCbm: 24.0,
+    remark: ''
+  }
+}
 
 const telemetryStats = computed(() => [
   { label: text('总标箱：', 'Containers: '), value: aggregates.value.containerNorm, cls: 'text-highlighted' },
@@ -300,17 +344,6 @@ const presetMenuItems = computed<DropdownMenuItem[][]>(() => {
   ]
 })
 
-function addContainerRow() {
-  const seq = form.value.containers.length + 1
-  form.value.containers.push({
-    id: nextRowId.value++, containerNo: `${isImport.value ? 'COSU' : 'MSCU'}${5019300 + seq}`, containerSize: '40HQ', sealNo: `SL${2610 + seq}`,
-    portZone: form.value.portZone || '穿山港区集装箱码头', rePortZone: isImport.value ? '梅山空箱返场站' : '高新二期出口仓',
-    weightT: 20.0, grossWeightT: 23.8, packages: 400, volumeCbm: 60.0, shipUnloadingDate: form.value.shipUnloadingDate,
-    pickupDate: '', returnDate: '', voyageOverride: form.value.voyageNo, gateStatus: '在途未靠', remark: '',
-    deliveryMode: form.value.packingMode === '仅换单自提' || form.value.packingMode === '客户自送' ? '客户自提' : '委托拖车'
-  })
-}
-
 function fillBulkExample() {
   bulkRawText.value = isImport.value
     ? 'COSU5019286 40HQ 21.5 25.3 480 62.4\nCOSU5019287 40HQ 22.0 25.8 510 63.1\nMSCU3310992 20GP 16.2 18.6 320 27.8'
@@ -333,15 +366,6 @@ function applyBulkContainers() {
   bulkRawText.value = ''
   bulkOpen.value = false
   toast.add({ title: text(`已批量解析填充 ${parsed.length} 只集装箱并重算主单汇总`, `Parsed ${parsed.length} container(s)`), color: 'success' })
-}
-
-function addCargoRow(containerNo?: string) {
-  form.value.cargos.push({
-    id: nextRowId.value++, containerNo: containerNo || form.value.containers[0]?.containerNo || '',
-    goodsName: '', goodsSpec: '', goodsStyle: '', packageType: '托盘', hsCode: '', customsGoodsName: '',
-    declarationElements: '0|3|用途|材质', batchNo: `B2612-${form.value.cargos.length + 1}`,
-    weightT: 10.0, grossWeightT: 11.8, quantity: 100, volumeCbm: 24.0, remark: ''
-  })
 }
 
 function syncContainersFromCargos() {
@@ -368,14 +392,32 @@ function syncContainersFromCargos() {
   toast.add({ title: text('已按货物明细反算同步集装箱件重体', 'Synced container totals from cargo items'), color: 'success' })
 }
 
-function onFilesPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  if (!input.files?.length) return
+function syncUploadedToForm(items: UploadedAttachment[]) {
   const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
-  for (const file of input.files) {
-    form.value.attachments.push({ id: nextRowId.value++, name: file.name, category: '报关单证', sizeKb: Math.max(1, Math.round(file.size / 1024)), uploadedAt: now })
-  }
-  input.value = ''
+  form.value.attachments.push(
+    ...items.map(att => ({
+      id: nextRowId.value++,
+      name: att.name,
+      category: '报关单证' as const,
+      sizeKb: Math.max(1, Math.round(att.size / 1024)),
+      uploadedAt: att.uploadedAt ?? now
+    }))
+  )
+}
+
+function removeUploadedFile(item: UploadedAttachment) {
+  uploadedFiles.value = uploadedFiles.value.filter(f => f.id !== item.id)
+  form.value.attachments = form.value.attachments.filter(att => att.name !== item.name)
+}
+
+function previewUploadedFile(_item: UploadedAttachment, idx: number) {
+  previewIndex.value = idx
+  previewOpen.value = true
+}
+
+function downloadUploadedFile(item: UploadedAttachment) {
+  if (item.url) triggerFileDownloadFromUrl(item.url, item.name)
+  else toast.add({ title: text(`准备下载 ${item.name}`, `Downloading ${item.name}`), color: 'neutral' })
 }
 
 const buildPayload = () => cloneFreightFormData({ ...form.value, lastReturnDate: computedLastReturnDate.value })
@@ -407,17 +449,6 @@ function fieldBind(f: { key: EditableFormKey | '_computedLastReturn', kind: Fiel
   if (f.kind === 'selectMenu') return { modelValue: String(val ?? ''), items: (f.items as string[] | undefined) ?? [], placeholder: f.placeholder, class: 'w-full' }
   return { modelValue: String(val ?? ''), type: f.kind === 'text' ? undefined : f.kind, readonly: f.readonly, variant: f.variant, placeholder: f.placeholder, class: ['w-full', { 'font-mono': f.mono }] }
 }
-const colComp = (kind: Exclude<ColKind, 'pkgBatch'>) => kind === 'number' ? UInputNumber : kind === 'select' ? USelect : kind === 'selectMenu' ? USelectMenu : UInput
-function colBind(col: { key: string, kind: ColKind, widthClass: string, mono?: boolean, step?: number, items?: readonly string[], placeholder?: string, errorPrefix?: 'ctr_' | 'cargo_', errorSuffix?: string }, row: Record<string, any>, idx: number) {
-  if (col.kind === 'select') return { modelValue: String(row[col.key] ?? ''), items: (col.items as string[] | undefined) ?? [], size: 'xs', class: col.widthClass }
-  if (col.kind === 'selectMenu') return { modelValue: String(row[col.key] ?? ''), items: containerNoOptions.value, size: 'xs', class: `${col.widthClass} font-mono`, placeholder: col.placeholder }
-  if (col.kind === 'number') return { modelValue: Number(row[col.key] ?? 0), step: col.step, min: 0, size: 'xs', class: col.widthClass }
-  return {
-    modelValue: String(row[col.key] ?? ''), size: 'xs', class: [col.widthClass, { 'font-mono': col.mono }],
-    color: col.errorPrefix && fieldErrors.value[`${col.errorPrefix}${idx}${col.errorSuffix}`] ? 'error' : undefined
-  }
-}
-const tableRows = (key: 'containers' | 'cargos'): Record<string, any>[] => form.value[key] as unknown as Record<string, any>[]
 </script>
 
 <template>
@@ -573,55 +604,43 @@ const tableRows = (key: 'containers' | 'cargos'): Record<string, any>[] => form.
           </div>
         </section>
 
-        <!-- 03 集装箱信息 & 04 装箱货物明细动态子表 -->
+        <!-- 03 集装箱信息 -->
         <section
-          v-for="tbl in editableTables"
-          :id="tbl.id"
-          :key="tbl.key"
+          :id="sectionIds.containers"
           class="rounded-lg border border-default bg-default"
         >
           <header class="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-muted/25 px-4 py-2.5">
             <div class="flex items-center gap-2">
-              <span class="flex size-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-semibold text-primary">{{ tbl.step }}</span>
+              <span class="flex size-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-semibold text-primary">03</span>
               <h3 class="text-sm font-semibold text-highlighted">
-                {{ tbl.title }}
+                {{ text('集装箱信息动态明细', 'Container ledger') }}
               </h3>
               <UBadge
-                :label="tbl.key === 'containers' ? aggregates.containerNorm : `${form.cargos.length} ${text('项货品', 'items')}`"
-                :color="tbl.badgeColor"
-                variant="soft"
-                size="xs"
-              />
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="outline"
-                :icon="tbl.key === 'containers' ? 'i-lucide-clipboard-paste' : 'i-lucide-refresh-cw'"
-                :label="tbl.key === 'containers' ? text('批量文本解析填充集装箱', 'Bulk parse & fill') : text('按货物反算同步集装箱件重体', 'Sync totals to containers')"
-                @click="tbl.key === 'containers' ? (bulkOpen = !bulkOpen) : syncContainersFromCargos()"
-              />
-              <UButton
-                size="xs"
+                :label="aggregates.containerNorm"
                 color="primary"
                 variant="soft"
-                icon="i-lucide-plus"
-                :label="tbl.key === 'containers' ? text('新增集装箱', 'Add container') : text('新增货物明细', 'Add cargo item')"
-                @click="tbl.key === 'containers' ? addContainerRow() : addCargoRow()"
+                size="xs"
               />
             </div>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-clipboard-paste"
+              :label="text('批量文本解析填充集装箱', 'Bulk parse & fill')"
+              @click="bulkOpen = !bulkOpen"
+            />
           </header>
 
           <div class="space-y-3 p-4">
             <UAlert
-              v-if="fieldErrors[tbl.key]"
+              v-if="fieldErrors.containers"
               color="error"
               variant="soft"
-              :title="fieldErrors[tbl.key]"
+              :title="fieldErrors.containers"
             />
 
-            <div v-if="tbl.key === 'containers' && bulkOpen" class="space-y-2 rounded-lg border border-default bg-muted/25 p-3">
+            <div v-if="bulkOpen" class="space-y-2 rounded-lg border border-default bg-muted/25 p-3">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-medium text-highlighted">
                   {{ text('粘贴批量集装箱文本（每行一只：箱号 箱型 净重T 毛重T 件数 体积m³ 封号）', 'Paste one container per line: ContainerNo Size NetT GrossT Pkgs VolCbm SealNo') }}
@@ -651,57 +670,66 @@ const tableRows = (key: 'containers' | 'cargos'): Record<string, any>[] => form.
               />
             </div>
 
-            <div class="overflow-x-auto rounded-lg border border-default">
-              <table class="w-full border-collapse text-xs" :class="tbl.minWidthClass">
-                <thead>
-                  <tr class="border-b border-default bg-muted/40 text-left text-muted">
-                    <th v-for="col in tbl.cols" :key="col.key" :class="['px-2.5 py-2 font-medium', { 'text-end': col.alignEnd }]">
-                      {{ col.header }}
-                    </th>
-                    <th class="px-2.5 py-2 text-end font-medium">
-                      {{ tbl.actionHeader }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-default">
-                  <tr v-for="(row, idx) in tableRows(tbl.key)" :key="row.id" class="hover:bg-muted/20">
-                    <td v-for="col in tbl.cols" :key="col.key" class="px-2 py-1.5">
-                      <div v-if="col.kind === 'pkgBatch'" class="flex gap-1">
-                        <UInput v-model="row.packageType" size="xs" class="w-16" />
-                        <UInput v-model="row.batchNo" size="xs" class="w-20 font-mono" />
-                      </div>
-                      <component
-                        :is="colComp(col.kind)"
-                        v-else
-                        v-bind="colBind(col, row, idx)"
-                        @update:model-value="row[col.key] = $event"
-                      />
-                    </td>
-                    <td class="px-2 py-1.5 text-end">
-                      <div class="inline-flex items-center gap-1">
-                        <UButton
-                          v-if="tbl.key === 'containers'"
-                          size="xs"
-                          color="primary"
-                          variant="ghost"
-                          icon="i-lucide-package-plus"
-                          :aria-label="text('添加装箱货物', 'Add cargo')"
-                          @click="addCargoRow(row.containerNo)"
-                        />
-                        <UButton
-                          size="xs"
-                          color="error"
-                          variant="ghost"
-                          icon="i-lucide-trash-2"
-                          :aria-label="tbl.key === 'containers' ? text('删除集装箱', 'Remove') : text('删除货物明细', 'Remove cargo')"
-                          @click="form[tbl.key].splice(idx, 1)"
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <ProEditableSubtable
+              v-model="form.containers"
+              :columns="containerColumns"
+              :add-label="text('新增集装箱', 'Add container')"
+              :create-row="makeContainerRow"
+              :min-rows="1"
+            />
+          </div>
+        </section>
+
+        <!-- 04 装箱货物明细 -->
+        <section
+          :id="sectionIds.cargos"
+          class="rounded-lg border border-default bg-default"
+        >
+          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-muted/25 px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-semibold text-primary">04</span>
+              <h3 class="text-sm font-semibold text-highlighted">
+                {{ text('装箱货物明细 (关务归类与申报要素)', 'Stuffing cargo & customs classification items') }}
+              </h3>
+              <UBadge
+                :label="`${form.cargos.length} ${text('项货品', 'items')}`"
+                color="neutral"
+                variant="soft"
+                size="xs"
+              />
             </div>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-refresh-cw"
+              :label="text('按货物反算同步集装箱件重体', 'Sync totals to containers')"
+              @click="syncContainersFromCargos"
+            />
+          </header>
+
+          <div class="space-y-3 p-4">
+            <UAlert
+              v-if="fieldErrors.cargos"
+              color="error"
+              variant="soft"
+              :title="fieldErrors.cargos"
+            />
+
+            <ProEditableSubtable
+              v-model="form.cargos"
+              :columns="cargoColumns"
+              :add-label="text('新增货物明细', 'Add cargo item')"
+              :create-row="() => makeCargoRow()"
+              :min-rows="1"
+            >
+              <template #cell-pkgBatch="{ row }">
+                <div class="flex gap-1">
+                  <UInput v-model="row.packageType" size="xs" class="w-16" />
+                  <UInput v-model="row.batchNo" size="xs" class="w-20 font-mono" />
+                </div>
+              </template>
+            </ProEditableSubtable>
           </div>
         </section>
 
@@ -714,51 +742,29 @@ const tableRows = (key: 'containers' | 'cargos'): Record<string, any>[] => form.
                 {{ text('单证附件、财务预估与审核意见', 'Attachments, finance estimate & review') }}
               </h3>
             </div>
-            <div>
-              <input
-                ref="fileInputRef"
-                type="file"
-                multiple
-                class="hidden"
-                @change="onFilesPicked"
-              >
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-paperclip"
-                :label="text('上传提单 / 报关附件', 'Upload documents')"
-                @click="fileInputRef?.click()"
-              />
-            </div>
+            <UBadge
+              :label="text(`${uploadedFiles.length} 份附件`, `${uploadedFiles.length} file(s)`)"
+              color="neutral"
+              variant="subtle"
+              size="xs"
+              class="tabular-nums"
+            />
           </header>
 
           <div class="space-y-4 p-4">
-            <div v-if="form.attachments.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="(att, idx) in form.attachments" :key="att.id" class="flex items-center justify-between gap-2 rounded-md border border-default bg-muted/20 px-3 py-2 text-xs">
-                <div class="min-w-0 flex-1">
-                  <div class="truncate font-medium text-highlighted">
-                    {{ att.name }}
-                  </div>
-                  <div class="mt-0.5 text-[11px] text-muted tabular-nums">
-                    {{ att.sizeKb }} KB · {{ att.uploadedAt }}
-                  </div>
-                </div>
-                <USelect
-                  v-model="att.category"
-                  :items="attachmentCategoryOptions"
-                  size="xs"
-                  class="w-26 shrink-0"
-                />
-                <UButton
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-lucide-x"
-                  @click="form.attachments.splice(idx, 1)"
-                />
-              </div>
-            </div>
+            <ProFileUploader
+              v-model="uploadedFiles"
+              accept=".pdf,.png,.jpg,.jpeg,.xlsx,.csv"
+              @added="syncUploadedToForm"
+            />
+
+            <ProAttachmentList
+              :items="uploadedFiles"
+              compact
+              @preview="previewUploadedFile"
+              @download="downloadUploadedFile"
+              @remove="removeUploadedFile"
+            />
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
               <UFormField :label="text('预计应收总收入 (¥)', 'Est. revenue (CNY)')">
@@ -807,5 +813,19 @@ const tableRows = (key: 'containers' | 'cargos'): Record<string, any>[] => form.
         </section>
       </div>
     </ProScrollArea>
+
+    <ProUnsavedBar
+      :dirty="isDirty"
+      :message="text('货代单据有未保存修改', 'Unsaved freight order changes')"
+      position="sticky"
+      @discard="resetTemplate"
+      @save="handleSaveDraft"
+    />
+
+    <ProDocumentPreview
+      v-model:open="previewOpen"
+      :items="uploadedFiles"
+      :initial-index="previewIndex"
+    />
   </div>
 </template>

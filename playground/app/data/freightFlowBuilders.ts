@@ -74,6 +74,65 @@ const mkMarkers = (specs: MarkerTuple[]): FlowTimeMarker[] => specs.map(([id, ki
   id, kind, title, timeLabel, status, targets, parties, input, output, system: system || '船期日历 / 规则引擎', ...(risk ? { risk } : {})
 }))
 
+const IMPORT_STAGE_DEFS: Array<{ id: string, name: string, ids: string[] }> = [
+  { id: 'im_s1', name: '① 接单与启运', ids: ['im_root', 'im_tm_atd'] },
+  {
+    id: 'im_s2',
+    name: '② 在途单证与预申',
+    ids: ['im_rm_3d', 'im_e0', 'im_e1', 'im_e1_miss', 'im_e2', 'im_e3a', 'im_e3b', 'im_c0', 'im_c1', 'im_c2', 'im_rm_1d', 'im_tm_an', 'im_e4', 'im_c3']
+  },
+  {
+    id: 'im_s3',
+    name: '③ 到港换单与报关',
+    ids: ['im_tm_eta', 'im_tm_entry', 'im_tm_berth', 'im_tm_unload', 'im_e5', 'im_e6', 'im_e7', 'im_e8', 'im_c4', 'im_c4_ret', 'im_c5', 'im_c5_ins', 'im_c5_ciq', 'im_c6']
+  },
+  {
+    id: 'im_s4',
+    name: '④ 提箱门禁与交付',
+    ids: ['im_gate', 'im_t1', 'im_t2', 'im_t3', 'im_t4_dmg', 'im_t4', 'im_t_self', 'im_done', 'im_rl_free', 'im_rl_late']
+  }
+]
+
+const EXPORT_STAGE_DEFS: Array<{ id: string, name: string, ids: string[] }> = [
+  { id: 'ex_s1', name: '① 接单与订舱放舱', ids: ['ex_root', 'ex_b0', 'ex_b1', 'ex_b2', 'ex_b2_chg', 'ex_b3', 'ex_d0', 'ex_d1', 'ex_c0', 'ex_tm_so'] },
+  {
+    id: 'ex_s2',
+    name: '② 箱货进港与单证VGM',
+    ids: ['ex_g0', 'ex_g1', 'ex_g1_chg', 'ex_g2', 'ex_g_self', 'ex_g3', 'ex_g4', 'ex_d2', 'ex_d3', 'ex_d4_rej', 'ex_d4', 'ex_d5', 'ex_d5_mod', 'ex_rm_si', 'ex_tm_csi', 'ex_rm_port', 'ex_tm_cvgm', 'ex_tm_cport']
+  },
+  {
+    id: 'ex_s3',
+    name: '③ 报关放行与装船门禁',
+    ids: ['ex_c1', 'ex_c2', 'ex_c3', 'ex_c3_ret', 'ex_c4', 'ex_c5_ins', 'ex_c5', 'ex_rl_cus', 'ex_tm_ccus', 'ex_gate']
+  },
+  { id: 'ex_s4', name: '④ 配载离港与签单办结', ids: ['ex_tm_etd', 'ex_t1', 'ex_roll_br', 'ex_tm_atd', 'ex_t3', 'ex_t4', 'ex_rm_bl', 'ex_done'] }
+]
+
+function applyStageMetadata(
+  graph: FlowLaneGraphData,
+  defs: Array<{ id: string, name: string, ids: string[] }>
+): FlowLaneGraphData {
+  const stageById = new Map<string, string>()
+  for (const def of defs) {
+    for (const itemId of def.ids) stageById.set(itemId, def.id)
+  }
+  const tagNode = (node: FlowLaneNode) => {
+    const sid = stageById.get(node.id)
+    if (sid) node.stageId = sid
+  }
+  tagNode(graph.root)
+  for (const lane of graph.lanes) lane.nodes.forEach(tagNode)
+  if (graph.gateNode) tagNode(graph.gateNode)
+  graph.trunkNodes?.forEach(tagNode)
+  graph.extraNodes?.forEach(tagNode)
+  for (const marker of graph.timeMarkers ?? []) {
+    const sid = stageById.get(marker.id)
+    if (sid) marker.stageId = sid
+  }
+  graph.stages = defs.map(({ id, name }) => ({ id, name }))
+  return graph
+}
+
 function applyDynamicStatusOverride(graph: FlowLaneGraphData, overrides?: FreightFlowOverrides): FlowLaneGraphData {
   if (!overrides?.orderStatus) return graph
   if (overrides.orderStatus === 'completed' && graph.trunkNodes?.length) {
@@ -127,28 +186,28 @@ export function buildImportFreightFlow(
     ['im_rl_late', 'redline', '进境+14天·滞报红线', isPre ? '待进境锁定' : '红线 12-30', isPre ? 'pending' : 'in_progress', ['im_c6'], ['customs'], '红线规则：运输工具申报进境日 + 14 天法定免滞报期限', isPartial ? '箱1~4已放行免滞报；箱5查验中严防关联拖延' : '监控全部报关单是否如期申报放行', '单一窗口 + 滞报预警']
   ])
 
-  const exNodes = mkNodes('exchange', '单证与换单', [
-    ['im_e0', '收集贸易与海运单证', isPartial ? '缺FORM E·余件齐' : '全套单证齐备', '实 12-13 10:30', 'done', '单证员', ['im_root'], '客户', '提单、发票、箱单、合同、原产地证及监管证件清单', '写入统一单证池（多线直接复用，不重复上传）', '统一单证中心'],
-    ['im_e1', 'AI 单证交叉校验', '分别判换单/报关齐备', '实 12-13 14:20', 'done', '单证+AI', ['im_e0'], '统一单证池', '件数/毛重/箱封/品名差异比对（区分必需件/可后补件）', '分别输出「换单资料齐备」与「报关资料齐备」结论', 'AI校验引擎 + 人工确认', 'AI 仅提示差异并标红，最终由人工拍板确认。'],
-    ['im_e1_miss', '缺件/原产地证暂缓', isPartial ? '缺FORM E·按非优惠先报' : '未触发(单证全齐)', isPartial ? '处理中 12-13' : '未触发', isPartial ? 'in_progress' : 'untriggered', '单证+客户', ['im_e1'], '单证校验差异', '原产地证FORM E延迟原因及客户方案确认', '走「非优惠税率先行申报/担保后补」而不卡死报关', '统一单证中心', isPartial ? '缺可后补单证时，支持客户选择等待补证、非优惠先报或担保放行。' : ''],
-    ['im_e2', '确认M/HBL及放货方式', '电放+MBL直换', '实 12-14 09:40', 'done', '换单操作', isPartial ? ['im_e1', 'im_e1_miss'] : ['im_e1'], '客户/船代', 'MBL与HBL签发关系 + 正本/电放/SWB方式', '确定实际换单签发路径（不写死二级代理再换船东）'],
+  const exNodes = mkNodes('exchange', '换单', [
+    ['im_e2', '确认M/HBL及放货方式', '电放+MBL直换', '实 12-14 09:40', 'done', '换单操作', ['im_root'], '客户/船代', 'MBL与HBL签发关系 + 正本/电放/SWB方式 + 电子换单委托书', '确定实际换单签发路径（提单与委托书并行直换）'],
     ['im_e3a', '电放/SWB放货核实', '电放指令已核对', '实 12-14 14:20', 'done', '换单操作', ['im_e2'], '船公司/代理', '电放保函或电子放货状态查询', '确认船司侧电放生效状态', '船代协同平台'],
     ['im_e3b', '正本提单背书交单', '备选支线(本单走电放)', '未触发', 'untriggered', '单证+换单', ['im_e2'], '客户正本提单', '收正本提单、查收货人背书并快递/柜台交单', '完成正本回收交接核验', '线下交单 / 船代'],
-    ['im_e4', '获取船代费用账单', isPre ? '提前核费预审中' : '港杂账单已核', isPre ? '实 12-15 09:00' : '实 12-15 15:20', 'done', '换单操作', ['im_e3a', 'im_tm_an'], '船代平台 + AN时间点', '换单费、港杂、THC等账单（AI核对费率防重）', '确认船代应付金额', '船代平台 + 费用核对', undefined, { im_tm_an: { kind: 'conditional', reason: '顶部时间锚点「AN到货通知」到达后核对船代港杂账单；部分船司允许到港前核费' } }],
+    ['im_e4', '获取船代费用账单', isPre ? '提前核费预审中' : '港杂账单已核', isPre ? '实 12-15 09:00' : '实 12-15 15:20', 'done', '换单操作', ['im_e3a', 'im_tm_an'], '船代平台 + AN时间点', '换单费、港杂、THC等账单（AI核对费率防重）', '确认船代应付金额', '船代平台 + 费用核对', undefined, { im_tm_an: { kind: 'conditional', reason: '左侧时间锚点「AN到货通知」到达后核对船代港杂账单；部分船司允许到港前核费' } }],
     ['im_e5', '结费/授信提换单', isPre ? '预审中·待船到港' : '已结费提交换单', isPre ? '处理中 12-15' : '实 12-16 09:30', isPre ? 'in_progress' : 'done', '换单+财务', ['im_e4'], '财务付款/授信', '水单凭证或月结授信确认 + 换单委托', isPre ? '完成费用预审，依船司规则等待正式签发' : '向船代正式发起换单申请', '船代平台 + 银企支付', '[待业务确认] 各船司允许未到港提前正式换单的范围。'],
     ['im_e6', '船代审核签发 D/O', isPre ? '待到港签D/O' : 'D/O 已签发', isPre ? '待前置' : '实 12-16 11:00', isPre ? 'pending' : 'done', '船代', ['im_e5'], '船代审核', '电子/纸质D/O提货单（记有效期与延期规则）', '取得D/O凭证（D/O ≠ 海关放行，也不等同可提箱）', '船代平台'],
     ['im_e7', '船方放货确认', isPre ? '待放货授权' : '船方已放货', isPre ? '待前置' : '实 12-16 13:20', isPre ? 'pending' : 'done', '换单操作', ['im_e6'], '船公司/港口', '电子放货授权报文', '点亮逐箱门禁「② 船方放货」', '海港/船司平台'],
     ['im_e8', '获取单箱EIR提箱码', isPre ? '未取提箱码' : `${boxTotal}/${boxTotal} 箱码就绪`, isPre ? '待前置' : '实 12-16 15:10', isPre ? 'pending' : 'done', '港区操作', ['im_e7'], '宁波易港通', '设备使用授权EIR + 多页提箱二维码PDF', 'AI拆码按箱绑定，点亮「④ 设备EIR」「⑤ 港区无限制」', '宁波易港通 + AI拆码', '[待业务确认] 易港通二维码类型(C-08)及有效期内延期/撤销规则。']
   ])
 
-  const cusNodes = mkNodes('customs', '报关报检', [
-    ['im_c0', '归类HS与申报要素', 'AI预归类·人工拍板', '实 12-13 17:00', 'done', '报关员', ['im_root', 'im_e1'], '单证池 + AI草稿', '货物品名、规格型号、材质、税则号与原产地规则', '确定报关商品归类与要素（含优惠/非优惠税率判定）', '货代关务台 + AI归类建议', undefined, { im_e1: { kind: 'hard', reason: '贸易发票/箱单交叉核清后，才能核实商品HS编码与申报要素' } }],
+  const cusNodes = mkNodes('customs', '报关', [
+    ['im_e0', '收集贸易与报关单证', isPartial ? '缺FORM E·余件齐' : '全套单证齐备', '实 12-13 10:30', 'done', '单证员', ['im_root'], '客户', '发票、箱单、合同、原产地证及监管证件清单', '写入统一报关单证池（供归类与制单复用）', '统一单证中心'],
+    ['im_e1', 'AI 单证交叉校验', '核对报关资料齐备', '实 12-13 14:20', 'done', '单证+AI', ['im_e0'], '统一单证池', '件数/毛重/箱封/品名差异比对（区分必需件/可后补件）', '输出报关资料齐备与差异风险结论', 'AI校验引擎 + 人工确认', 'AI 仅提示差异并标红，最终由人工拍板确认。'],
+    ['im_e1_miss', '缺件/原产地证暂缓', isPartial ? '缺FORM E·按非优惠先报' : '未触发(单证全齐)', isPartial ? '处理中 12-13' : '未触发', isPartial ? 'in_progress' : 'untriggered', '单证+客户', ['im_e1'], '单证校验差异', '原产地证FORM E延迟原因及客户方案确认', '走「非优惠税率先行申报/担保后补」而不卡死报关', '统一单证中心', isPartial ? '缺可后补单证时，支持客户选择等待补证、非优惠先报或担保放行。' : ''],
+    ['im_c0', '归类HS与申报要素', 'AI预归类·人工拍板', '实 12-13 17:00', 'done', '报关员', isPartial ? ['im_e1', 'im_e1_miss'] : ['im_e1'], '单证池 + AI草稿', '货物品名、规格型号、材质、税则号与原产地规则', '确定报关商品归类与要素（含优惠/非优惠税率判定）', '货代关务台 + AI归类建议', undefined, { im_e1: { kind: 'hard', reason: '贸易发票/箱单交叉核清后，才能核实商品HS编码与申报要素' } }],
     ['im_c1', '监管条件与许可证审核', isBond ? '公用保税账册核对' : '检验检疫要求已核', '实 12-14 10:30', 'done', '报关员', ['im_c0'], 'HS监管条件', '3C/两用物项/动植检/入境检验检疫条件校验', '明确是否涉检验检疫(CIQ)及所需许可证件', '单一窗口规则库'],
     ['im_c2', '原始舱单与电子委托', '已匹配·电子委托完成', '实 12-14 14:00', 'done', '报关员', ['im_c1'], '单一窗口 + 客户', '原始舱单件重箱号核对 + 客户网签代理报关电子委托', '完成申报合规前置（舱单任务不统一命名为24h核对）', '中国国际贸易单一窗口', '硬逻辑：电子委托未完成、原始舱单未匹配前，严禁进入正式申报。'],
     ['im_c3', isBond ? '保税核注与报关申报' : (isPre ? '在途提前申报发送' : '复核与正式申报发送'), isPre ? '提前申报已受理' : (isPartial ? '拆2票报关单申报' : '已正式申报'), isPre ? '实 12-15 09:20' : '实 12-15 16:30', 'done', '报关员', ['im_c2'], '单证池 + 报关草单', '选择提前/正常/两步申报模式，人工确认发送海关', isBond ? '公用保税仓核注清单与核放单已发' : '取得海关接收申报回执', isBond ? '金关二期保税系统' : '单一窗口（人工拍板发送）', isBond ? '[待业务确认] 公用保税仓/BLC/综保区何时必须缴保证金及8号章规则。' : '不将船实际到港或换单完成设为统一前置，在途可提前申报。'],
     ['im_c4', '海关审单', isPre ? '提前单待进境触发' : '审单通过·待下步', isPre ? '处理中 12-15' : '实 12-16 09:50', isPre ? 'in_progress' : 'done', '海关系统', ['im_c3'], '单一窗口回执', '海关专业审单 / 审价 / 归类指令', '分支判别：正常核税放行 / 退单重报 / 查验 / 涉检', '单一窗口'],
     ['im_c4_ret', '退单修改及重报', '备选支线(本单未发生)', '未触发', 'untriggered', '报关员', ['im_c4'], '海关退单回执', '退单原因定位（申报要素/件重/规格不符）及改单重发', '修正后重新提交海关审单', '单一窗口'],
-    ['im_c5', isBond ? '保税免税核对/担保' : '税款核定与缴税', isPre ? '待进境后核税' : (isPartial ? '第1票(箱1~4)税放' : '电子税款已缴'), isPre ? '待进境' : '实 12-16 12:30', isPre ? 'waiting' : 'done', '报关+财务', ['im_c4', 'im_tm_entry'], '单一窗口税单 + 进境锚点', '核定关税/增值税或担保保函（代垫税款与收入分记）', '完成税费缴纳回执', '单一窗口 + 银企直连', undefined, { im_tm_entry: { kind: 'conditional', reason: '顶部口岸锚点「申报进境」到达后方触发核税、查验与放行（支持在途提前报关）' } }],
+    ['im_c5', isBond ? '保税免税核对/担保' : '税款核定与缴税', isPre ? '待进境后核税' : (isPartial ? '第1票(箱1~4)税放' : '电子税款已缴'), isPre ? '待进境' : '实 12-16 12:30', isPre ? 'waiting' : 'done', '报关+财务', ['im_c4', 'im_tm_entry'], '单一窗口税单 + 进境锚点', '核定关税/增值税或担保保函（代垫税款与收入分记）', '完成税费缴纳回执', '单一窗口 + 银企直连', undefined, { im_tm_entry: { kind: 'conditional', reason: '左侧口岸锚点「申报进境」到达后方触发核税、查验与放行（支持在途提前报关）' } }],
     ['im_c5_ins', '海关查验(预约移箱)', isPartial ? '箱5查验中·不阻箱1~4' : '未触发(无查验)', isPartial ? '查验中 12-18' : '未触发', isPartial ? 'blocked' : 'untriggered', '现场查验员', ['im_c4'], '第2票查验指令', '查验预约 + 通知场站移箱开箱 + AI整理查验资料', isPartial ? '箱5处于查验隔离，绝不阻断已放行箱1~4' : '无', '查验场站 + 异常中心', isPartial ? '海关查验与检验检疫(CIQ)分开管理；仅阻断受查验关联箱。' : ''],
     ['im_c5_ciq', '检验检疫(CIQ取样)', '备选支线(非本单必经)', '未触发', 'untriggered', '报关+商检', ['im_c4'], 'CIQ 监管指令', '口岸抽样送检、检疫消杀或补充监管证明', '取得检验检疫放行指令（独立于海关人工查验）', '单一窗口 CIQ'],
     ['im_c6', '取得海关放行回执', isPre ? '待到港放行' : (isPartial ? '4/5 箱放行(#01)' : '整票海关放行'), isPre ? '预 12-17 19:00' : (isPartial ? '部分 12-16' : '实 12-16 15:40'), isPre ? 'pending' : (isPartial ? 'in_progress' : 'done'), '报关员', isPartial ? ['im_c5', 'im_c5_ins'] : ['im_c5'], '单一窗口', '各报关单放行电子回执 + 后续结关跟踪', isPartial ? '箱1~4点亮门禁「③ 海关放行」，箱5待查验完结' : '全票点亮门禁「③ 海关放行」（放行≠结关）', '单一窗口']
@@ -186,7 +245,7 @@ export function buildImportFreightFlow(
     ['im_done', '作业办结', isAgency ? '已按自提办结' : (isPre ? '待交付办结' : (isPartial ? '待箱5放行还空' : '已满足办结')), isAgency ? '实 12-17 10:00' : (isPre ? '预 12-21' : (isPartial ? '进行中' : '实 12-18 09:00')), isAgency || isBond ? 'done' : 'pending', '系统自动判定', [isAgency ? 'im_t_self' : 'im_t4'], '委托交付包', doneRule, '作业办结与财务对账/退押独立推进（欠款或押金未退不阻塞作业办结）']
   ])
 
-  return applyDynamicStatusOverride({
+  return applyDynamicStatusOverride(applyStageMetadata({
     timeline: {
       startDate: '2026-12-09',
       endDate: '2027-01-03',
@@ -197,15 +256,15 @@ export function buildImportFreightFlow(
     timeMarkers,
     parties: PARTIES,
     lanes: [
-      { id: 'exchange', name: '单证与换单', color: '#2563eb', nodes: exNodes },
-      { id: 'customs', name: '报关报检', color: '#0d9488', nodes: cusNodes }
+      { id: 'exchange', name: '换单', color: '#2563eb', nodes: exNodes },
+      { id: 'customs', name: '报关', color: '#0d9488', nodes: cusNodes }
     ],
     gateNode,
     gateChecklist,
     gateCardTitle: '合流前逐箱 5 条件直览（点击定位财务/状态）',
     trunkNodes,
     extraNodes: []
-  }, overrides)
+  }, IMPORT_STAGE_DEFS), overrides)
 }
 
 export function buildExportFreightFlow(
@@ -307,7 +366,7 @@ export function buildExportFreightFlow(
     ['ex_done', '作业办结', isRoll ? '待箱2改配装船' : (isSelf ? '已按委托办结' : '待交付与收口'), isSelf ? '实 12-18 10:40' : '预 12-19', isSelf ? 'done' : 'pending', '系统自动判定', isRoll ? ['ex_t3', 'ex_roll_br'] : ['ex_t3', 'ex_t4'], '服务组合规则', doneRule, '业务办结与财务对账结算相互解耦']
   ])
 
-  return applyDynamicStatusOverride({
+  return applyDynamicStatusOverride(applyStageMetadata({
     timeline: {
       startDate: '2026-12-09',
       endDate: '2027-01-02',
@@ -328,7 +387,7 @@ export function buildExportFreightFlow(
     gateCardTitle: '装船前逐箱 5 条件直览（点击定位财务/状态）',
     trunkNodes,
     extraNodes: []
-  }, overrides)
+  }, EXPORT_STAGE_DEFS), overrides)
 }
 
 export function buildFreightFinance(
