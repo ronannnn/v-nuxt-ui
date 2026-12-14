@@ -16,7 +16,7 @@ import QueryAdd from './query/QueryAdd.vue'
 import QueryPanel from './query/QueryPanel.vue'
 import SortEditor from './query/sort/Editor.vue'
 import TablePagination from './pagination/Pagination.vue'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 const props = withDefaults(defineProps<{
   source: QuerySource<T>

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { AsyncSelectCombinedValue, AsyncSelectValue, VFormFieldAsyncSelectProps } from '#v/types'
-import VAsyncSelect from '#v/components/AsyncSelect.vue'
+import VAsyncSelect from '#v/components/input/AsyncSelect.vue'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<VFormFieldAsyncSelectProps<T>>(), {

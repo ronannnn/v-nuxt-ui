@@ -63,7 +63,7 @@ const { diffedItems } = useConfirmDiff(
                 <template v-for="(part, idx) in item.parts" :key="idx">
                   <span
                     v-if="!part.added"
-                    :class="{ 'bg-red-200 text-red-800 dark:bg-red-800 dark:text-red-200 rounded-sm line-through px-0.5': part.removed }"
+                    :class="{ 'rounded-sm bg-error/15 px-0.5 text-error line-through': part.removed }"
                   >{{ isEmptyString(part.value) ? '\xa0' : part.value }}</span>
                 </template>
               </span>
@@ -79,7 +79,7 @@ const { diffedItems } = useConfirmDiff(
                 <template v-for="(part, idx) in item.parts" :key="idx">
                   <span
                     v-if="!part.removed"
-                    :class="{ 'bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200 rounded-sm px-0.5': part.added }"
+                    :class="{ 'rounded-sm bg-success/15 px-0.5 text-success': part.added }"
                   >{{ isEmptyString(part.value) ? '\xa0' : part.value }}</span>
                 </template>
               </span>

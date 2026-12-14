@@ -1,6 +1,6 @@
 import type { VFormFieldProps } from '#v/types/index'
 import dayjs from 'dayjs'
-import { diffWords, diffChars } from 'diff'
+import { diffTextTokens } from '../lineDiff'
 import { dateFormat } from '#v/constants/time'
 
 export function resolveSelectLabel(
@@ -115,10 +115,7 @@ export function resolveDisplayValue(
 }
 
 export function smartDiff(oldStr: string, newStr: string) {
-  if (!oldStr.includes(' ') && !newStr.includes(' ')) {
-    return diffChars(oldStr, newStr)
-  }
-  return diffWords(oldStr, newStr)
+  return diffTextTokens(oldStr, newStr)
 }
 
 export const diffEligibleTypes = new Set([

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends Record<string, any>">
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import DescriptionList, { type DescriptionItem } from './DescriptionList.vue'
+import DescriptionList, { type DescriptionItem } from '#v/components/data/DescriptionList.vue'
 
 defineProps<{
   title?: string

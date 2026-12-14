@@ -13,7 +13,8 @@ import { useTimeoutFn } from '@vueuse/core'
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { QueryRequest, Sort } from '#v/infra/contracts'
 import { rowsToCSV } from '#v/infra/query'
-import { triggerFileDownload } from '#v/utils/download/tagA'
+import { triggerFileDownload } from '#v/utils/download'
+import { writeClipboardText } from '#v/utils/clipboard'
 import { exportResourceExcel } from '#v-resource-excel'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
@@ -215,11 +216,10 @@ export function useResourceTableActions<T extends Record<string, any>>(
   async function copyBulkText(value: string) {
     operationError.value = ''
     copied.value = false
-    try {
-      await navigator.clipboard.writeText(value)
+    if (await writeClipboardText(value)) {
       copied.value = true
       resetCopyFeedback()
-    } catch {
+    } else {
       operationError.value = text('无法复制到剪贴板', 'Could not copy to clipboard')
     }
   }

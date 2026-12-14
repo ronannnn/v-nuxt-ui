@@ -1,5 +1,5 @@
 import type { VColumn } from '#v/types'
-import { triggerFileDownload } from './download/tagA'
+import { triggerFileDownload } from './download'
 
 function resolveCellPath(item: unknown, path?: string): unknown {
   if (!path || item == null || typeof item !== 'object') return undefined

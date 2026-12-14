@@ -80,7 +80,7 @@ const resolvedDescription = computed(() => props.description ?? defaults.value.d
   >
     <div
       :class="card
-        ? 'flex w-full max-w-lg flex-col items-center rounded-xl border border-default bg-default px-6 py-12 shadow-xs'
+        ? 'flex w-full max-w-lg flex-col items-center rounded-xl border border-default bg-default px-6 py-12'
         : 'flex w-full max-w-md flex-col items-center'"
     >
       <slot name="icon">

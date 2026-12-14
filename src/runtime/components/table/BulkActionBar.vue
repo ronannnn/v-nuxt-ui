@@ -58,7 +58,7 @@ const selectionLabel = computed(() => {
         aria-hidden="true"
       />
       <div
-        class="bulk-bar-surface pointer-events-auto grid max-w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 rounded-xl border border-default bg-default p-1.5 @min-[38rem]:flex"
+        class="bulk-bar-surface pointer-events-auto grid max-w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 rounded-xl border border-default bg-default/95 p-1.5 backdrop-blur-md @min-[38rem]:flex"
         role="region"
         :aria-label="text('批量操作栏', 'Bulk action bar')"
       >

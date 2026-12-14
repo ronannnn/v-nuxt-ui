@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import type { VFormFieldTreeSelectTransferProps } from '#v/types'
 import { flattenTree } from '#v/utils/tree'
 import type { TreeItem } from '@nuxt/ui'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 const props = defineProps<VFormFieldTreeSelectTransferProps>()
 

@@ -5,9 +5,9 @@ import { useApp } from '#v/composables/useApp'
 import type { DropdownMenuItem, NavigationMenuItem, SplitterItem } from '@nuxt/ui'
 import { navigateTo, useRoute } from 'nuxt/app'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
-import { useFullscreen } from '@vueuse/core'
+import { useFullscreen, createReusableTemplate } from '@vueuse/core'
 import UNavigationMenu from '@nuxt/ui/components/NavigationMenu.vue'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 import LayoutModuleMenu, { type LayoutBrandItem } from '#v/components/layout/button/ModuleMenu.vue'
 import LayoutThemePicker from '#v/components/layout/button/ThemePicker.vue'
 import LayoutThemeEditor from '#v/components/layout/button/ThemeEditor.vue'
@@ -16,7 +16,7 @@ import LayoutButtonCollapse from '#v/components/layout/button/Collapse.vue'
 import LayoutTabs from '#v/components/layout/Tabs.vue'
 import LayoutBreadcrumb from '#v/components/layout/Breadcrumb.vue'
 import LayoutLockScreen from '#v/components/layout/LockScreen.vue'
-import Watermark from '#v/components/Watermark.vue'
+import Watermark from '#v/components/common/Watermark.vue'
 import { watch, computed, ref, nextTick, useTemplateRef, onMounted } from 'vue'
 import USplitter from '@nuxt/ui/components/Splitter.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
@@ -44,6 +44,9 @@ const showTabs = computed(() => Boolean(props.tabs) && !app.appConfig.value.hide
 const { text } = useLibraryLocale()
 const theme = useTheme()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
+const [DefineExpandButton, ReuseExpandButton] = createReusableTemplate<{ sizeClass?: string, side?: 'left' | 'right' }>()
+const [DefineBrandBadge, ReuseBrandBadge] = createReusableTemplate<{ avatarSize: 'xs' | '2xs', iconBoxClass: string, iconClass: string }>()
+const [DefineFullscreenButton, ReuseFullscreenButton] = createReusableTemplate<{ size: 'sm' | 'md', iconClass?: string }>()
 const tabRadiusPx = computed(() => Math.min(14, Math.max(0, Math.round(theme.radius.value * 32))))
 
 const activeLayout = computed<LayoutMode>(() =>
@@ -289,7 +292,7 @@ watch([sidebarCollapsed, sidebarHidden, theme.sidebarSide, collapsedWidth, activ
 
 // 面包屑更新
 watch(
-  () => [route.fullPath, route.meta?.title, sidebarMenus.value],
+  [() => route.fullPath, () => route.meta?.title, sidebarMenus],
   () => {
     if (route.fullPath) {
       const normalizedPath = route.path || route.fullPath.split(/[?#]/)[0] || ''
@@ -305,7 +308,7 @@ watch(
       }
     }
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 const resolvedWatermarkText = computed(() => {
@@ -427,6 +430,60 @@ const mainSurfaceStyle = computed(() => {
   <div
     class="flex h-dvh flex-1 flex-col overflow-hidden bg-(--v-shell-bg)"
   >
+    <DefineExpandButton v-slot="{ sizeClass = 'size-8', side }">
+      <UTooltip
+        :text="text('展开侧边栏', 'Expand sidebar')"
+        :content="side ? { side } : undefined"
+      >
+        <button
+          type="button"
+          class="flex shrink-0 cursor-pointer items-center justify-center rounded-lg bg-primary/12 text-primary transition-colors outline-none hover:bg-primary/20 active:bg-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50"
+          :class="sizeClass"
+          :aria-label="text('展开侧边栏', 'Expand sidebar')"
+          @click="app.sidebarCollapsed.value = false"
+        >
+          <UIcon
+            :name="theme.sidebarSide.value === 'right' ? 'i-lucide-panel-right-open' : 'i-lucide-panel-left-open'"
+            class="size-4"
+          />
+        </button>
+      </UTooltip>
+    </DefineExpandButton>
+
+    <DefineBrandBadge v-slot="{ avatarSize, iconBoxClass, iconClass }">
+      <UAvatar
+        v-if="brand?.avatar"
+        v-bind="brand.avatar"
+        :size="avatarSize"
+        class="shrink-0"
+      />
+      <span
+        v-else
+        class="flex shrink-0 items-center justify-center bg-primary/12 text-primary"
+        :class="iconBoxClass"
+      >
+        <UIcon
+          :name="brand?.icon ?? 'i-lucide-layers'"
+          :class="iconClass"
+        />
+      </span>
+    </DefineBrandBadge>
+
+    <DefineFullscreenButton v-slot="{ size, iconClass }">
+      <UTooltip :text="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')">
+        <UButton
+          :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-fullscreen'"
+          :size="size"
+          color="neutral"
+          variant="ghost"
+          square
+          :aria-label="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')"
+          :ui="iconClass ? { leadingIcon: iconClass } : undefined"
+          @click="toggleFullscreen"
+        />
+      </UTooltip>
+    </DefineFullscreenButton>
+
     <!-- Top Header for Header / Mixed Layout Modes (desktop only) -->
     <header
       v-if="isTopNavLayout && !app.isSidebarMobile.value"
@@ -451,37 +508,16 @@ const mainSurfaceStyle = computed(() => {
           v-else
           class="flex items-center gap-2.5"
         >
-          <UTooltip
+          <ReuseExpandButton
             v-if="isMixedBrandExpand"
-            :text="text('展开侧边栏', 'Expand sidebar')"
-          >
-            <button
-              type="button"
-              class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-primary/12 text-primary transition-colors outline-none hover:bg-primary/20 active:bg-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50"
-              :aria-label="text('展开侧边栏', 'Expand sidebar')"
-              @click="app.sidebarCollapsed.value = false"
-            >
-              <UIcon
-                :name="theme.sidebarSide.value === 'right' ? 'i-lucide-panel-right-open' : 'i-lucide-panel-left-open'"
-                class="size-4"
-              />
-            </button>
-          </UTooltip>
-          <UAvatar
-            v-else-if="brand?.avatar"
-            v-bind="brand.avatar"
-            size="xs"
-            class="shrink-0"
+            size-class="size-7"
           />
-          <span
+          <ReuseBrandBadge
             v-else
-            class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary"
-          >
-            <UIcon
-              :name="brand?.icon ?? 'i-lucide-layers'"
-              class="size-4"
-            />
-          </span>
+            avatar-size="xs"
+            icon-box-class="size-7 rounded-lg"
+            icon-class="size-4"
+          />
           <span class="truncate text-base font-semibold tracking-tight text-highlighted">
             {{ brand?.label ?? 'V-Nuxt-UI' }}
           </span>
@@ -517,21 +553,11 @@ const mainSurfaceStyle = computed(() => {
           :embed-editor="false"
           size="md"
         />
-        <UTooltip
+        <ReuseFullscreenButton
           v-if="!showTabs"
-          :text="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')"
-        >
-          <UButton
-            :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-fullscreen'"
-            size="md"
-            color="neutral"
-            variant="ghost"
-            square
-            :aria-label="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')"
-            :ui="{ leadingIcon: 'size-4' }"
-            @click="toggleFullscreen"
-          />
-        </UTooltip>
+          size="md"
+          icon-class="size-4"
+        />
         <LayoutUserMenu
           header-mode
           size="md"
@@ -558,23 +584,10 @@ const mainSurfaceStyle = computed(() => {
           class="flex shrink-0 items-center justify-center"
           :class="showTabs ? 'h-[45px] pt-[4px]' : 'h-11 w-full border-b border-default'"
         >
-          <UTooltip
+          <ReuseExpandButton
             v-if="hasSecondarySidebar && sidebarCollapsed"
-            :text="text('展开侧边栏', 'Expand sidebar')"
-            :content="{ side: sidebarPopoverSide }"
-          >
-            <button
-              type="button"
-              class="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-primary/12 text-primary transition-colors outline-none hover:bg-primary/20 active:bg-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50"
-              :aria-label="text('展开侧边栏', 'Expand sidebar')"
-              @click="app.sidebarCollapsed.value = false"
-            >
-              <UIcon
-                :name="theme.sidebarSide.value === 'right' ? 'i-lucide-panel-right-open' : 'i-lucide-panel-left-open'"
-                class="size-4"
-              />
-            </button>
-          </UTooltip>
+            :side="sidebarPopoverSide"
+          />
           <span
             v-else
             class="flex size-8 items-center justify-center rounded-lg bg-primary/12 text-primary"
@@ -677,23 +690,10 @@ const mainSurfaceStyle = computed(() => {
                 theme.sidebarSide.value === 'right' && !collapsedToIcons && 'flex-row-reverse'
               ]"
             >
-              <UTooltip
+              <ReuseExpandButton
                 v-if="collapsedToIcons"
-                :text="text('展开侧边栏', 'Expand sidebar')"
-                :content="{ side: sidebarPopoverSide }"
-              >
-                <button
-                  type="button"
-                  class="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-primary/12 text-primary transition-colors outline-none hover:bg-primary/20 active:bg-primary/25 focus-visible:ring-2 focus-visible:ring-primary/50"
-                  :aria-label="text('展开侧边栏', 'Expand sidebar')"
-                  @click="app.sidebarCollapsed.value = false"
-                >
-                  <UIcon
-                    :name="theme.sidebarSide.value === 'right' ? 'i-lucide-panel-right-open' : 'i-lucide-panel-left-open'"
-                    class="size-4"
-                  />
-                </button>
-              </UTooltip>
+                :side="sidebarPopoverSide"
+              />
               <template v-else>
                 <slot
                   name="brand"
@@ -712,21 +712,11 @@ const mainSurfaceStyle = computed(() => {
                     class="flex min-w-0 items-center gap-2 select-none"
                     :class="collapsedToIcons ? 'justify-center' : 'flex-1'"
                   >
-                    <UAvatar
-                      v-if="brand?.avatar"
-                      v-bind="brand.avatar"
-                      size="2xs"
-                      class="shrink-0"
+                    <ReuseBrandBadge
+                      avatar-size="2xs"
+                      icon-box-class="size-6 rounded-md"
+                      icon-class="size-3.5"
                     />
-                    <span
-                      v-else
-                      class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary"
-                    >
-                      <UIcon
-                        :name="brand?.icon ?? 'i-lucide-layers'"
-                        class="size-3.5"
-                      />
-                    </span>
                     <span
                       v-if="!collapsedToIcons"
                       class="truncate text-sm font-semibold tracking-tight text-highlighted"
@@ -956,17 +946,7 @@ const mainSurfaceStyle = computed(() => {
                   :label="text('还原侧栏', 'Restore')"
                   @click="app.toggleContentMaximized()"
                 />
-                <UTooltip :text="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')">
-                  <UButton
-                    :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-fullscreen'"
-                    size="sm"
-                    color="neutral"
-                    variant="ghost"
-                    square
-                    :aria-label="isFullscreen ? text('退出全屏', 'Exit fullscreen') : text('全屏', 'Fullscreen')"
-                    @click="toggleFullscreen"
-                  />
-                </UTooltip>
+                <ReuseFullscreenButton size="sm" />
               </div>
             </header>
 

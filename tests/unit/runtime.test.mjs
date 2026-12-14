@@ -1,21 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { parseDateStrict, calendarQuarter } from '../../src/runtime/utils/date.ts'
+import { parseDateStrict, calendarQuarter, formatDateTimeCached } from '../../src/runtime/utils/date.ts'
 import { createRequestGate } from '../../src/runtime/utils/requestGate.ts'
 import { buildRowTree, treeifyModels } from '../../src/runtime/utils/tree.ts'
 import { componentEntries } from '../../src/registrations/components.ts'
 import { importEntries } from '../../src/registrations/imports.ts'
 import { isSafeRelativeRedirect } from '../../src/runtime/utils/redirect.ts'
 import { filterPermittedMenus } from '../../src/runtime/utils/menu.ts'
-import { cronToCn } from '../../src/runtime/utils/cron.ts'
+import { cronToCn, getNextCronDates } from '../../src/runtime/utils/cron.ts'
+import { computeLineDiff, countDiffStats, diffTextTokens, stringifyDiffValue } from '../../src/runtime/utils/lineDiff.ts'
+import { detectFileKind, formatFileSize } from '../../src/runtime/utils/download.ts'
 import { filterNumberAndDot, uuid } from '../../src/runtime/utils/string.ts'
 import { validateQuery } from '../../src/runtime/infra/query.ts'
 import { buildConcaveWingGeometry, computeTabSeamRadius, cubicBezierEase } from '../../src/runtime/utils/tabSeam.ts'
 import {
+  analyzeFlowActionPlan,
   buildFlowLaneIndex,
-  buildFlowTimelineBoard,
-  parseFlowTimeLabelMs,
+  buildFlowMatrixGraph,
   resolveFlowFocusState
 } from '../../src/runtime/utils/flowLaneGraph.ts'
 
@@ -229,93 +231,128 @@ test('flowLaneGraph indexes nodes, markers, downstream edges, and focus sets', (
   assert.equal(spotlight.isPartySpotlight, true)
 })
 
-test('buildFlowTimelineBoard parses real dates, scales day>week>month, folds done runs, and avoids collisions', () => {
-  const refMs = Date.UTC(2026, 11, 10)
-  assert.equal(parseFlowTimeLabelMs('实 12-16 06:40', refMs), Date.UTC(2026, 11, 16, 6, 40))
-  assert.equal(parseFlowTimeLabelMs('箱5逼近12-20', refMs), Date.UTC(2026, 11, 20, 12, 0))
-  assert.equal(parseFlowTimeLabelMs('结关 01-05', refMs), Date.UTC(2027, 0, 5, 12, 0))
-  assert.equal(parseFlowTimeLabelMs('待前置', refMs), null)
+test('getNextCronDates projects upcoming execution timestamps and computeLineDiff classifies edits', () => {
+  const base = new Date(2026, 11, 14, 8, 30, 0)
+  const runs = getNextCronDates('0 9 * * 1', 3, base)
+  assert.equal(runs.length, 3)
+  assert.equal(runs[0]?.getHours(), 9)
+  assert.equal(runs[0]?.getMinutes(), 0)
+  assert.equal(runs[0]?.getDay(), 1)
+  assert.equal(getNextCronDates('invalid cron', 3, base).length, 0)
 
-  const ganttGraph = {
-    viewWidth: 2000,
-    viewHeight: 420,
-    timeline: {
-      startDate: '2026-12-09',
-      endDate: '2027-01-03',
-      currentDate: '2026-12-18',
-      defaultScale: 'day'
-    },
-    root: { id: 'root', lane: 'docs', x: 70, y: 160, title: '接单建档', timeLabel: '12-12 09:30', status: 'done' },
+  const diff = computeLineDiff('{\n  "a": 1,\n  "b": 2\n}', '{\n  "a": 1,\n  "b": 3,\n  "c": 4\n}')
+  assert.ok(diff.some(line => line.type === 'removed' && line.value.includes('"b": 2')))
+  assert.ok(diff.some(line => line.type === 'added' && line.value.includes('"b": 3')))
+  assert.ok(diff.some(line => line.type === 'added' && line.value.includes('"c": 4')))
+})
+
+test('analyzeFlowActionPlan & buildFlowMatrixGraph expose named mainlines, key time track, stage bands, and blockers', () => {
+  const matrixInput = {
+    timeline: { startDate: '2026-12-12', endDate: '2026-12-22', currentDate: '2026-12-17' },
+    stages: [
+      { id: 's1', name: '① 接单与启运' },
+      { id: 's2', name: '② 在途单证' },
+      { id: 's3', name: '③ 到港查验' },
+      { id: 's4', name: '④ 门禁办结' }
+    ],
+    root: { id: 'r0', lane: 'root', stageId: 's1', title: '进口接单建档', timeLabel: '12-12 09:00', status: 'done', role: '客服' },
     lanes: [
       {
-        id: 'docs',
-        name: '单证换单',
+        id: 'exchange',
+        name: '单证与换单',
         color: '#2563eb',
-        y: 160,
+        y: 120,
         nodes: [
-          { id: 'd1', lane: 'docs', x: 300, y: 160, title: '收集单证', timeLabel: '实 12-13 10:30', status: 'done', prereqs: ['root'] },
-          { id: 'd2', lane: 'docs', x: 500, y: 160, title: 'AI校验', timeLabel: '实 12-13 14:20', status: 'done', prereqs: ['d1'] },
-          { id: 'd3', lane: 'docs', x: 750, y: 160, title: '异常分支', timeLabel: '未触发', status: 'untriggered', prereqs: ['d2'] },
-          { id: 'd4', lane: 'docs', x: 960, y: 160, title: '放行审核', timeLabel: '处理中 12-18', status: 'in_progress', prereqs: ['d2'] },
-          { id: 'd5', lane: 'docs', x: 1300, y: 160, title: '回传EIR', timeLabel: '待前置', status: 'pending', prereqs: ['d4'] }
+          { id: 'e1', lane: 'exchange', stageId: 's2', title: '收集单证', timeLabel: '实 12-12 14:00', status: 'done', prereqs: ['r0'], role: '单证员' },
+          { id: 'e2', lane: 'exchange', stageId: 's2', title: '单证校验', timeLabel: '实 12-13 09:00', status: 'done', prereqs: ['e1'], role: '单证员' },
+          { id: 'e3', lane: 'exchange', stageId: 's3', title: '提换单据', timeLabel: '实 12-15 11:00', status: 'done', prereqs: ['e2', 'tm_an'], role: '换单员', output: '完成换单' }
+        ]
+      },
+      {
+        id: 'customs',
+        name: '报关报检',
+        color: '#0d9488',
+        y: 220,
+        nodes: [
+          { id: 'c1', lane: 'customs', stageId: 's2', title: 'HS归类', timeLabel: '实 12-13 10:00', status: 'done', prereqs: ['r0', 'e2'], role: '报关员' },
+          { id: 'c2', lane: 'customs', stageId: 's3', title: '海关审单', timeLabel: '实 12-15 10:00', status: 'done', prereqs: ['c1'], role: '报关员' },
+          { id: 'c3', lane: 'customs', stageId: 's3', title: '海关查验', timeLabel: '查验中 12-16', status: 'blocked', prereqs: ['c2'], role: '现场查验员', output: '安排查验放行' },
+          { id: 'c4', lane: 'customs', stageId: 's3', title: '海关放行', timeLabel: '待前置', status: 'in_progress', prereqs: ['c2', 'c3'], role: '报关员' }
         ]
       }
     ],
-    timeMarkers: [
-      { id: 'tm1', kind: 'schedule', x: 340, title: 'ATD 启运', timeLabel: '实 12-12 22:00', status: 'done' },
-      { id: 'tm2', kind: 'deadline', x: 360, title: 'ETA 到港', timeLabel: '实 12-12 23:00', status: 'done' },
-      { id: 'tm3', kind: 'redline', x: 1800, title: '滞报红线', timeLabel: '红线 12-30', status: 'waiting' },
-      { id: 'tm_unused', kind: 'reminder', x: 800, title: '可选提醒', timeLabel: '未触发', status: 'untriggered' }
+    gateNode: { id: 'g1', lane: 'trunk', stageId: 's4', title: '提箱门禁', timeLabel: '部分可提', status: 'in_progress', prereqs: ['e3', 'c4'], isGate: true, role: '系统门禁' },
+    trunkNodes: [
+      { id: 't1', lane: 'trunk', stageId: 's4', title: '还空办结', timeLabel: '预 12-20', status: 'pending', prereqs: ['g1'], role: '客服' }
     ],
-    edges: []
+    timeMarkers: [
+      { id: 'tm_an', stageId: 's2', kind: 'deadline', title: 'AN到货通知', timeLabel: '实 12-14 08:00', status: 'done', targets: ['e3'] },
+      { id: 'tm_rl', stageId: 's4', kind: 'redline', title: '免堆前24h', timeLabel: '逼近 12-20', status: 'blocked', targets: ['t1'] }
+    ]
   }
 
-  const dayFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'day', hideUntriggered: true, foldCompleted: true })
-  const weekFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'week', hideUntriggered: true, foldCompleted: true })
-  const monthFolded = buildFlowTimelineBoard(ganttGraph, { scale: 'month', hideUntriggered: true, foldCompleted: true })
-  assert.ok(dayFolded.totalWidth > weekFolded.totalWidth && weekFolded.totalWidth > monthFolded.totalWidth)
-  assert.equal(dayFolded.untriggeredCount, 2)
-  assert.ok(dayFolded.todayX !== null && dayFolded.todayX > 0 && dayFolded.todayX < dayFolded.totalWidth)
-  assert.equal(dayFolded.lanes[0].bars.some(b => b.isFoldedGroup && b.foldedCount === 3), true)
-  const foldedBar = dayFolded.lanes[0].bars.find(b => b.isFoldedGroup)
-  assert.ok(foldedBar && foldedBar.widthPx >= 170)
-  assert.equal(dayFolded.milestoneRowCount, 1)
-  assert.equal(dayFolded.milestones[0].groupedMarkers.length, 2)
+  const plan = analyzeFlowActionPlan(matrixInput, undefined, true)
+  assert.equal(plan.health, 'blocked')
+  assert.equal(plan.primaryTargetId, 'c3')
+  assert.ok(plan.blockers.some(b => b.id === 'c3' && b.impactTitles.includes('海关放行')))
+  assert.ok(plan.nextActions.some(a => a.id === 'c3' && a.severity === 'blocked'))
+  assert.ok(plan.nextActions.some(a => a.id === 'tm_rl' && a.severity === 'redline'))
 
-  const dayExpanded = buildFlowTimelineBoard(ganttGraph, {
-    scale: 'day',
-    hideUntriggered: true,
-    foldCompleted: true,
-    expandedLanes: ['docs']
-  })
-  assert.equal(dayExpanded.lanes[0].bars.some(b => b.isFoldedGroup), false)
-  assert.equal(dayExpanded.lanes[0].bars.length, 5)
+  // Collapsed middle completed stage (s2 has 4 done items strictly before blocked s3)
+  const matrix = buildFlowMatrixGraph(matrixInput, { canvasWidth: 2000, showMilestones: true, autoFoldCompletedStages: true })
+  assert.equal(matrix.columns.length, 3)
+  assert.equal(matrix.columns[0].kind, 'time')
+  assert.equal(matrix.columns[1].name, '单证与换单')
+  assert.equal(matrix.columns[2].name, '报关报检')
+  assert.equal(matrix.totalWidth, matrix.maxWidth)
+  assert.ok(matrix.totalWidth <= 708, `expected 2-lane matrix capped <= 708px, got ${matrix.totalWidth}`)
+  assert.equal(matrix.stages.length, 4)
+  assert.equal(matrix.stages[0].isCollapsed, false)
+  assert.equal(matrix.stages[1].isCollapsed, true)
+  assert.equal(matrix.stages[2].status, 'blocked')
 
-  // Verify 0 horizontal bar/milestone overlaps within same sub-row across day, week, and month
-  for (const b of [dayExpanded, weekFolded, monthFolded]) {
-    for (const lane of b.lanes) {
-      const byRow = new Map()
-      for (const bar of lane.bars) {
-        if (!byRow.has(bar.subRow)) byRow.set(bar.subRow, [])
-        byRow.get(bar.subRow).push(bar)
-      }
-      for (const list of byRow.values()) {
-        list.sort((x, y) => x.leftPx - y.leftPx)
-        for (let i = 1; i < list.length; i++) {
-          assert.ok(list[i].leftPx >= list[i - 1].leftPx + list[i - 1].widthPx, 'bars must not overlap in sub-row')
-        }
-      }
-    }
-    const msByRow = new Map()
-    for (const ms of b.milestones) {
-      if (!msByRow.has(ms.subRow)) msByRow.set(ms.subRow, [])
-      msByRow.get(ms.subRow).push(ms)
-    }
-    for (const list of msByRow.values()) {
-      list.sort((x, y) => x.leftPx - y.leftPx)
-      for (let i = 1; i < list.length; i++) {
-        assert.ok(list[i].leftPx >= list[i - 1].leftPx + list[i - 1].widthPx, 'milestones must not overlap in sub-row')
-      }
+  // Expanded view: verify centered trunk symmetry, non-overlapping cards, and forward/same-row edges
+  const expanded = buildFlowMatrixGraph(matrixInput, { canvasWidth: 900, showMilestones: true, collapsedStages: [] })
+  const rootNode = expanded.nodes.find(n => n.id === 'r0')
+  const gateNode = expanded.nodes.find(n => n.id === 'g1')
+  const t1Node = expanded.nodes.find(n => n.id === 't1')
+  assert.ok(rootNode && gateNode && t1Node)
+  assert.equal(rootNode.dotX, gateNode.dotX)
+  assert.equal(gateNode.dotX, t1Node.dotX)
+
+  for (const col of expanded.columns) {
+    const colCards = expanded.nodes
+      .filter(n => !n.isTrunkSpan && n.colIndex === col.colIndex)
+      .sort((a, b) => a.cardY - b.cardY)
+    for (let i = 1; i < colCards.length; i++) {
+      assert.ok(colCards[i].cardY >= colCards[i - 1].cardY + colCards[i - 1].cardH, `cards overlapped in col ${col.name}`)
     }
   }
+  const c3Node = expanded.nodes.find(n => n.id === 'c3')
+  const c4Node = expanded.nodes.find(n => n.id === 'c4')
+  assert.ok(c3Node && c4Node && c3Node.isSideBranch && c3Node.dotX > c4Node.dotX)
+  for (const edge of expanded.edges) {
+    assert.ok(edge.y1 <= edge.y2, `expected forward or same-row edge for ${edge.key}`)
+  }
+})
+
+test('zero-dep text diff, diff stats, file helpers, and cached date formatting', () => {
+  const charDiff = diffTextTokens('ABC', 'AXC')
+  assert.deepEqual(charDiff, [
+    { value: 'A' },
+    { value: 'B', removed: true },
+    { value: 'X', added: true },
+    { value: 'C' }
+  ])
+  const wordDiff = diffTextTokens('hello old world', 'hello new world')
+  assert.equal(wordDiff.some(p => p.removed && p.value.includes('old')), true)
+  assert.equal(wordDiff.some(p => p.added && p.value.includes('new')), true)
+  assert.equal(stringifyDiffValue('{"a":1}'), '{\n  "a": 1\n}')
+  assert.deepEqual(countDiffStats(computeLineDiff('a\nb', 'a\nc')), { added: 1, removed: 1 })
+  assert.equal(formatFileSize(512), '512 B')
+  assert.equal(formatFileSize(1536), '1.5 KB')
+  assert.equal(detectFileKind({ name: 'invoice.pdf' }), 'pdf')
+  assert.equal(detectFileKind({ name: 'packing.xlsx' }), 'spreadsheet')
+  assert.equal(formatDateTimeCached('2026-05-01T12:30:00Z', 'sv-SE', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }), '2026-05-01')
+  assert.equal(formatDateTimeCached('not-a-date', 'sv-SE', { year: 'numeric' }), 'not-a-date')
 })

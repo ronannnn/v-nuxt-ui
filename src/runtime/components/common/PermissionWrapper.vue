@@ -69,7 +69,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
   </div>
   <div v-else-if="fallback">
     <slot name="fallback">
-      <div class="text-gray-400 text-sm">
+      <div class="text-sm text-dimmed">
         {{ text('无权限', 'No permission') }}
       </div>
     </slot>

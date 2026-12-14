@@ -3,7 +3,7 @@ import type { SelectFocusOptions, VSelectProps } from '#v/types'
 import { focusElement } from '#v/utils/focus'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { computed, ref, useTemplateRef } from 'vue'
-import TruncateTooltip from '#v/components/TruncateTooltip.vue'
+import TruncateTooltip from '#v/components/common/TruncateTooltip.vue'
 
 const props = defineProps<VSelectProps<T>>()
 const { text } = useLibraryLocale()

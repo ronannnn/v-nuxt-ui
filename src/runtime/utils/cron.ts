@@ -236,3 +236,79 @@ export const cronToCn = (val: string | undefined | null, tzOffset: number = 8): 
   const localFields = applyTzOffset(fields, tzOffset)
   return toChinese(localFields)
 }
+
+function matchCronField(expr: string, val: number, min: number, max: number, normalizeDow = false): boolean {
+  if (expr === '*' || expr === '?') return true
+  const target = normalizeDow && val === 0 ? 0 : val
+  for (const seg of expr.split(',')) {
+    const stepIdx = seg.indexOf('/')
+    const base = stepIdx >= 0 ? seg.slice(0, stepIdx) : seg
+    const step = stepIdx >= 0 ? Number(seg.slice(stepIdx + 1)) : 1
+    if (!Number.isInteger(step) || step < 1) return false
+
+    if (base === '*') {
+      if ((target - min) % step === 0) return true
+      continue
+    }
+
+    const dashIdx = base.indexOf('-')
+    if (dashIdx >= 0) {
+      let lo = Number(base.slice(0, dashIdx))
+      let hi = Number(base.slice(dashIdx + 1))
+      if (normalizeDow) {
+        if (lo === 7) lo = 0
+        if (hi === 7) hi = 6
+      }
+      if (Number.isNaN(lo) || Number.isNaN(hi) || lo < min || hi > max || lo > hi) return false
+      if (target >= lo && target <= hi && (target - lo) % step === 0) return true
+    } else {
+      let n = Number(base)
+      if (normalizeDow && n === 7) n = 0
+      if (!Number.isNaN(n) && target === n) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Compute the next `count` local execution timestamps for a valid 5-field cron expression.
+ */
+export function getNextCronDates(val: string | undefined | null, count = 5, from: Date = new Date()): Date[] {
+  if (!val?.trim() || count <= 0) return []
+  const fields = parseFields(val)
+  if (!fields || !validateCron(fields)) return []
+
+  const results: Date[] = []
+  const cursor = new Date(from.getTime())
+  cursor.setSeconds(0, 0)
+  cursor.setMinutes(cursor.getMinutes() + 1)
+
+  const maxDate = new Date(cursor.getTime() + 366 * 24 * 60 * 60 * 1000)
+  while (cursor <= maxDate && results.length < count) {
+    const month = cursor.getMonth() + 1
+    const dom = cursor.getDate()
+    const dow = cursor.getDay()
+    if (
+      !matchCronField(fields.month, month, 1, 12)
+      || !matchCronField(fields.dayOfMonth, dom, 1, 31)
+      || !matchCronField(fields.dayOfWeek, dow, 0, 7, true)
+    ) {
+      cursor.setDate(cursor.getDate() + 1)
+      cursor.setHours(0, 0, 0, 0)
+      continue
+    }
+
+    const hour = cursor.getHours()
+    if (!matchCronField(fields.hour, hour, 0, 23)) {
+      cursor.setHours(hour + 1, 0, 0, 0)
+      continue
+    }
+
+    const minute = cursor.getMinutes()
+    if (matchCronField(fields.minute, minute, 0, 59)) {
+      results.push(new Date(cursor.getTime()))
+    }
+    cursor.setMinutes(minute + 1, 0, 0)
+  }
+  return results
+}

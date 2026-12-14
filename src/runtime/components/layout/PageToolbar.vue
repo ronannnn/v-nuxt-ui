@@ -51,8 +51,8 @@ const mergedNavUi = computed(() => (
         :aria-label="ariaLabel"
         :class="[
           wrap
-            ? '-mx-2.5 h-11'
-            : '-mx-2.5 h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            ? '-ms-2.5 h-11'
+            : '-ms-2.5 h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           navClass
         ]"
         :ui="mergedNavUi"
@@ -63,7 +63,7 @@ const mergedNavUi = computed(() => (
     <div
       v-if="$slots.right"
       class="flex shrink-0 items-center gap-1.5"
-      :class="wrap ? 'min-h-11' : 'h-full'"
+      :class="wrap ? 'min-h-11 flex-wrap justify-end py-1' : 'h-full'"
     >
       <slot name="right" />
     </div>

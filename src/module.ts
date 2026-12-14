@@ -24,7 +24,7 @@ export default defineNuxtModule<ModuleOptions>({
   async setup(options, nuxt) {
     const { resolve } = createResolver(import.meta.url)
     const enabled = (feature?: string) => !feature || options.features?.[feature as keyof NonNullable<ModuleOptions['features']>] !== false
-    // Preserve domain subpath aliases while keeping feature code colocated.
+    // Preserve domain subpath aliases while keeping feature and component directories cohesive.
     for (const [previous, current] of Object.entries({
       'components/admin': 'components/dashboard',
       'components/flow': 'flow/components',
@@ -32,14 +32,26 @@ export default defineNuxtModule<ModuleOptions>({
       'constants/flow': 'flow/constants/flow',
       'components/SqlEditor.vue': 'code/components/SqlEditor.vue',
       'components/badge': 'code/components/badge',
-      'composables/form/useFormUpdate': 'utils/form/display'
+      'components/layout/default.vue': 'components/layout/Default.vue',
+      'components/simple-table/index.vue': 'components/table/SimpleTable.vue',
+      'components/FeatureUnavailable.vue': 'components/common/FeatureUnavailable.vue',
+      'composables/form/useFormUpdate': 'utils/form/display',
+      'utils/download/tagA': 'utils/download'
     })) nuxt.options.alias[`#v/${previous}`] = resolve(`./runtime/${current}`)
+
+    // Keep backwards-compatible `#v/components/<File>.vue` aliases for components organized into subfolders.
+    for (const entry of componentEntries) {
+      const prefixMatch = entry.path.match(/^components\/(common|data|feedback|files|input|overlay|workspace)\/(.+\.vue)$/)
+      if (prefixMatch) {
+        nuxt.options.alias[`#v/components/${prefixMatch[2]}`] = resolve(`./runtime/${entry.path}`)
+      }
+    }
 
     nuxt.options.alias['#v'] = resolve('./runtime')
     nuxt.options.alias['#v-resource-excel'] = resolve(enabled('excel') && await tryResolveModule('exceljs', import.meta.url)
       ? './runtime/utils/excel'
       : './runtime/utils/resourceExcelUnavailable')
-    nuxt.options.alias['#v-code-editor'] = resolve(enabled('code') ? './runtime/code/components/SqlEditor.vue' : './runtime/components/FeatureUnavailable.vue')
+    nuxt.options.alias['#v-code-editor'] = resolve(enabled('code') ? './runtime/code/components/SqlEditor.vue' : './runtime/components/common/FeatureUnavailable.vue')
     for (const entry of componentEntries) {
       if (!enabled('feature' in entry ? entry.feature : undefined)) continue
       addComponent({ name: `${options.prefix}${entry.name}`, filePath: resolve(`./runtime/${entry.path}`), ...entry.path.endsWith('.client.vue') && { mode: 'client' as const } })

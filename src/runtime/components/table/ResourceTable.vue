@@ -51,7 +51,7 @@ import { defaultTableDisplaySettings, useTableDisplaySettings } from '#v/composa
 import BulkActionBar from './BulkActionBar.vue'
 import ResourceTableDeleteModal from './ResourceTableDeleteModal.vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 defineSlots<ResourceCardSlots<T>>()
 
@@ -1183,6 +1183,46 @@ watch(activeResizingColId, (colId) => {
   }
 }, { flush: 'post' })
 
+const focusedRowIndex = ref(-1)
+
+function focusRowByOffset(delta: number) {
+  const rows = table.value?.tableApi?.getRowModel().rows ?? []
+  if (!rows.length) return
+  const next = focusedRowIndex.value < 0
+    ? (delta >= 0 ? 0 : rows.length - 1)
+    : Math.min(rows.length - 1, Math.max(0, focusedRowIndex.value + delta))
+  focusedRowIndex.value = next
+  const trList = Array.from(tableContainer.value?.querySelectorAll('tbody > tr:not(:has(> td[colspan]))') ?? [])
+  const tr = trList[next]
+  if (tr instanceof HTMLElement) {
+    tr.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+function handleTableKeydown(event: KeyboardEvent) {
+  if (isCards.value) return
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target
+  if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], button, [role="menuitem"]')) return
+  if (event.key === 'j' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    focusRowByOffset(1)
+  } else if (event.key === 'k' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    focusRowByOffset(-1)
+  } else if (event.key === 'Enter' && focusedRowIndex.value >= 0) {
+    const row = table.value?.tableApi?.getRowModel().rows[focusedRowIndex.value]
+    if (row) {
+      event.preventDefault()
+      triggerRowAction(props.rowDblclickAction ?? props.rowClickAction ?? 'detail', row)
+    }
+  }
+}
+
+watch(items, () => {
+  focusedRowIndex.value = -1
+})
+
 function onGlobalKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
   if (event.composedPath().some(target => target instanceof Element && target.matches('[role="menu"], [role="listbox"], [role="dialog"]'))) return
@@ -1532,6 +1572,12 @@ defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection:
           </slot>
         </div>
       </div>
+      <div
+        v-if="$slots['quick-filters']"
+        class="shrink-0 bg-default px-4 py-2"
+      >
+        <slot name="quick-filters" />
+      </div>
       <ActiveFilterBar
         :rule-logic="activeRuleLogic"
         :chips="activeFilterChips"
@@ -1624,8 +1670,9 @@ defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection:
               }"
               :style="{ '--resource-table-width': `${tableWidth}px` }"
               :class="pinnedShadowClasses"
+              @keydown="handleTableKeydown"
             >
-              <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'footer-summary', 'card', 'card-field'].includes(name))" :key="name" #[name]="slotProps">
+              <template v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'quick-filters', 'footer-summary', 'card', 'card-field'].includes(name))" :key="name" #[name]="slotProps">
                 <slot :name="name" v-bind="slotProps || {}" />
               </template>
               <template v-if="expandable && !tree" #expanded="{ row }">

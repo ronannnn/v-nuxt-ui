@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
+import { writeClipboardText } from '#v/utils/clipboard'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 const props = defineProps<{ text: string | (() => string), label?: string }>()
@@ -14,16 +15,13 @@ onBeforeUnmount(() => {
 async function copyText() {
   const value = typeof props.text === 'function' ? props.text() : props.text
   if (!value || value === '—') return
-  try {
-    await navigator.clipboard.writeText(value)
+  if (await writeClipboardText(value)) {
     copied.value = true
     if (resetTimer) clearTimeout(resetTimer)
     resetTimer = setTimeout(() => {
       copied.value = false
       resetTimer = undefined
     }, 1500)
-  } catch {
-    // Ignore clipboard rejection in restricted contexts.
   }
 }
 </script>

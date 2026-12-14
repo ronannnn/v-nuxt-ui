@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends BaseModel">
 import { computed, useTemplateRef } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
 import { useOverlay } from '#imports'
 import { canAccess, canAccessColumn } from '#v/utils/permissions'
 import { useSubmitting } from '#v/composables/useBoolean'
@@ -10,8 +11,12 @@ import ConfirmUpdateModal from './ConfirmUpdateModal.vue'
 import type { ConfirmDiffItem } from './ConfirmUpdateModal.vue'
 
 const props = withDefaults(defineProps<SaveModalFormTemplateProps<T>>(), {
-  rowKey: 'id'
+  rowKey: 'id',
+  presentation: 'modal'
 })
+
+const [DefineBody, ReuseBody] = createReusableTemplate()
+const [DefineFooter, ReuseFooter] = createReusableTemplate()
 
 const { text } = useLibraryLocale()
 const form = useTemplateRef('form')
@@ -111,7 +116,56 @@ async function onSubmitWithValidation(e: Event) {
 </script>
 
 <template>
+  <DefineBody>
+    <Form
+      ref="form"
+      :fields="permittedFields"
+      :model-value="modelValue"
+      @trigger-submit="onSubmitWithValidation"
+      @update-model-value="onUpdateModelValue"
+    />
+    <slot name="after-form" />
+  </DefineBody>
+
+  <DefineFooter>
+    <UButton
+      :label="text('取消', 'Cancel')"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-x"
+      @click="props.onClose(false)"
+    />
+    <UButton
+      :label="action"
+      color="primary"
+      variant="solid"
+      :icon="submitIcon"
+      :loading="submitting"
+      :disabled="!maySubmit"
+      @click="onSubmitWithValidation"
+    />
+  </DefineFooter>
+
+  <USlideover
+    v-if="presentation === 'slideover'"
+    :title="titleWithAction"
+    :description="descWithAction"
+    :close="{ onClick: () => props.onClose(false) }"
+    :dismissible="false"
+    :ui="{ content: 'sm:max-w-2xl' }"
+  >
+    <template #body>
+      <ReuseBody />
+    </template>
+    <template #footer>
+      <div class="flex w-full items-center justify-end gap-2">
+        <ReuseFooter />
+      </div>
+    </template>
+  </USlideover>
+
   <UModal
+    v-else
     :title="titleWithAction"
     :description="descWithAction"
     :close="{ onClick: () => props.onClose(false) }"
@@ -119,32 +173,10 @@ async function onSubmitWithValidation(e: Event) {
     :fullscreen="fullscreen"
   >
     <template #body>
-      <Form
-        ref="form"
-        :fields="permittedFields"
-        :model-value="modelValue"
-        @trigger-submit="onSubmitWithValidation"
-        @update-model-value="onUpdateModelValue"
-      />
-      <slot name="after-form" />
+      <ReuseBody />
     </template>
     <template #footer>
-      <UButton
-        :label="text('取消', 'Cancel')"
-        color="neutral"
-        variant="subtle"
-        icon="i-lucide-x"
-        @click="props.onClose(false)"
-      />
-      <UButton
-        :label="action"
-        color="primary"
-        variant="solid"
-        :icon="submitIcon"
-        :loading="submitting"
-        :disabled="!maySubmit"
-        @click="onSubmitWithValidation"
-      />
+      <ReuseFooter />
     </template>
   </UModal>
 </template>

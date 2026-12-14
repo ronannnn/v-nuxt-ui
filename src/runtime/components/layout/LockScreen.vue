@@ -1,18 +1,27 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useApp } from '#v/composables/useApp'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import { formatDateTimeCached } from '#v/utils/date'
 import type { LayoutUserInfo } from './button/UserMenu.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   user?: LayoutUserInfo | null
+  mode?: 'pin' | 'password'
   onLogout?: () => void | Promise<void>
   onUnlock?: (password: string) => unknown
-}>()
+}>(), {
+  user: undefined,
+  mode: 'pin',
+  onLogout: undefined,
+  onUnlock: undefined
+})
 
 const app = useApp()
 const { text, locale } = useLibraryLocale()
 
+const unlockMode = ref<'pin' | 'password'>(props.mode)
+const pinDigits = ref<string[]>([])
 const password = ref('')
 const showPassword = ref(false)
 const errorText = ref('')
@@ -24,22 +33,40 @@ function updateClock() {
   now.value = new Date()
 }
 
-onMounted(() => {
-  clockTimer = setInterval(updateClock, 1000)
-})
+function stopClock() {
+  if (clockTimer) {
+    clearInterval(clockTimer)
+    clockTimer = undefined
+  }
+}
 
-onBeforeUnmount(() => {
-  if (clockTimer) clearInterval(clockTimer)
-})
+onBeforeUnmount(stopClock)
 
 watch(() => app.screenLocked.value, (locked) => {
+  if (!import.meta.client) return
+  stopClock()
   if (locked) {
+    unlockMode.value = props.mode
+    pinDigits.value = []
     password.value = ''
     showPassword.value = false
     errorText.value = ''
     updateClock()
+    clockTimer = setInterval(updateClock, 1000)
   }
-})
+}, { immediate: true })
+
+function switchUnlockMode(next: 'pin' | 'password') {
+  unlockMode.value = next
+  pinDigits.value = []
+  password.value = ''
+  errorText.value = ''
+}
+
+function handlePinComplete(digits: (string | number)[]) {
+  password.value = digits.join('')
+  void handleUnlock()
+}
 
 const timeParts = computed(() => {
   const hh = String(now.value.getHours()).padStart(2, '0')
@@ -49,11 +76,11 @@ const timeParts = computed(() => {
 
 const formattedDate = computed(() => {
   const tag = locale.value === 'en' ? 'en-US' : 'zh-CN'
-  return new Intl.DateTimeFormat(tag, {
+  return formatDateTimeCached(now.value, tag, {
     month: 'long',
     day: 'numeric',
     weekday: 'long'
-  }).format(now.value)
+  })
 })
 
 const displayName = computed(() =>
@@ -61,20 +88,27 @@ const displayName = computed(() =>
 )
 
 async function handleUnlock() {
-  if (!password.value.trim()) {
-    errorText.value = text('请输入解锁密码继续', 'Enter an unlock password to continue')
+  const credential = unlockMode.value === 'pin' ? pinDigits.value.join('') : password.value
+  if (!credential.trim() || (unlockMode.value === 'pin' && credential.trim().length < 6)) {
+    errorText.value = unlockMode.value === 'pin'
+      ? text('请输入 6 位快捷 PIN 码继续', 'Enter the 6-digit PIN to continue')
+      : text('请输入解锁密码继续', 'Enter an unlock password to continue')
     return
   }
   if (props.onUnlock) {
     unlocking.value = true
     try {
-      const result = await props.onUnlock(password.value)
+      const result = await props.onUnlock(credential)
       if (result === false) {
-        errorText.value = text('解锁密码不正确', 'Incorrect password')
+        errorText.value = unlockMode.value === 'pin'
+          ? text('PIN 码不正确，请重试', 'Incorrect PIN, please try again')
+          : text('解锁密码不正确', 'Incorrect password')
+        if (unlockMode.value === 'pin') pinDigits.value = []
         return
       }
       if (typeof result === 'string' && result.trim()) {
         errorText.value = result
+        if (unlockMode.value === 'pin') pinDigits.value = []
         return
       }
     } finally {
@@ -82,6 +116,7 @@ async function handleUnlock() {
     }
   }
   errorText.value = ''
+  pinDigits.value = []
   password.value = ''
   app.unlockScreen()
 }
@@ -134,22 +169,51 @@ async function handleLogout() {
           </div>
 
           <div class="w-full rounded-2xl border border-default/90 bg-default/92 p-5 shadow-xl shadow-neutral-950/5 backdrop-blur-xl dark:bg-neutral-900/85 dark:shadow-black/40">
-            <div class="mb-5 flex items-center gap-3">
-              <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary ring-2 ring-primary/20">
-                <UIcon name="i-lucide-user-round" class="size-5" />
+            <div class="mb-5 flex items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-3">
+                <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary ring-2 ring-primary/20">
+                  <UIcon name="i-lucide-user-round" class="size-5" />
+                </div>
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-semibold text-highlighted">
+                    {{ displayName }}
+                  </p>
+                  <p class="truncate text-xs text-muted">
+                    {{
+                      unlockMode === 'pin'
+                        ? text('输入 6 位数字即可秒速解锁', 'Enter 6 digits to unlock')
+                        : text('输入任意字符即可快速解锁', 'Enter any password to unlock')
+                    }}
+                  </p>
+                </div>
               </div>
-              <div class="min-w-0">
-                <p class="truncate text-sm font-semibold text-highlighted">
-                  {{ displayName }}
-                </p>
-                <p class="truncate text-xs text-muted">
-                  {{ text('输入任意字符即可快速解锁', 'Enter any password to unlock') }}
-                </p>
-              </div>
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :icon="unlockMode === 'pin' ? 'i-lucide-key-round' : 'i-lucide-grid-3x3'"
+                :label="unlockMode === 'pin' ? text('密码解锁', 'Password') : text('PIN 解锁', 'PIN')"
+                @click="switchUnlockMode(unlockMode === 'pin' ? 'password' : 'pin')"
+              />
             </div>
 
-            <form class="space-y-3" @submit.prevent="handleUnlock">
+            <form class="space-y-3.5" @submit.prevent="handleUnlock">
+              <div v-if="unlockMode === 'pin'" class="flex flex-col items-center py-1">
+                <UPinInput
+                  v-model="pinDigits"
+                  :length="6"
+                  size="lg"
+                  mask
+                  otp
+                  autofocus
+                  color="primary"
+                  @update:model-value="errorText = ''"
+                  @complete="handlePinComplete"
+                />
+              </div>
               <UInput
+                v-else
                 v-model="password"
                 :type="showPassword ? 'text' : 'password'"
                 autofocus
@@ -176,7 +240,7 @@ async function handleLogout() {
               </UInput>
               <p
                 v-if="errorText"
-                class="text-xs text-error"
+                class="text-center text-xs text-error"
               >
                 {{ errorText }}
               </p>

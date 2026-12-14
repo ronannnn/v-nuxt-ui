@@ -51,53 +51,31 @@ export function useApp() {
       } catch {
         // Ignore storage quota or private mode restrictions.
       }
-    }, { deep: true })
+    })
+  }
+
+  const patchAppConfig = (patch: Partial<CustomAppConfig>) => {
+    appConfig.value = { ...appConfig.value, ...patch }
   }
 
   const resetAppConfig = () => {
     appConfig.value = cloneJson(defaultAppSettings)
   }
 
-  const updatePrimaryColor = (color: string) => {
-    appConfig.value = { ...appConfig.value, primary: color, blackAsPrimary: false }
-  }
-  const updateBlackAsPrimary = (value: boolean) => {
-    appConfig.value = { ...appConfig.value, blackAsPrimary: value }
-  }
-  const updateNeutralColor = (color: string) => {
-    appConfig.value = { ...appConfig.value, neutral: color }
-  }
-  const updateRadius = (radius: number) => {
-    appConfig.value = { ...appConfig.value, radius }
-  }
-  const updateLocale = (locale: I18nLocale) => {
-    appConfig.value = { ...appConfig.value, locale }
-  }
-  const updateSidebarSide = (side: SidebarProps['side']) => {
-    appConfig.value = { ...appConfig.value, side }
-  }
-  const updateSidebarVariant = (variant: SidebarProps['variant']) => {
-    appConfig.value = { ...appConfig.value, variant }
-  }
+  const updatePrimaryColor = (color: string) => patchAppConfig({ primary: color, blackAsPrimary: false })
+  const updateBlackAsPrimary = (value: boolean) => patchAppConfig({ blackAsPrimary: value })
+  const updateNeutralColor = (color: string) => patchAppConfig({ neutral: color })
+  const updateRadius = (radius: number) => patchAppConfig({ radius })
+  const updateLocale = (locale: I18nLocale) => patchAppConfig({ locale })
+  const updateSidebarSide = (side: SidebarProps['side']) => patchAppConfig({ side })
+  const updateSidebarVariant = (variant: SidebarProps['variant']) => patchAppConfig({ variant })
   // USidebar collapsible mode: offcanvas, icon, none
-  const updateSidebarCollapsible = (collapsible: SidebarProps['collapsible']) => {
-    appConfig.value = { ...appConfig.value, collapsible }
-  }
-  const updateSidebarCollapsed = (collapsed: boolean) => {
-    appConfig.value = { ...appConfig.value, siderCollapsed: collapsed }
-  }
-  const updateLayoutMode = (layoutMode: LayoutMode) => {
-    appConfig.value = { ...appConfig.value, layoutMode }
-  }
-  const updateSemiDarkSidebar = (semiDarkSidebar: boolean) => {
-    appConfig.value = { ...appConfig.value, semiDarkSidebar }
-  }
-  const updateContentWidth = (contentWidth: ContentWidthMode) => {
-    appConfig.value = { ...appConfig.value, contentWidth }
-  }
-  const updateShowBreadcrumb = (showBreadcrumb: boolean) => {
-    appConfig.value = { ...appConfig.value, showBreadcrumb }
-  }
+  const updateSidebarCollapsible = (collapsible: SidebarProps['collapsible']) => patchAppConfig({ collapsible })
+  const updateSidebarCollapsed = (collapsed: boolean) => patchAppConfig({ siderCollapsed: collapsed })
+  const updateLayoutMode = (layoutMode: LayoutMode) => patchAppConfig({ layoutMode })
+  const updateSemiDarkSidebar = (semiDarkSidebar: boolean) => patchAppConfig({ semiDarkSidebar })
+  const updateContentWidth = (contentWidth: ContentWidthMode) => patchAppConfig({ contentWidth })
+  const updateShowBreadcrumb = (showBreadcrumb: boolean) => patchAppConfig({ showBreadcrumb })
   const sidebarCollapsed = computed<boolean>({
     get() {
       return appConfig.value.siderCollapsed ?? false

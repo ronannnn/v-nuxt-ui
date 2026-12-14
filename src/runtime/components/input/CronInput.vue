@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { cronToCn } from '#v/utils/cron'
+import { cronToCn, getNextCronDates } from '#v/utils/cron'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 
 const props = defineProps<{
@@ -49,6 +49,19 @@ const preview = computed(() => {
     message: locale.value === 'en' ? 'Valid 5-field cron expression' : cn
   }
 })
+const nextRuns = computed(() => {
+  if (!preview.value.valid) return []
+  const tag = locale.value === 'en' ? 'en-US' : 'zh-CN'
+  return getNextCronDates(modelValue.value, 5).map(d =>
+    new Intl.DateTimeFormat(tag, {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(d)
+  )
+})
 </script>
 
 <template>
@@ -89,6 +102,19 @@ const preview = computed(() => {
       >
         {{ modelValue }}
       </UBadge>
+    </div>
+    <div
+      v-if="nextRuns.length"
+      class="flex flex-wrap items-center gap-1.5 border-t border-default/70 pt-2.5 text-[11px] text-muted"
+    >
+      <span class="font-medium text-dimmed">{{ text('接下来执行：', 'Next runs:') }}</span>
+      <span
+        v-for="(run, idx) in nextRuns"
+        :key="idx"
+        class="rounded bg-muted/60 px-1.5 py-0.5 font-mono tabular-nums text-default"
+      >
+        {{ run }}
+      </span>
     </div>
   </div>
 </template>

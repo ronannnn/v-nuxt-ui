@@ -10,9 +10,10 @@ export interface FlowPartyOption {
 }
 
 export interface FlowStageBand {
+  id?: string
   name: string
-  x1: number
-  x2: number
+  x1?: number
+  x2?: number
 }
 
 export interface FlowPrereqMeta {
@@ -22,6 +23,7 @@ export interface FlowPrereqMeta {
 
 export interface FlowTimeMarker {
   id: string
+  stageId?: string
   kind: FlowTimeMarkerKind
   level?: 1 | 2
   align?: 'left' | 'right'
@@ -43,6 +45,7 @@ export interface FlowLaneNode {
   id: string
   lane: string
   laneName?: string
+  stageId?: string
   x?: number
   y?: number
   title: string

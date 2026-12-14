@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { AsyncSelectCombinedValue, VFormFieldAsyncTreeSelectProps } from '#v/types'
-import VAsyncTreeSelect from '#v/components/AsyncTreeSelect.vue'
+import VAsyncTreeSelect from '#v/components/input/AsyncTreeSelect.vue'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<VFormFieldAsyncTreeSelectProps<T>>(), {

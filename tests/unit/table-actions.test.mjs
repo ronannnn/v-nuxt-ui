@@ -18,8 +18,8 @@ registerHooks({
       const withExt = /\.[a-z]+$/i.test(target) ? target : `${target}.ts`
       return nextResolve(new URL(withExt, runtimeRoot).href, context)
     }
-    if (specifier === './tagA' && context.parentURL?.includes('/utils/download/')) {
-      return nextResolve('./tagA.ts', context)
+    if (specifier === './download' && context.parentURL?.includes('/utils/')) {
+      return nextResolve('./download.ts', context)
     }
     if (specifier === './csv' && context.parentURL?.includes('/infra/')) {
       return nextResolve('../utils/csv.ts', context)

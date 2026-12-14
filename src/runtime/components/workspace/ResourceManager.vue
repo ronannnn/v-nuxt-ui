@@ -14,15 +14,19 @@ import { useInfraForm } from '#v/infra/useInfraForm'
 import type { ResourceCardSlots, ResourceCardView, ResourceTableLayout, VFormFieldProps } from '#v/types'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { useToast } from '#imports'
-import ResourceTable from './table/ResourceTable.vue'
-import Form from './form/index.vue'
-import DetailDrawer from './DetailDrawer.vue'
-import type { DescriptionItem } from './DescriptionList.vue'
-import RowHistoryDrawer from './RowHistoryDrawer.vue'
-import VersionConflictDialog from './VersionConflictDialog.vue'
-import ImportModal, { type ImportColumnDef } from './ImportModal.vue'
+import ResourceTable from '#v/components/table/ResourceTable.vue'
+import Form from '#v/components/form/index.vue'
+import DetailDrawer from '#v/components/feedback/DetailDrawer.vue'
+import type { DescriptionItem } from '#v/components/data/DescriptionList.vue'
+import RowHistoryDrawer from '#v/components/feedback/RowHistoryDrawer.vue'
+import VersionConflictDialog from '#v/components/feedback/VersionConflictDialog.vue'
+import ImportModal, { type ImportColumnDef } from '#v/components/files/ImportModal.vue'
 
 defineSlots<ResourceCardSlots<T>>()
+
+const emit = defineEmits<{
+  loaded: [permission: ResourcePermission]
+}>()
 
 const props = defineProps<{
   source: QuerySource<T> & {
@@ -55,6 +59,9 @@ const props = defineProps<{
   bulkExpand?: boolean
   tree?: boolean
   paginationMode?: 'offset' | 'cursor'
+  rowDblclickAction?: 'detail' | 'edit' | 'expand'
+  historyPageSize?: number
+  formatHistoryValue?: (field: string, value: unknown) => string
   rowMenuItems?: (row: T) => DropdownMenuItem[] | DropdownMenuItem[][]
   bulkMenuItems?: (rows: T[]) => DropdownMenuItem[] | DropdownMenuItem[][]
   displayFnInDeleteModal?: (row: T) => string | undefined
@@ -79,7 +86,7 @@ const historyLoadingMore = ref(false)
 const historyHasMore = ref(false)
 const historyTotal = ref<number>()
 const historyPage = ref(1)
-const historyPageSize = 10
+const historyPageSize = computed(() => props.historyPageSize ?? 10)
 const historyOperation = ref<'create' | 'update' | 'delete'>()
 const historySearch = ref<string>()
 const historyError = ref('')
@@ -183,7 +190,7 @@ async function fetchHistoryPage(row: T, pageNum: number, append: boolean) {
     const res = await props.auditSource.rowHistory({
       tableName: props.resourceName,
       rowId: id,
-      page: { mode: 'offset', number: pageNum, size: historyPageSize },
+      page: { mode: 'offset', number: pageNum, size: historyPageSize.value },
       operation: historyOperation.value,
       search: historySearch.value
     }, controller.signal)
@@ -286,6 +293,7 @@ defineExpose({
       :bulk-expand="bulkExpand"
       :tree="tree"
       :show-history="Boolean(auditSource && resourceName)"
+      :row-dblclick-action="rowDblclickAction"
       :pagination-mode="paginationMode"
       :row-menu-items="mergedRowMenuItems"
       :bulk-menu-items="bulkMenuItems"
@@ -294,10 +302,10 @@ defineExpose({
       @edit="openEdit"
       @detail="openDetail"
       @history="openHistory"
-      @loaded="grants = $event"
+      @loaded="p => { grants = p; emit('loaded', p) }"
     >
       <template
-        v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end'].includes(name))"
+        v-for="name in Object.keys($slots).filter(name => !['expanded', 'toolbar-start', 'toolbar-end', 'quick-filters'].includes(name))"
         :key="name"
         #[name]="slotProps"
       >
@@ -308,6 +316,9 @@ defineExpose({
       </template>
       <template v-if="$slots['toolbar-end']" #toolbar-end="slotProps">
         <slot name="toolbar-end" v-bind="slotProps || {}" />
+      </template>
+      <template v-if="$slots['quick-filters']" #quick-filters>
+        <slot name="quick-filters" />
       </template>
       <template v-if="$slots.expanded" #expanded="{ row }">
         <slot name="expanded" :row="row" />
@@ -399,6 +410,7 @@ defineExpose({
       :total="historyTotal"
       :error="historyError"
       :field-labels="fieldLabels"
+      :format-value="formatHistoryValue"
       @load-more="loadMoreHistory"
       @query-change="onHistoryQueryChange"
       @refresh="refreshHistory"

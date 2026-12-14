@@ -2,7 +2,7 @@
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { useTemplateRef } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 const props = defineProps<{
   title: string

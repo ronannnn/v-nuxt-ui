@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { querySidebarItemActive, querySidebarItemCardIdle } from '#v/constants/table'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 const props = defineProps<{ names: string[], activeName?: string }>()
 const emit = defineEmits<{ load: [name: string], remove: [name: string] }>()

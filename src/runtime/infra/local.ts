@@ -88,26 +88,33 @@ export function matchesFilter(
   }
 }
 
-/** Wraps reactive in-memory rows as a read-only QuerySource for VResourceTable and VResourceList. */
+function filterAndSortRows<Row extends Record<string, any>>(rows: Row[], req: QueryRequest): Row[] {
+  const filtered = [...rows].filter(row => matchesFilter(row, req.filter))
+  if (req.sort?.length) {
+    filtered.sort((a, b) => {
+      for (const item of req.sort!) {
+        const left = a[item.field]
+        const right = b[item.field]
+        if (left === right) continue
+        if (left == null) return item.direction === 'desc' ? 1 : -1
+        if (right == null) return item.direction === 'desc' ? -1 : 1
+        return (left < right ? -1 : 1) * (item.direction === 'desc' ? -1 : 1)
+      }
+      return 0
+    })
+  }
+  return filtered
+}
+
+/** Wraps reactive in-memory rows as a QuerySource with export support for VResourceTable and VResourceList. */
 export function createLocalQuerySource<Row extends Record<string, any>>(
   options: LocalQuerySourceOptions<Row>
-): QuerySource<Row> {
+): QuerySource<Row> & {
+  exportAll: (req: QueryRequest, onItem: (item: Row) => void, signal?: AbortSignal) => Promise<number>
+} {
   return {
     async query(req: QueryRequest) {
-      const filtered = [...toValue(options.rows)].filter(row => matchesFilter(row, req.filter))
-      if (req.sort?.length) {
-        filtered.sort((a, b) => {
-          for (const item of req.sort!) {
-            const left = a[item.field]
-            const right = b[item.field]
-            if (left === right) continue
-            if (left == null) return item.direction === 'desc' ? 1 : -1
-            if (right == null) return item.direction === 'desc' ? -1 : 1
-            return (left < right ? -1 : 1) * (item.direction === 'desc' ? -1 : 1)
-          }
-          return 0
-        })
-      }
+      const filtered = filterAndSortRows(toValue(options.rows), req)
       const number = req.page?.mode === 'cursor' ? 1 : Math.max(1, req.page?.number ?? 1)
       const size = Math.max(1, req.page?.size ?? 20)
       const start = (number - 1) * size
@@ -121,6 +128,14 @@ export function createLocalQuerySource<Row extends Record<string, any>>(
           number
         }
       }
+    },
+    async exportAll(req: QueryRequest, onItem: (item: Row) => void, signal?: AbortSignal): Promise<number> {
+      const list = filterAndSortRows(toValue(options.rows), req)
+      for (const row of list) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+        onItem(row)
+      }
+      return list.length
     },
     async metadata(): Promise<QueryMetadata> {
       return {

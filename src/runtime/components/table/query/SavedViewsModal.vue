@@ -4,7 +4,7 @@ import type { ResourceTableLayout } from '#v/types'
 import type { SavedTableView } from '#v/composables/table/useResourceTableQueryPreferences'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import { querySidebarItemActive, querySidebarItemIdle } from '#v/constants/table'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 import type { FilterChoice } from './filter/filterConditions'
 import SavedViewPreview from './SavedViewPreview.vue'
 

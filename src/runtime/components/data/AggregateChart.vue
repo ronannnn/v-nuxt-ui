@@ -4,7 +4,7 @@ import type { AggregateSource } from '#v/infra/useResourceAggregate'
 import { useResourceAggregate } from '#v/infra/useResourceAggregate'
 import type { Filter, Metric, Sort, TimeBucket } from '#v/infra/contracts'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import AnalyticsPanel from './dashboard/AnalyticsPanel.vue'
+import AnalyticsPanel from '#v/components/dashboard/AnalyticsPanel.vue'
 
 const props = withDefaults(defineProps<{
   source: AggregateSource<T>

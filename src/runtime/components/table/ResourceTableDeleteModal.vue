@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
-import ScrollArea from '#v/components/ScrollArea.vue'
+import ScrollArea from '#v/components/common/ScrollArea.vue'
 
 const props = defineProps<{
   records: { id: number, label?: string }[]

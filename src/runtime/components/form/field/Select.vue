@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
 import type { VFormFieldSelectProps } from '#v/types'
-import VSelect from '#v/components/Select.vue'
+import VSelect from '#v/components/input/Select.vue'
 
 const props = defineProps<VFormFieldSelectProps<T>>()
 const { text } = useLibraryLocale()

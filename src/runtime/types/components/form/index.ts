@@ -30,6 +30,7 @@ export type SaveModalFormTemplateProps<T> = {
   onUpdateModelValue?: (newVal: Partial<T>) => void
   rowKey?: keyof T
   fullscreen?: ModalProps['fullscreen']
+  presentation?: 'modal' | 'slideover'
 }
 
 export type SaveModalFormTemplatePropsWithApi<T> = {
@@ -40,4 +41,4 @@ export type SaveModalFormTemplatePropsWithApi<T> = {
   rowKey?: keyof T
   versionKey?: keyof T
   onSave: (model: T) => void | Promise<void>
-} & Pick<SaveModalFormTemplateProps<T>, 'title' | 'description' | 'fields' | 'onClose' | 'modelValue' | 'onUpdateModelValue' | 'fullscreen'>
+} & Pick<SaveModalFormTemplateProps<T>, 'title' | 'description' | 'fields' | 'onClose' | 'modelValue' | 'onUpdateModelValue' | 'fullscreen' | 'presentation'>

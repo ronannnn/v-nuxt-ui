@@ -9,7 +9,7 @@ import { focusElement } from '#v/utils/focus'
 import { isEmptyString } from '#v/utils/string'
 import type { SelectFocusOptions, AsyncSelectCombinedValue, AsyncSelectValue, VAsyncSelectProps } from '#v/types'
 import { useOverlay } from '#imports'
-import TruncateTooltip from '#v/components/TruncateTooltip.vue'
+import TruncateTooltip from '#v/components/common/TruncateTooltip.vue'
 
 const { text: translate } = useLibraryLocale()
 
