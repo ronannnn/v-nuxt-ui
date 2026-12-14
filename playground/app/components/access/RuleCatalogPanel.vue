@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { createReusableTemplate } from '@vueuse/core'
-import type { ContentNavigationItem } from '@nuxt/content'
 import type { NavigationMenuItem, SplitterItem } from '@nuxt/ui'
 import USplitter from '@nuxt/ui/components/Splitter.vue'
+import { apiTouchesTable, type AccessContext } from '../../../shared/access'
 import {
-  apiTouchesTable,
-  type AccessComponent,
-  type AccessContext,
-  type AccessMenuTreeNode
-} from '../../../shared/access'
+  type AccessBadgeColor as BadgeColor,
+  type AccessMenuTreeItem as MenuTreeItem,
+  highlightParts,
+  methodColor,
+  useAccessMenuTree,
+  useAccessTableCatalog
+} from '../../composables/useAccessCatalogHelpers'
 
 type CatalogCategory = 'data' | 'menu' | 'role'
-type BadgeColor = 'neutral' | 'primary' | 'success' | 'info' | 'warning' | 'error'
 
 interface RuleRowProps {
   tag: string
@@ -24,12 +25,6 @@ interface RuleRowProps {
   statusVariant?: 'outline' | 'subtle'
   actions?: string[]
   icon?: string
-}
-
-interface MenuTreeItem {
-  node: AccessMenuTreeNode
-  components: AccessComponent[]
-  children: MenuTreeItem[]
 }
 
 const props = defineProps<{
@@ -62,30 +57,46 @@ function resetCatalogSplit() {
   catalogSplitter.value?.panelsRef[0]?.resize(22)
 }
 
-function highlightParts(value: string, query: string): Array<{ text: string, match: boolean }> {
-  const needle = query.trim()
-  if (!needle || !value) return [{ text: value, match: false }]
-  const lowerValue = value.toLowerCase()
-  const lowerNeedle = needle.toLowerCase()
-  const parts: Array<{ text: string, match: boolean }> = []
-  let cursor = 0
-  let idx = lowerValue.indexOf(lowerNeedle, cursor)
-  while (idx !== -1) {
-    if (idx > cursor) parts.push({ text: value.slice(cursor, idx), match: false })
-    parts.push({ text: value.slice(idx, idx + needle.length), match: true })
-    cursor = idx + needle.length
-    idx = lowerValue.indexOf(lowerNeedle, cursor)
-  }
-  if (cursor < value.length) parts.push({ text: value.slice(cursor), match: false })
-  return parts
-}
-
 const category = ref<CatalogCategory>('data')
-const selectedTableId = ref<number>(props.context.catalogue.tables[0]?.id ?? 1)
-const tableSearch = ref('')
 const tableSearchInput = useTemplateRef('tableSearchInput')
-const menuSearch = ref('')
 const delegationSearch = ref('')
+
+const {
+  selectedTableId,
+  tableSearch,
+  activeTable,
+  tableContentNav,
+  tableSelectItems,
+  tableLabelById,
+  standaloneApis,
+  multiTableApis
+} = useAccessTableCatalog({
+  tables: computed(() => props.context.catalogue.tables),
+  apis: computed(() => props.context.catalogue.apis),
+  initialSelectedId: props.context.catalogue.tables[0]?.id ?? 1,
+  getTableNavExtra: tbl => ({ tableKey: tbl.key }),
+  getSpecialNavExtra: id => ({ tableKey: id === -1 ? 'standalone' : 'multi-table' })
+})
+
+const {
+  menuSearch,
+  expandedMenuIds,
+  isMenuSearching,
+  collectExpandableMenuIds,
+  orphanComponents,
+  menuExpandMeta,
+  filteredMenuTree,
+  toggleMenuExpand,
+  expandComponentsOnly,
+  collapseComponentsOnly,
+  expandAllMenus,
+  collapseAllMenus
+} = useAccessMenuTree({
+  menuTree: computed(() => props.context.catalogue.menuTree ?? []),
+  menus: computed(() => props.context.catalogue.menus),
+  components: computed(() => props.context.catalogue.components)
+})
+expandedMenuIds.value = collectExpandableMenuIds(props.context.catalogue.menuTree ?? [])
 
 defineShortcuts({
   '/': {
@@ -97,22 +108,6 @@ defineShortcuts({
     }
   }
 })
-
-function collectExpandableMenuIds(nodes: AccessMenuTreeNode[]): number[] {
-  const ids: number[] = []
-  const walk = (list: AccessMenuTreeNode[]) => {
-    for (const node of list) {
-      const hasSub = Boolean(node.children?.length)
-        || props.context.catalogue.components.some(c => c.menuKey === node.path || c.menuKey === node.key)
-      if (hasSub) ids.push(node.id)
-      if (node.children?.length) walk(node.children)
-    }
-  }
-  walk(nodes)
-  return ids
-}
-
-const expandedMenuIds = ref<number[]>(collectExpandableMenuIds(props.context.catalogue.menuTree ?? []))
 
 const categoryNavItems = computed<NavigationMenuItem[]>(() => [
   {
@@ -141,98 +136,6 @@ const categoryNavItems = computed<NavigationMenuItem[]>(() => [
   }
 ])
 
-const filteredTables = computed(() => {
-  const q = tableSearch.value.trim().toLowerCase()
-  if (!q) return props.context.catalogue.tables
-  return props.context.catalogue.tables.filter(t => t.label.toLowerCase().includes(q) || t.key.toLowerCase().includes(q))
-})
-
-const systemTableKeys = new Set(['users', 'departments', 'roles', 'policies', 'policy-bindings'])
-
-const tableGroups = computed(() => {
-  const list = filteredTables.value
-  return [
-    {
-      key: 'system',
-      label: text('系统与组织', 'System & org'),
-      items: list.filter(t => systemTableKeys.has(t.key))
-    },
-    {
-      key: 'business',
-      label: text('业务与审计', 'Business & audit'),
-      items: list.filter(t => !systemTableKeys.has(t.key))
-    }
-  ].filter(g => g.items.length > 0)
-})
-
-const activeTable = computed(() =>
-  selectedTableId.value > 0
-    ? (props.context.catalogue.tables.find(t => t.id === selectedTableId.value) ?? props.context.catalogue.tables[0])
-    : undefined
-)
-
-const specialApiGroups = computed(() => {
-  const q = tableSearch.value.trim().toLowerCase()
-  const items = [
-    { id: -1, title: text('通用独立接口', 'Standalone APIs'), tableKey: 'standalone' },
-    { id: -2, title: text('跨资源聚合接口', 'Multi-table APIs'), tableKey: 'multi-table' }
-  ]
-  if (!q) return items
-  return items.filter(item => item.title.toLowerCase().includes(q) || item.tableKey.includes(q))
-})
-
-const tableContentNav = computed<ContentNavigationItem[]>(() => [
-  ...tableGroups.value.map(group => ({
-    title: group.label,
-    path: `group-${group.key}`,
-    defaultOpen: true,
-    children: group.items.map(tbl => ({
-      title: tbl.label,
-      path: '',
-      tableKey: tbl.key,
-      active: selectedTableId.value === tbl.id,
-      onClick: () => {
-        selectedTableId.value = tbl.id
-      }
-    }))
-  })),
-  ...(specialApiGroups.value.length
-    ? [{
-        title: text('接口专项', 'API directory'),
-        path: 'group-api-directory',
-        defaultOpen: true,
-        children: specialApiGroups.value.map(item => ({
-          title: item.title,
-          path: '',
-          tableKey: item.tableKey,
-          active: selectedTableId.value === item.id,
-          onClick: () => {
-            selectedTableId.value = item.id
-          }
-        }))
-      }]
-    : [])
-])
-
-const tableSelectItems = computed(() => [
-  ...props.context.catalogue.tables.map(t => ({
-    label: `${t.label} (${t.key})`,
-    value: t.id
-  })),
-  { label: text('通用独立接口 (standalone)', 'Standalone APIs'), value: -1 },
-  { label: text('跨资源聚合接口 (multi-table)', 'Multi-table APIs'), value: -2 }
-])
-
-const tableLabelById = computed(() => new Map(props.context.catalogue.tables.map(t => [t.id, t.label])))
-
-const standaloneApis = computed(() =>
-  props.context.catalogue.apis.filter(a => a.tableIds.length === 0)
-)
-
-const multiTableApis = computed(() =>
-  props.context.catalogue.apis.filter(a => a.tableIds.length > 1)
-)
-
 const tableApis = computed(() => {
   const tid = activeTable.value?.id
   if (!tid) return []
@@ -240,25 +143,6 @@ const tableApis = computed(() => {
 })
 
 const tableFields = computed(() => activeTable.value?.fields ?? [])
-
-function componentsForMenu(node: AccessMenuTreeNode): AccessComponent[] {
-  const q = menuSearch.value.trim().toLowerCase()
-  return props.context.catalogue.components.filter((c) => {
-    if (c.menuKey !== node.path && c.menuKey !== node.key) return false
-    if (!q) return true
-    return c.label.toLowerCase().includes(q) || c.key.toLowerCase().includes(q) || c.kind.toLowerCase().includes(q)
-  })
-}
-
-const orphanComponents = computed(() => {
-  const menuKeys = new Set(props.context.catalogue.menus.flatMap(m => [m.path, m.key]))
-  const q = menuSearch.value.trim().toLowerCase()
-  return props.context.catalogue.components.filter((c) => {
-    if (c.menuKey && menuKeys.has(c.menuKey)) return false
-    if (!q) return true
-    return c.label.toLowerCase().includes(q) || c.key.toLowerCase().includes(q)
-  })
-})
 
 const filteredRoles = computed(() => {
   const q = delegationSearch.value.trim().toLowerCase()
@@ -269,110 +153,6 @@ const filteredDepartments = computed(() => {
   const q = delegationSearch.value.trim().toLowerCase()
   return props.context.departments.filter(d => !q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q))
 })
-
-const isMenuSearching = computed(() => Boolean(menuSearch.value.trim()))
-
-const menuExpandMeta = computed(() => {
-  const expandedSet = new Set(expandedMenuIds.value)
-  const allExpandableIds: number[] = []
-  const leafComponentMenuIds = new Set<number>()
-  const componentBranchSet = new Set<number>()
-  let hasVisibleExpandedComponent = false
-  let hasVisibleExpandedAny = false
-
-  const walk = (list: AccessMenuTreeNode[], ancestors: number[], ancestorsExpanded: boolean) => {
-    for (const node of list) {
-      const hasChildren = Boolean(node.children?.length)
-      const hasComponents = props.context.catalogue.components.some(c => c.menuKey === node.path || c.menuKey === node.key)
-      const isExpandable = hasChildren || hasComponents
-      const isExpanded = expandedSet.has(node.id)
-      const nextAncestors = [...ancestors, node.id]
-
-      if (isExpandable) {
-        allExpandableIds.push(node.id)
-        if (ancestorsExpanded && isExpanded) {
-          hasVisibleExpandedAny = true
-        }
-      }
-
-      if (hasComponents) {
-        for (const id of nextAncestors) componentBranchSet.add(id)
-        if (!hasChildren) {
-          leafComponentMenuIds.add(node.id)
-          if (ancestorsExpanded && isExpanded) {
-            hasVisibleExpandedComponent = true
-          }
-        }
-      }
-
-      if (hasChildren) {
-        walk(node.children!, nextAncestors, ancestorsExpanded && isExpanded)
-      }
-    }
-  }
-
-  walk(props.context.catalogue.menuTree ?? [], [], true)
-  const componentBranchIds = [...componentBranchSet]
-  return {
-    allExpandableIds,
-    leafComponentMenuIds,
-    componentBranchIds,
-    hasVisibleExpandedComponent,
-    hasVisibleExpandedAny,
-    allExpanded: allExpandableIds.length > 0 && allExpandableIds.every(id => expandedSet.has(id)),
-    allComponentsExpanded: componentBranchIds.length > 0 && componentBranchIds.every(id => expandedSet.has(id))
-  }
-})
-
-function toggleMenuExpand(id: number) {
-  if (expandedMenuIds.value.includes(id)) expandedMenuIds.value = expandedMenuIds.value.filter(x => x !== id)
-  else expandedMenuIds.value = [...expandedMenuIds.value, id]
-}
-
-function expandComponentsOnly() {
-  expandedMenuIds.value = [...new Set([...expandedMenuIds.value, ...menuExpandMeta.value.componentBranchIds])]
-}
-
-function collapseComponentsOnly() {
-  const leafIds = menuExpandMeta.value.leafComponentMenuIds
-  expandedMenuIds.value = expandedMenuIds.value.filter(id => !leafIds.has(id))
-}
-
-function expandAllMenus() {
-  expandedMenuIds.value = [...menuExpandMeta.value.allExpandableIds]
-}
-
-function collapseAllMenus() {
-  expandedMenuIds.value = []
-}
-
-const filteredMenuTree = computed<MenuTreeItem[]>(() => {
-  const q = menuSearch.value.trim().toLowerCase()
-  const build = (nodes: AccessMenuTreeNode[]): MenuTreeItem[] => {
-    const out: MenuTreeItem[] = []
-    for (const node of nodes) {
-      const children = build(node.children ?? [])
-      const comps = componentsForMenu(node)
-      const matchesSelf = !q
-        || node.name.toLowerCase().includes(q)
-        || node.path.toLowerCase().includes(q)
-        || node.key.toLowerCase().includes(q)
-      if (matchesSelf || children.length > 0 || comps.length > 0) {
-        out.push({ node, components: comps, children })
-      }
-    }
-    return out
-  }
-  return build(props.context.catalogue.menuTree ?? [])
-})
-
-function methodColor(method: string): BadgeColor {
-  if (method === 'GET') return 'info'
-  if (method === 'POST') return 'success'
-  if (method === 'PUT' || method === 'PATCH') return 'warning'
-  if (method === 'DELETE') return 'error'
-  return 'neutral'
-}
 </script>
 
 <template>

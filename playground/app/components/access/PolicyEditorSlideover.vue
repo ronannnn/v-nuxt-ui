@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { createReusableTemplate } from '@vueuse/core'
-import type { ContentNavigationItem } from '@nuxt/content'
+import {
+  methodColor,
+  useAccessMenuTree,
+  useAccessTableCatalog
+} from '../../composables/useAccessCatalogHelpers'
 import {
   apiTouchesTable,
   type AccessComponent,
@@ -13,6 +17,7 @@ import {
   type AccessRuleLayer
 } from '../../../shared/access'
 import RowConditionBuilder from './RowConditionBuilder.vue'
+import PolicyDelegationPanel from './policy-editor/PolicyDelegationPanel.vue'
 
 type PickerTab = 'data' | 'menu' | 'role'
 type CheckState = boolean | 'indeterminate'
@@ -58,11 +63,49 @@ const [DefineMenuCheckNode, ReuseMenuCheckNode] = createReusableTemplate<{
 }>()
 
 const pickerTab = ref<PickerTab>('data')
-const selectedTableId = ref<number>(1)
-const expandedMenuIds = ref<number[]>([])
-const tableSearch = ref('')
 const tableSearchInput = useTemplateRef('tableSearchInput')
-const menuSearch = ref('')
+
+const {
+  selectedTableId,
+  tableSearch,
+  activeTable,
+  tableContentNav,
+  tableSelectItems,
+  tableLabelById,
+  standaloneApis,
+  multiTableApis
+} = useAccessTableCatalog({
+  tables: computed(() => props.context?.catalogue.tables ?? []),
+  apis: computed(() => props.context?.catalogue.apis ?? []),
+  specialApiMatch: (title, _key, q) => title.toLowerCase().includes(q),
+  getTableNavExtra: tbl => ({ ruleCount: tableRuleCount(tbl.id) }),
+  getSpecialNavExtra: id => ({
+    ruleCount: (props.context?.catalogue.apis ?? [])
+      .filter(a => (id === -1 ? a.tableIds.length === 0 : a.tableIds.length > 1) && hasRule('api', a.id, 'invoke'))
+      .length
+  })
+})
+
+const {
+  menuSearch,
+  expandedMenuIds,
+  isMenuSearching,
+  collectExpandableMenuIds,
+  componentsForMenu,
+  orphanComponents,
+  menuExpandMeta,
+  filteredMenuTree,
+  toggleMenuExpand,
+  expandComponentsOnly,
+  collapseComponentsOnly,
+  expandAllMenus,
+  collapseAllMenus
+} = useAccessMenuTree({
+  menuTree: computed(() => props.context?.catalogue.menuTree ?? []),
+  menus: computed(() => props.context?.catalogue.menus ?? []),
+  components: computed(() => props.context?.catalogue.components ?? []),
+  searchMatchMode: 'query-or-parent'
+})
 
 defineShortcuts({
   '/': {
@@ -82,7 +125,6 @@ const deleteRowModeMap = ref<Record<number, DeleteRowMode>>({})
 
 const tableActions = ['view', 'create', 'edit', 'delete', 'export'] as const
 const columnActions = ['edit', 'create', 'view'] as const
-const systemTableKeys = new Set(['users', 'departments', 'roles', 'policies', 'policy-bindings'])
 const systemReadonlyFields = new Set(['id', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
 
 function columnActionLabel(act: typeof columnActions[number]) {
@@ -91,106 +133,7 @@ function columnActionLabel(act: typeof columnActions[number]) {
   return text('可查看', 'View')
 }
 
-function collectExpandableMenuIds(nodes: AccessMenuTreeNode[]): number[] {
-  const ids: number[] = []
-  const walk = (list: AccessMenuTreeNode[]) => {
-    for (const node of list) {
-      const hasSub = Boolean(node.children?.length) || componentsForMenu(node).length > 0
-      if (hasSub) ids.push(node.id)
-      if (node.children?.length) walk(node.children)
-    }
-  }
-  walk(nodes)
-  return ids
-}
-
-const isMenuSearching = computed(() => Boolean(menuSearch.value.trim()))
-
-const menuExpandMeta = computed(() => {
-  const expandedSet = new Set(expandedMenuIds.value)
-  const allExpandableIds: number[] = []
-  const leafComponentMenuIds = new Set<number>()
-  const componentBranchSet = new Set<number>()
-  let hasVisibleExpandedComponent = false
-  let hasVisibleExpandedAny = false
-
-  const walk = (list: AccessMenuTreeNode[], ancestors: number[], ancestorsExpanded: boolean) => {
-    for (const node of list) {
-      const hasChildren = Boolean(node.children?.length)
-      const hasComponents = componentsForMenu(node).length > 0
-      const isExpandable = hasChildren || hasComponents
-      const isExpanded = expandedSet.has(node.id)
-      const nextAncestors = [...ancestors, node.id]
-
-      if (isExpandable) {
-        allExpandableIds.push(node.id)
-        if (ancestorsExpanded && isExpanded) {
-          hasVisibleExpandedAny = true
-        }
-      }
-
-      if (hasComponents) {
-        for (const id of nextAncestors) componentBranchSet.add(id)
-        if (!hasChildren) {
-          leafComponentMenuIds.add(node.id)
-          if (ancestorsExpanded && isExpanded) {
-            hasVisibleExpandedComponent = true
-          }
-        }
-      }
-
-      if (hasChildren) {
-        walk(node.children!, nextAncestors, ancestorsExpanded && isExpanded)
-      }
-    }
-  }
-
-  walk(menuTree.value, [], true)
-  const componentBranchIds = [...componentBranchSet]
-  return {
-    allExpandableIds,
-    leafComponentMenuIds,
-    componentBranchIds,
-    hasVisibleExpandedComponent,
-    hasVisibleExpandedAny,
-    allExpanded: allExpandableIds.length > 0 && allExpandableIds.every(id => expandedSet.has(id)),
-    allComponentsExpanded: componentBranchIds.length > 0 && componentBranchIds.every(id => expandedSet.has(id))
-  }
-})
-
-function toggleMenuExpand(id: number) {
-  if (expandedMenuIds.value.includes(id)) expandedMenuIds.value = expandedMenuIds.value.filter(x => x !== id)
-  else expandedMenuIds.value = [...expandedMenuIds.value, id]
-}
-
-function expandComponentsOnly() {
-  expandedMenuIds.value = [...new Set([...expandedMenuIds.value, ...menuExpandMeta.value.componentBranchIds])]
-}
-
-function collapseComponentsOnly() {
-  const leafIds = menuExpandMeta.value.leafComponentMenuIds
-  expandedMenuIds.value = expandedMenuIds.value.filter(id => !leafIds.has(id))
-}
-
-function expandAllMenus() {
-  expandedMenuIds.value = [...menuExpandMeta.value.allExpandableIds]
-}
-
-function collapseAllMenus() {
-  expandedMenuIds.value = []
-}
-
 const tables = computed(() => props.context?.catalogue.tables ?? [])
-const filteredTables = computed(() => {
-  const q = tableSearch.value.trim().toLowerCase()
-  if (!q) return tables.value
-  return tables.value.filter(t => t.label.toLowerCase().includes(q) || t.key.toLowerCase().includes(q))
-})
-const activeTable = computed(() =>
-  selectedTableId.value > 0
-    ? (tables.value.find(t => t.id === selectedTableId.value) ?? tables.value[0])
-    : undefined
-)
 
 function detectColumnMode(tableId: number): ColumnMode {
   const tbl = tables.value.find(t => t.id === tableId)
@@ -266,105 +209,6 @@ const activeColumnMode = computed<ColumnMode>(() => {
   return columnModeMap.value[tid] ?? detectColumnMode(tid)
 })
 
-const tableGroups = computed(() => [
-  {
-    key: 'system',
-    label: text('系统与组织', 'System & org'),
-    items: filteredTables.value.filter(t => systemTableKeys.has(t.key))
-  },
-  {
-    key: 'business',
-    label: text('业务与审计', 'Business & audit'),
-    items: filteredTables.value.filter(t => !systemTableKeys.has(t.key))
-  }
-].filter(g => g.items.length > 0))
-
-const specialApiNavItems = computed(() => {
-  const q = tableSearch.value.trim().toLowerCase()
-  const standaloneCount = (props.context?.catalogue.apis ?? [])
-    .filter(a => a.tableIds.length === 0 && hasRule('api', a.id, 'invoke'))
-    .length
-  const multiCount = (props.context?.catalogue.apis ?? [])
-    .filter(a => a.tableIds.length > 1 && hasRule('api', a.id, 'invoke'))
-    .length
-  const items = [
-    { id: -1, title: text('通用独立接口', 'Standalone APIs'), ruleCount: standaloneCount },
-    { id: -2, title: text('跨资源聚合接口', 'Multi-table APIs'), ruleCount: multiCount }
-  ]
-  if (!q) return items
-  return items.filter(item => item.title.toLowerCase().includes(q))
-})
-
-const tableContentNav = computed<ContentNavigationItem[]>(() => [
-  ...tableGroups.value.map(group => ({
-    title: group.label,
-    path: `group-${group.key}`,
-    defaultOpen: true,
-    children: group.items.map(tbl => ({
-      title: tbl.label,
-      path: '',
-      ruleCount: tableRuleCount(tbl.id),
-      active: selectedTableId.value === tbl.id,
-      onClick: () => {
-        selectedTableId.value = tbl.id
-      }
-    }))
-  })),
-  ...(specialApiNavItems.value.length
-    ? [{
-        title: text('接口专项', 'API directory'),
-        path: 'group-api-directory',
-        defaultOpen: true,
-        children: specialApiNavItems.value.map(item => ({
-          title: item.title,
-          path: '',
-          ruleCount: item.ruleCount,
-          active: selectedTableId.value === item.id,
-          onClick: () => {
-            selectedTableId.value = item.id
-          }
-        }))
-      }]
-    : [])
-])
-
-const roleSearch = ref('')
-const deptDelegationSearch = ref('')
-const userDelegationPick = ref<number | undefined>(undefined)
-
-const filteredRoles = computed(() => {
-  const q = roleSearch.value.trim().toLowerCase()
-  const list = props.context?.roles ?? []
-  if (!q) return list
-  return list.filter(r => r.name.toLowerCase().includes(q))
-})
-
-const filteredDepartments = computed(() => {
-  const q = deptDelegationSearch.value.trim().toLowerCase()
-  const list = props.context?.departments ?? []
-  if (!q) return list
-  return list.filter(d => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q))
-})
-
-const tableSelectItems = computed(() => [
-  ...tables.value.map(t => ({
-    label: `${t.label} (${t.key})`,
-    value: t.id
-  })),
-  { label: text('通用独立接口 (standalone)', 'Standalone APIs'), value: -1 },
-  { label: text('跨资源聚合接口 (multi-table)', 'Multi-table APIs'), value: -2 }
-])
-
-const tableLabelById = computed(() => new Map(tables.value.map(t => [t.id, t.label])))
-
-const standaloneApis = computed(() =>
-  (props.context?.catalogue.apis ?? []).filter(a => a.tableIds.length === 0)
-)
-
-const multiTableApis = computed(() =>
-  (props.context?.catalogue.apis ?? []).filter(a => a.tableIds.length > 1)
-)
-
 function setSpecialApisPreset(apis: AccessContext['catalogue']['apis'], enabled: boolean) {
   if (!props.canSave) return
   for (const api of apis) setRule('api', api.id, 'invoke', enabled)
@@ -379,50 +223,6 @@ const activeTableApis = computed(() => {
 const activeTableApiCount = computed(() =>
   activeTableApis.value.filter(a => hasRule('api', a.id, 'invoke')).length
 )
-
-const menuTree = computed(() => props.context?.catalogue.menuTree ?? [])
-
-function componentsForMenu(node: AccessMenuTreeNode): AccessComponent[] {
-  return (props.context?.catalogue.components ?? []).filter(c => c.menuKey === node.path || c.menuKey === node.key)
-}
-
-const orphanComponents = computed(() => {
-  const menuKeys = new Set((props.context?.catalogue.menus ?? []).flatMap(m => [m.path, m.key]))
-  return (props.context?.catalogue.components ?? []).filter(c => !c.menuKey || !menuKeys.has(c.menuKey))
-})
-
-interface FilteredMenuNode {
-  node: AccessMenuTreeNode
-  components: AccessComponent[]
-  children: FilteredMenuNode[]
-}
-
-const filteredMenuTree = computed<FilteredMenuNode[]>(() => {
-  const q = menuSearch.value.trim().toLowerCase()
-  const build = (nodes: AccessMenuTreeNode[]): FilteredMenuNode[] => {
-    const out: FilteredMenuNode[] = []
-    for (const node of nodes) {
-      const children = build(node.children ?? [])
-      const allComps = componentsForMenu(node)
-      const matchesSelf = !q
-        || node.name.toLowerCase().includes(q)
-        || node.path.toLowerCase().includes(q)
-        || node.key.toLowerCase().includes(q)
-      const matchedComps = !q || matchesSelf
-        ? allComps
-        : allComps.filter(c =>
-            c.label.toLowerCase().includes(q)
-            || c.key.toLowerCase().includes(q)
-            || c.kind.toLowerCase().includes(q)
-          )
-      if (matchesSelf || children.length > 0 || matchedComps.length > 0) {
-        out.push({ node, components: matchedComps, children })
-      }
-    }
-    return out
-  }
-  return build(menuTree.value)
-})
 
 const filteredOrphanComponents = computed(() => {
   const q = menuSearch.value.trim().toLowerCase()
@@ -1073,7 +873,7 @@ interface MenuTarget {
 
 function collectSubtreeTargets(node: AccessMenuTreeNode): MenuTarget[] {
   const targets: MenuTarget[] = [{ type: 'menu', id: node.id }]
-  for (const comp of componentsForMenu(node)) {
+  for (const comp of componentsForMenu(node, false)) {
     targets.push({ type: 'component', id: comp.id, tableId: comp.tableId })
   }
   for (const child of node.children ?? []) {
@@ -1138,49 +938,91 @@ const pickerTabs = computed(() => [
   { key: 'role' as const, label: text('授权委派', 'Delegation'), icon: 'i-lucide-user-check', count: categoryCounts.value.role }
 ])
 
-const specificDelegatedUsers = computed(() => {
-  const ids = new Set(
-    draft.value.rules
-      .filter(r => r.resourceType === 'user' && r.resourceId && r.resourceId > 0 && r.action === 'grant' && r.effect === 'allow')
-      .map(r => r.resourceId!)
-  )
-  return (props.context?.users ?? []).filter(u => ids.has(u.id))
+interface RowScopeOpt { val: string, label: string, activeColor?: 'primary' | 'error', disabled?: boolean, tooltip?: string }
+interface RowScopeSec {
+  action: 'view' | 'edit' | 'delete' | 'create'
+  badge: string
+  badgeColor: 'neutral' | 'warning' | 'error' | 'success'
+  title: string
+  sub?: string
+  disabledText?: string
+  value: string
+  rule: AccessPolicyRowRule | undefined
+  showBuilder: boolean
+  hint?: string
+  setChoice: (val: string) => void
+  options: RowScopeOpt[]
+}
+
+const rowScopeRows = computed<RowScopeSec[]>(() => {
+  const tbl = activeTable.value
+  if (!tbl) return []
+  return [
+    {
+      action: 'view',
+      badge: text('查看', 'VIEW'),
+      badgeColor: 'neutral',
+      title: text('查看记录', 'View rows'),
+      sub: hasRule('table', tbl.id, 'export') ? text('含导出', 'incl. export') : '',
+      value: activeViewRowRule.value ? 'partial' : 'all',
+      rule: activeViewRowRule.value,
+      showBuilder: Boolean(activeViewRowRule.value),
+      setChoice: (val: string) => setViewRowScope(val as 'all' | 'partial'),
+      options: [
+        { val: 'all', label: text('全部', 'All') },
+        { val: 'partial', label: text('按条件', 'Filtered') }
+      ]
+    },
+    {
+      action: 'edit',
+      badge: text('编辑', 'EDIT'),
+      badgeColor: 'warning',
+      title: text('编辑记录', 'Edit rows'),
+      disabledText: !canEditActiveTable.value ? text('未开启表级编辑', 'Table Edit off') : '',
+      value: activeEditRowMode.value,
+      rule: activeEditRowRule.value,
+      showBuilder: canEditActiveTable.value && activeEditRowMode.value === 'custom' && Boolean(activeEditRowRule.value),
+      setChoice: (val: string) => setEditRowMode(val as EditRowMode),
+      options: [
+        { val: 'same_as_view', label: text('同查看', 'Same as view') },
+        { val: 'custom', label: text('按条件', 'Filtered') }
+      ]
+    },
+    {
+      action: 'delete',
+      badge: text('删除', 'DEL'),
+      badgeColor: 'error',
+      title: text('删除记录', 'Delete rows'),
+      value: activeDeleteRowChoice.value,
+      rule: activeDeleteRowRule.value,
+      showBuilder: activeDeleteRowChoice.value === 'custom' && Boolean(activeDeleteRowRule.value),
+      setChoice: (val: string) => setDeleteRowChoice(val as DeleteRowChoice),
+      options: [
+        { val: 'disabled', label: text('禁止', 'Off'), activeColor: 'error' },
+        { val: 'same_as_view', label: text('同查看', 'Same as view') },
+        { val: 'same_as_edit', label: text('同编辑', 'Same as edit'), disabled: !canEditActiveTable.value },
+        { val: 'custom', label: text('按条件', 'Filtered') }
+      ]
+    },
+    {
+      action: 'create',
+      badge: text('新增', 'NEW'),
+      badgeColor: 'success',
+      title: text('新增记录', 'Create rows'),
+      value: activeCreateRowChoice.value,
+      rule: activeCreateRowRule.value,
+      showBuilder: activeCreateRowChoice.value === 'custom' && Boolean(activeCreateRowRule.value),
+      hint: text('新建记录字段须满足以下条件才允许创建', 'Submitted fields must match these conditions to create a row'),
+      setChoice: (val: string) => setCreateRowChoice(val as CreateRowChoice),
+      options: [
+        { val: 'disabled', label: text('禁止', 'Off'), activeColor: 'error' },
+        { val: 'all', label: text('不限', 'Any') },
+        { val: 'same_as_view', label: text('同查看', 'Same as view'), disabled: !activeViewRowRule.value, tooltip: !activeViewRowRule.value ? text('查看范围为「全部」时无需同查看校验', 'Not needed when View scope is All') : text('复用查看范围作为新建校验条件', 'Reuse View scope for creation check') },
+        { val: 'custom', label: text('按条件', 'Filtered') }
+      ]
+    }
+  ]
 })
-
-const addUserDelegationItems = computed(() => {
-  const picked = new Set(specificDelegatedUsers.value.map(u => u.id))
-  return (props.context?.users ?? [])
-    .filter(u => !picked.has(u.id))
-    .map(u => ({ label: `${u.nickname} · ${u.username}`, value: u.id }))
-})
-
-function onPickDelegatedUser(userId: number | undefined) {
-  if (!userId || !props.canSave) return
-  setRule('user', userId, 'grant', true)
-  void nextTick(() => {
-    userDelegationPick.value = undefined
-  })
-}
-
-function deptDelegationMode(deptId: number): 'none' | 'grant' | 'grant_tree' {
-  if (hasRule('department', deptId, 'grant_tree')) return 'grant_tree'
-  if (hasRule('department', deptId, 'grant')) return 'grant'
-  return 'none'
-}
-
-function setDeptDelegationMode(deptId: number, mode: 'none' | 'grant' | 'grant_tree') {
-  if (!props.canSave) return
-  setRule('department', deptId, 'grant', mode === 'grant')
-  setRule('department', deptId, 'grant_tree', mode === 'grant_tree')
-}
-
-function methodColor(method: string) {
-  if (method === 'GET') return 'info'
-  if (method === 'POST') return 'success'
-  if (method === 'PUT' || method === 'PATCH') return 'warning'
-  if (method === 'DELETE') return 'error'
-  return 'neutral'
-}
 </script>
 
 <template>
@@ -1552,32 +1394,22 @@ function methodColor(method: string) {
                       </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-5">
-                      <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-toned">
+                      <label
+                        v-for="act in [
+                          { key: 'view', label: text('可查看', 'View') },
+                          { key: 'edit', label: text('可编辑', 'Edit') },
+                          { key: 'export', label: text('可导出', 'Export') }
+                        ]"
+                        :key="act.key"
+                        class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-toned"
+                      >
                         <USwitch
-                          :model-value="hasRule('table', activeTable.id, 'view')"
+                          :model-value="hasRule('table', activeTable.id, act.key)"
                           size="xs"
                           :disabled="!canSave"
-                          @update:model-value="val => setTableAction('view', Boolean(val))"
+                          @update:model-value="val => setTableAction(act.key, Boolean(val))"
                         />
-                        <span>{{ text('可查看', 'View') }}</span>
-                      </label>
-                      <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-toned">
-                        <USwitch
-                          :model-value="hasRule('table', activeTable.id, 'edit')"
-                          size="xs"
-                          :disabled="!canSave"
-                          @update:model-value="val => setTableAction('edit', Boolean(val))"
-                        />
-                        <span>{{ text('可编辑', 'Edit') }}</span>
-                      </label>
-                      <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-toned">
-                        <USwitch
-                          :model-value="hasRule('table', activeTable.id, 'export')"
-                          size="xs"
-                          :disabled="!canSave"
-                          @update:model-value="val => setTableAction('export', Boolean(val))"
-                        />
-                        <span>{{ text('可导出', 'Export') }}</span>
+                        <span>{{ act.label }}</span>
                       </label>
                     </div>
                   </div>
@@ -1606,32 +1438,25 @@ function methodColor(method: string) {
                     <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                       <span class="text-xs text-muted">{{ text('字段范围', 'Column access') }}</span>
                       <div class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                        <UTooltip :text="canEditActiveTable ? text('可编辑全部业务字段', 'Edit all writable fields') : text('需先开启表级「可编辑」权限', 'Enable table Edit first')">
+                        <UTooltip
+                          v-for="modeOpt in [
+                            { mode: 'all_edit' as const, label: text('可编辑全部', 'Edit all'), disabled: !canSave || !canEditActiveTable, tooltip: canEditActiveTable ? text('可编辑全部业务字段', 'Edit all writable fields') : text('需先开启表级「可编辑」权限', 'Enable table Edit first') },
+                            { mode: 'all_view' as const, label: text('仅查看全部', 'View all'), disabled: !canSave, tooltip: '' },
+                            { mode: 'custom' as const, label: text('按字段设置', 'Custom'), disabled: !canSave, tooltip: '' }
+                          ]"
+                          :key="modeOpt.mode"
+                          :text="modeOpt.tooltip"
+                          :disabled="!modeOpt.tooltip"
+                        >
                           <UButton
                             size="xs"
-                            :color="activeColumnMode === 'all_edit' ? 'primary' : 'neutral'"
-                            :variant="activeColumnMode === 'all_edit' ? 'soft' : 'ghost'"
-                            :disabled="!canSave || !canEditActiveTable"
-                            :label="text('可编辑全部', 'Edit all')"
-                            @click="setColumnMode('all_edit')"
+                            :color="activeColumnMode === modeOpt.mode ? 'primary' : 'neutral'"
+                            :variant="activeColumnMode === modeOpt.mode ? 'soft' : 'ghost'"
+                            :disabled="modeOpt.disabled"
+                            :label="modeOpt.label"
+                            @click="setColumnMode(modeOpt.mode)"
                           />
                         </UTooltip>
-                        <UButton
-                          size="xs"
-                          :color="activeColumnMode === 'all_view' ? 'primary' : 'neutral'"
-                          :variant="activeColumnMode === 'all_view' ? 'soft' : 'ghost'"
-                          :disabled="!canSave"
-                          :label="text('仅查看全部', 'View all')"
-                          @click="setColumnMode('all_view')"
-                        />
-                        <UButton
-                          size="xs"
-                          :color="activeColumnMode === 'custom' ? 'primary' : 'neutral'"
-                          :variant="activeColumnMode === 'custom' ? 'soft' : 'ghost'"
-                          :disabled="!canSave"
-                          :label="text('按字段设置', 'Custom')"
-                          @click="setColumnMode('custom')"
-                        />
                       </div>
                     </div>
 
@@ -1749,252 +1574,87 @@ function methodColor(method: string) {
                   </h4>
 
                   <div class="divide-y divide-default overflow-hidden rounded-lg border border-default bg-default">
-                    <div class="space-y-3 px-4 py-2.5">
+                    <div
+                      v-for="rowSec in rowScopeRows"
+                      :key="rowSec.action"
+                      class="space-y-3 px-4 py-2.5"
+                    >
                       <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
                         <div class="flex min-w-0 items-center gap-2.5">
                           <UBadge
-                            :label="text('查看', 'VIEW')"
-                            color="neutral"
-                            variant="subtle"
-                            size="xs"
-                            class="w-12 shrink-0 justify-center font-mono"
-                          />
-                          <div class="min-w-0">
-                            <div class="text-xs font-medium text-highlighted">
-                              {{ text('查看记录', 'View rows') }}
-                              <span
-                                v-if="hasRule('table', activeTable.id, 'export')"
-                                class="font-normal text-dimmed"
-                              >
-                                · {{ text('含导出', 'incl. export') }}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                          <UButton
-                            size="xs"
-                            :color="!activeViewRowRule ? 'primary' : 'neutral'"
-                            :variant="!activeViewRowRule ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('全部', 'All')"
-                            @click="setViewRowScope('all')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeViewRowRule ? 'primary' : 'neutral'"
-                            :variant="activeViewRowRule ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('按条件', 'Filtered')"
-                            @click="setViewRowScope('partial')"
-                          />
-                        </div>
-                      </div>
-                      <div
-                        v-if="activeViewRowRule"
-                        class="rounded-lg border border-default bg-muted/15 p-3"
-                      >
-                        <RowConditionBuilder
-                          :model-value="activeViewRowRule.conditions"
-                          :fields="activeTable.fields"
-                          :table-key="activeTable.key"
-                          :departments="context?.departments ?? []"
-                          :users="context?.users ?? []"
-                          :disabled="!canSave"
-                          @update:model-value="conds => updateActionRowConditions('view', conds)"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="space-y-3 px-4 py-2.5">
-                      <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                          <UBadge
-                            :label="text('编辑', 'EDIT')"
-                            color="warning"
+                            :label="rowSec.badge"
+                            :color="rowSec.badgeColor"
                             variant="subtle"
                             size="xs"
                             class="w-12 shrink-0 justify-center font-mono"
                           />
                           <div class="min-w-0 text-xs font-medium text-highlighted">
-                            {{ text('编辑记录', 'Edit rows') }}
+                            {{ rowSec.title }}
+                            <span
+                              v-if="rowSec.sub"
+                              class="font-normal text-dimmed"
+                            >
+                              · {{ rowSec.sub }}
+                            </span>
                           </div>
                         </div>
                         <span
-                          v-if="!canEditActiveTable"
+                          v-if="rowSec.disabledText"
                           class="text-[11px] text-dimmed"
                         >
-                          {{ text('未开启表级编辑', 'Table Edit off') }}
+                          {{ rowSec.disabledText }}
                         </span>
                         <div
                           v-else
                           class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5"
                         >
-                          <UButton
-                            size="xs"
-                            :color="activeEditRowMode === 'same_as_view' ? 'primary' : 'neutral'"
-                            :variant="activeEditRowMode === 'same_as_view' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('同查看', 'Same as view')"
-                            @click="setEditRowMode('same_as_view')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeEditRowMode === 'custom' ? 'primary' : 'neutral'"
-                            :variant="activeEditRowMode === 'custom' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('按条件', 'Filtered')"
-                            @click="setEditRowMode('custom')"
-                          />
-                        </div>
-                      </div>
-                      <div
-                        v-if="canEditActiveTable && activeEditRowMode === 'custom' && activeEditRowRule"
-                        class="rounded-lg border border-default bg-muted/15 p-3"
-                      >
-                        <RowConditionBuilder
-                          :model-value="activeEditRowRule.conditions"
-                          :fields="activeTable.fields"
-                          :table-key="activeTable.key"
-                          :departments="context?.departments ?? []"
-                          :users="context?.users ?? []"
-                          :disabled="!canSave"
-                          @update:model-value="conds => updateActionRowConditions('edit', conds)"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="space-y-3 px-4 py-2.5">
-                      <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                          <UBadge
-                            :label="text('删除', 'DEL')"
-                            color="error"
-                            variant="subtle"
-                            size="xs"
-                            class="w-12 shrink-0 justify-center font-mono"
-                          />
-                          <div class="min-w-0 text-xs font-medium text-highlighted">
-                            {{ text('删除记录', 'Delete rows') }}
-                          </div>
-                        </div>
-                        <div class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                          <UButton
-                            size="xs"
-                            :color="activeDeleteRowChoice === 'disabled' ? 'error' : 'neutral'"
-                            :variant="activeDeleteRowChoice === 'disabled' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('禁止', 'Off')"
-                            @click="setDeleteRowChoice('disabled')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeDeleteRowChoice === 'same_as_view' ? 'primary' : 'neutral'"
-                            :variant="activeDeleteRowChoice === 'same_as_view' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('同查看', 'Same as view')"
-                            @click="setDeleteRowChoice('same_as_view')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeDeleteRowChoice === 'same_as_edit' ? 'primary' : 'neutral'"
-                            :variant="activeDeleteRowChoice === 'same_as_edit' ? 'soft' : 'ghost'"
-                            :disabled="!canSave || !canEditActiveTable"
-                            :label="text('同编辑', 'Same as edit')"
-                            @click="setDeleteRowChoice('same_as_edit')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeDeleteRowChoice === 'custom' ? 'primary' : 'neutral'"
-                            :variant="activeDeleteRowChoice === 'custom' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('按条件', 'Filtered')"
-                            @click="setDeleteRowChoice('custom')"
-                          />
-                        </div>
-                      </div>
-                      <div
-                        v-if="activeDeleteRowChoice === 'custom' && activeDeleteRowRule"
-                        class="rounded-lg border border-default bg-muted/15 p-3"
-                      >
-                        <RowConditionBuilder
-                          :model-value="activeDeleteRowRule.conditions"
-                          :fields="activeTable.fields"
-                          :table-key="activeTable.key"
-                          :departments="context?.departments ?? []"
-                          :users="context?.users ?? []"
-                          :disabled="!canSave"
-                          @update:model-value="conds => updateActionRowConditions('delete', conds)"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="space-y-3 px-4 py-2.5">
-                      <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                          <UBadge
-                            :label="text('新增', 'NEW')"
-                            color="success"
-                            variant="subtle"
-                            size="xs"
-                            class="w-12 shrink-0 justify-center font-mono"
-                          />
-                          <div class="min-w-0 text-xs font-medium text-highlighted">
-                            {{ text('新增记录', 'Create rows') }}
-                          </div>
-                        </div>
-                        <div class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                          <UButton
-                            size="xs"
-                            :color="activeCreateRowChoice === 'disabled' ? 'error' : 'neutral'"
-                            :variant="activeCreateRowChoice === 'disabled' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('禁止', 'Off')"
-                            @click="setCreateRowChoice('disabled')"
-                          />
-                          <UButton
-                            size="xs"
-                            :color="activeCreateRowChoice === 'all' ? 'primary' : 'neutral'"
-                            :variant="activeCreateRowChoice === 'all' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('不限', 'Any')"
-                            @click="setCreateRowChoice('all')"
-                          />
-                          <UTooltip :text="!activeViewRowRule ? text('查看范围为「全部」时无需同查看校验', 'Not needed when View scope is All') : text('复用查看范围作为新建校验条件', 'Reuse View scope for creation check')">
+                          <template
+                            v-for="opt in rowSec.options"
+                            :key="opt.val"
+                          >
+                            <UTooltip
+                              v-if="opt.tooltip"
+                              :text="opt.tooltip"
+                            >
+                              <UButton
+                                size="xs"
+                                :color="rowSec.value === opt.val ? (opt.activeColor ?? 'primary') : 'neutral'"
+                                :variant="rowSec.value === opt.val ? 'soft' : 'ghost'"
+                                :disabled="!canSave || Boolean(opt.disabled)"
+                                :label="opt.label"
+                                @click="rowSec.setChoice(opt.val)"
+                              />
+                            </UTooltip>
                             <UButton
+                              v-else
                               size="xs"
-                              :color="activeCreateRowChoice === 'same_as_view' ? 'primary' : 'neutral'"
-                              :variant="activeCreateRowChoice === 'same_as_view' ? 'soft' : 'ghost'"
-                              :disabled="!canSave || !activeViewRowRule"
-                              :label="text('同查看', 'Same as view')"
-                              @click="setCreateRowChoice('same_as_view')"
+                              :color="rowSec.value === opt.val ? (opt.activeColor ?? 'primary') : 'neutral'"
+                              :variant="rowSec.value === opt.val ? 'soft' : 'ghost'"
+                              :disabled="!canSave || Boolean(opt.disabled)"
+                              :label="opt.label"
+                              @click="rowSec.setChoice(opt.val)"
                             />
-                          </UTooltip>
-                          <UButton
-                            size="xs"
-                            :color="activeCreateRowChoice === 'custom' ? 'primary' : 'neutral'"
-                            :variant="activeCreateRowChoice === 'custom' ? 'soft' : 'ghost'"
-                            :disabled="!canSave"
-                            :label="text('按条件', 'Filtered')"
-                            @click="setCreateRowChoice('custom')"
-                          />
+                          </template>
                         </div>
                       </div>
                       <div
-                        v-if="activeCreateRowChoice === 'custom' && activeCreateRowRule"
+                        v-if="rowSec.showBuilder && rowSec.rule"
                         class="space-y-2.5 rounded-lg border border-default bg-muted/15 p-3"
                       >
-                        <div class="text-[11px] text-muted">
-                          {{ text('新建记录字段须满足以下条件才允许创建', 'Submitted fields must match these conditions to create a row') }}
+                        <div
+                          v-if="rowSec.hint"
+                          class="text-[11px] text-muted"
+                        >
+                          {{ rowSec.hint }}
                         </div>
                         <RowConditionBuilder
-                          :model-value="activeCreateRowRule.conditions"
+                          :model-value="rowSec.rule.conditions"
                           :fields="activeTable.fields"
                           :table-key="activeTable.key"
                           :departments="context?.departments ?? []"
                           :users="context?.users ?? []"
                           :disabled="!canSave"
-                          @update:model-value="conds => updateActionRowConditions('create', conds)"
+                          @update:model-value="conds => updateActionRowConditions(rowSec.action, conds)"
                         />
                       </div>
                     </div>
@@ -2251,250 +1911,14 @@ function methodColor(method: string) {
           </div>
         </ProScrollArea>
 
-        <ProScrollArea
+        <PolicyDelegationPanel
           v-else
-          class="min-h-0 flex-1"
-          :enable-horizontal="false"
-        >
-          <div class="space-y-5 p-4 sm:p-5">
-            <section class="space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="space-y-0.5">
-                  <h4 class="text-xs font-semibold text-highlighted">
-                    {{ text('1. 角色委派', '1. Role delegation') }}
-                  </h4>
-                  <p class="text-[11px] text-muted">
-                    {{ text('控制能否给他人分配该角色，或修改该角色的策略绑定。', 'Controls assigning roles or configuring role policy bindings.') }}
-                  </p>
-                </div>
-                <UInput
-                  v-model="roleSearch"
-                  size="xs"
-                  icon="i-lucide-search"
-                  class="w-44"
-                  :placeholder="text('筛选角色...', 'Filter roles...')"
-                />
-              </div>
-              <div class="divide-y divide-default overflow-hidden rounded-lg border border-default bg-default">
-                <div class="flex h-11 items-center justify-between gap-3 bg-muted/10 px-3.5">
-                  <div class="flex items-center gap-2">
-                    <UBadge
-                      :label="text('通配', 'ALL')"
-                      color="primary"
-                      variant="subtle"
-                      size="xs"
-                    />
-                    <span class="text-xs font-semibold text-highlighted">{{ text('全部角色', 'All roles') }}</span>
-                  </div>
-                  <div class="flex items-center gap-4">
-                    <UCheckbox
-                      :model-value="hasRule('role', 0, 'assign')"
-                      :disabled="!canSave"
-                      :label="text('分配角色', 'Assign')"
-                      @update:model-value="val => setRule('role', 0, 'assign', val === true)"
-                    />
-                    <UCheckbox
-                      :model-value="hasRule('role', 0, 'grant')"
-                      :disabled="!canSave"
-                      :label="text('配置策略', 'Grant')"
-                      @update:model-value="val => setRule('role', 0, 'grant', val === true)"
-                    />
-                  </div>
-                </div>
-                <div
-                  v-for="role in filteredRoles"
-                  :key="role.id"
-                  class="flex h-11 items-center justify-between gap-3 px-3.5 hover:bg-muted/20"
-                >
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="truncate text-xs font-medium text-highlighted">{{ role.name }}</span>
-                    <UBadge
-                      :label="role.status === 'active' ? text('启用', 'Active') : text('停用', 'Off')"
-                      :color="role.status === 'active' ? 'success' : 'neutral'"
-                      variant="subtle"
-                      size="xs"
-                    />
-                  </div>
-                  <div class="flex shrink-0 items-center gap-4">
-                    <UCheckbox
-                      :model-value="hasRule('role', role.id, 'assign')"
-                      :disabled="!canSave"
-                      :label="text('分配角色', 'Assign')"
-                      @update:model-value="val => setRule('role', role.id, 'assign', val === true)"
-                    />
-                    <UCheckbox
-                      :model-value="hasRule('role', role.id, 'grant')"
-                      :disabled="!canSave"
-                      :label="text('配置策略', 'Grant')"
-                      @update:model-value="val => setRule('role', role.id, 'grant', val === true)"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="space-y-0.5">
-                  <h4 class="text-xs font-semibold text-highlighted">
-                    {{ text('2. 部门授权范围', '2. Department delegation') }}
-                  </h4>
-                  <p class="text-[11px] text-muted">
-                    {{ text('允许给匹配部门分配角色或绑定策略。', 'Allows managing policy bindings and shared roles for matching departments.') }}
-                  </p>
-                </div>
-                <UInput
-                  v-model="deptDelegationSearch"
-                  size="xs"
-                  icon="i-lucide-search"
-                  class="w-44"
-                  :placeholder="text('筛选部门...', 'Filter depts...')"
-                />
-              </div>
-              <div class="grid gap-2 sm:grid-cols-3">
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('全部部门', 'All departments') }}</span>
-                  <USwitch
-                    :model-value="hasRule('department', 0, 'grant_all')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('department', 0, 'grant_all', Boolean(val))"
-                  />
-                </label>
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('所辖部门及下级', 'Managed subtree') }}</span>
-                  <USwitch
-                    :model-value="hasRule('department', 0, 'grant_managed')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('department', 0, 'grant_managed', Boolean(val))"
-                  />
-                </label>
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('本部门及下级', 'Own subtree') }}</span>
-                  <USwitch
-                    :model-value="hasRule('department', 0, 'grant_own_tree')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('department', 0, 'grant_own_tree', Boolean(val))"
-                  />
-                </label>
-              </div>
-              <div class="divide-y divide-default overflow-hidden rounded-lg border border-default bg-default">
-                <div
-                  v-for="dept in filteredDepartments"
-                  :key="dept.id"
-                  class="flex h-11 items-center justify-between gap-3 px-3.5 hover:bg-muted/20"
-                >
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="truncate text-xs font-medium text-highlighted">{{ dept.name }}</span>
-                    <span class="font-mono text-[11px] text-dimmed">{{ dept.code }}</span>
-                  </div>
-                  <div class="inline-flex shrink-0 gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                    <UButton
-                      size="xs"
-                      :color="deptDelegationMode(dept.id) === 'none' ? 'neutral' : 'neutral'"
-                      :variant="deptDelegationMode(dept.id) === 'none' ? 'solid' : 'ghost'"
-                      :disabled="!canSave"
-                      :label="text('未选', 'Off')"
-                      @click="setDeptDelegationMode(dept.id, 'none')"
-                    />
-                    <UButton
-                      size="xs"
-                      :color="deptDelegationMode(dept.id) === 'grant' ? 'primary' : 'neutral'"
-                      :variant="deptDelegationMode(dept.id) === 'grant' ? 'soft' : 'ghost'"
-                      :disabled="!canSave"
-                      :label="text('仅本部门', 'Dept only')"
-                      @click="setDeptDelegationMode(dept.id, 'grant')"
-                    />
-                    <UButton
-                      size="xs"
-                      :color="deptDelegationMode(dept.id) === 'grant_tree' ? 'primary' : 'neutral'"
-                      :variant="deptDelegationMode(dept.id) === 'grant_tree' ? 'soft' : 'ghost'"
-                      :disabled="!canSave"
-                      :label="text('含子部门', 'With subtree')"
-                      @click="setDeptDelegationMode(dept.id, 'grant_tree')"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="space-y-2.5">
-              <div class="space-y-0.5">
-                <h4 class="text-xs font-semibold text-highlighted">
-                  {{ text('3. 成员授权范围', '3. Member delegation') }}
-                </h4>
-                <p class="text-[11px] text-muted">
-                  {{ text('允许给匹配成员调整角色或直绑权限策略。', 'Allows updating direct roles or policy bindings for matching members.') }}
-                </p>
-              </div>
-              <div class="grid gap-2 sm:grid-cols-3">
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('全部成员', 'All members') }}</span>
-                  <USwitch
-                    :model-value="hasRule('user', 0, 'grant_all')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('user', 0, 'grant_all', Boolean(val))"
-                  />
-                </label>
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('所辖部门树成员', 'Managed dept members') }}</span>
-                  <USwitch
-                    :model-value="hasRule('user', 0, 'grant_managed')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('user', 0, 'grant_managed', Boolean(val))"
-                  />
-                </label>
-                <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs">
-                  <span class="font-medium text-highlighted">{{ text('本部门树成员', 'Own dept members') }}</span>
-                  <USwitch
-                    :model-value="hasRule('user', 0, 'grant_own_tree')"
-                    size="xs"
-                    :disabled="!canSave"
-                    @update:model-value="val => setRule('user', 0, 'grant_own_tree', Boolean(val))"
-                  />
-                </label>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 rounded-lg border border-default bg-default p-3">
-                <USelectMenu
-                  v-model="userDelegationPick"
-                  :items="addUserDelegationItems"
-                  value-key="value"
-                  size="xs"
-                  icon="i-lucide-plus"
-                  class="w-52"
-                  :disabled="!canSave"
-                  :placeholder="text('添加指定成员...', 'Add specific member...')"
-                  @update:model-value="onPickDelegatedUser"
-                />
-                <div
-                  v-for="u in specificDelegatedUsers"
-                  :key="u.id"
-                  class="inline-flex items-center gap-1.5 rounded-md border border-default bg-muted/20 px-2 py-0.5 text-xs"
-                >
-                  <span class="font-medium text-highlighted">{{ u.nickname }}</span>
-                  <button
-                    v-if="canSave"
-                    type="button"
-                    class="inline-flex cursor-pointer items-center text-muted hover:text-error"
-                    @click="setRule('user', u.id, 'grant', false)"
-                  >
-                    <UIcon name="i-lucide-x" class="size-3" />
-                  </button>
-                </div>
-                <span
-                  v-if="!specificDelegatedUsers.length"
-                  class="text-[11px] text-dimmed"
-                >
-                  {{ text('未指定单独成员', 'No specific members added') }}
-                </span>
-              </div>
-            </section>
-          </div>
-        </ProScrollArea>
+          :context="context"
+          :can-save="canSave"
+          :rules="draft.rules"
+          :has-rule="hasRule"
+          :set-rule="setRule"
+        />
       </div>
     </template>
     <template #footer>

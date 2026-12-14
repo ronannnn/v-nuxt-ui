@@ -4,8 +4,9 @@ import type { NavigationMenuItem, SplitterItem } from '@nuxt/ui'
 import { accessPolicyDotClass } from '../../utils/accessPolicyColor'
 import USplitter from '@nuxt/ui/components/Splitter.vue'
 import ProResourceList from '#v/components/table/ResourceList.vue'
-import type { Filter, QueryMetadata, QueryRequest, ResourcePermission, Sort } from '#v/infra/contracts'
+import type { Filter, QueryRequest, ResourcePermission, Sort } from '#v/infra/contracts'
 import type { QuerySource } from '#v/infra/useResourceQuery'
+import { filterAccessTree, makeField, makeMetadata, toggleIdInList } from '../../composables/useAccessCatalogHelpers'
 import type {
   AccessCapabilities,
   AccessContext,
@@ -255,24 +256,11 @@ watch(() => props.context.departments, () => {
   }
 }, { immediate: true })
 
-function filterDeptTree(nodes: DeptTreeNode[], q: string): DeptTreeNode[] {
-  const out: DeptTreeNode[] = []
-  for (const node of nodes) {
-    const selfMatch = node.name.toLowerCase().includes(q) || node.code.toLowerCase().includes(q)
-    const matchedChildren = node.children.length ? filterDeptTree(node.children, q) : []
-    if (selfMatch || matchedChildren.length) {
-      out.push({
-        ...node,
-        children: matchedChildren.length ? matchedChildren : (selfMatch ? node.children : [])
-      })
-    }
-  }
-  return out
-}
-
 const visibleDeptNodes = computed(() => {
   const q = deptTreeSearch.value.trim().toLowerCase()
-  const source = q ? filterDeptTree(deptTree.value, q) : deptTree.value
+  const source = q
+    ? filterAccessTree(deptTree.value, n => n.name.toLowerCase().includes(q) || n.code.toLowerCase().includes(q))
+    : deptTree.value
   const out: DeptTreeNode[] = []
   const walk = (nodes: DeptTreeNode[]) => {
     for (const n of nodes) {
@@ -295,13 +283,7 @@ function toggleExpandAllDepts() {
   expandedDeptIds.value = allDeptsExpanded.value ? [] : [...expandableDeptIds.value]
 }
 
-function toggleDeptExpand(id: number) {
-  if (expandedDeptIds.value.includes(id)) {
-    expandedDeptIds.value = expandedDeptIds.value.filter(x => x !== id)
-  } else {
-    expandedDeptIds.value = [...expandedDeptIds.value, id]
-  }
-}
+const toggleDeptExpand = (id: number) => toggleIdInList(expandedDeptIds, id)
 
 watch([activeTab, () => activeSubjectId], () => {
   hoveredPolicyId.value = null
@@ -452,30 +434,6 @@ const emptyPermission: ResourcePermission = {
   rowControlled: false,
   actions: { view: true },
   columns: {}
-}
-
-function makeField(key: string, type: QueryMetadata['fields'][number]['type'], operators: string[], sortable = true): QueryMetadata['fields'][number] {
-  return {
-    key,
-    type,
-    nullable: false,
-    operators,
-    aggregates: [],
-    readable: true,
-    filterable: true,
-    sortable,
-    aggregatable: false,
-    groupable: false
-  }
-}
-
-function makeMetadata(fields: QueryMetadata['fields']): QueryMetadata {
-  return {
-    fields,
-    relations: [],
-    paginationModes: ['offset'],
-    maxPageSize: 100
-  }
 }
 
 const subjectSource = computed<QuerySource<AccessSubjectQueryItem>>(() => {
@@ -831,6 +789,25 @@ function jumpToDepartment(deptId: number) {
   expandDeptAncestors(deptId)
   selectedDepartmentId.value = deptId
   activeTab.value = 'department'
+}
+
+const activeFilterTabs = computed(() => activeTab.value === 'member' ? memberFilterTabs.value : deptFilterTabs.value)
+const activePolicyFilterVal = computed({
+  get: () => (activeTab.value === 'member' ? memberPolicyFilter.value : deptPolicyFilter.value),
+  set: (v: string) => {
+    if (activeTab.value === 'member') memberPolicyFilter.value = v as typeof memberPolicyFilter.value
+    else deptPolicyFilter.value = v as typeof deptPolicyFilter.value
+  }
+})
+
+function provenanceButtons(entry: AccessSubjectPolicyDetail) {
+  return [
+    ...(entry.viaUserRoles ?? []).map(ur => ({ key: `ur-${ur.roleId}`, color: 'primary' as const, variant: 'outline' as const, icon: 'i-lucide-shield', label: `${text('角色', 'Role')} · ${ur.roleName}`, click: () => jumpToRole(ur.roleId) })),
+    ...(entry.viaDeptRoles ?? []).map(dr => ({ key: `dr-${dr.roleId}-${dr.deptId}`, color: 'info' as const, variant: 'outline' as const, icon: 'i-lucide-building-2', label: `${dr.deptName} → ${dr.roleName}`, click: () => jumpToDepartment(dr.deptId) })),
+    ...(entry.viaDeptDirect ?? []).map(dd => ({ key: `dd-${dd.deptId}`, color: 'info' as const, variant: 'subtle' as const, icon: 'i-lucide-building-2', label: `${text('部门', 'Dept')} · ${dd.deptName}`, click: () => jumpToDepartment(dd.deptId) })),
+    ...(entry.viaRoles ?? []).map(vr => ({ key: `vr-${vr.roleId}-${vr.viaDeptId ?? 0}`, color: 'info' as const, variant: 'outline' as const, icon: undefined, label: vr.viaDeptName ? `${vr.viaDeptName} → ${vr.roleName}` : vr.roleName, click: () => vr.viaDeptId ? jumpToDepartment(vr.viaDeptId) : jumpToRole(vr.roleId) })),
+    ...(entry.viaAncestors ?? []).map(va => ({ key: `va-${va.deptId}`, color: 'info' as const, variant: 'subtle' as const, icon: undefined, label: va.deptName, click: () => jumpToDepartment(va.deptId) }))
+  ]
 }
 const [DefineSubjectsPane, ReuseSubjectsPane] = createReusableTemplate()
 const [DefineWorkspaceHeader, ReuseWorkspaceHeader] = createReusableTemplate()
@@ -1525,30 +1502,16 @@ watch(activeSubjectId, () => {
             v-if="activeTab !== 'role'"
             class="flex shrink-0 flex-wrap items-center gap-1 border-b border-default bg-default px-3 py-1.5"
           >
-            <template v-if="activeTab === 'member'">
-              <UButton
-                v-for="opt in memberFilterTabs"
-                :key="opt.value"
-                size="xs"
-                :color="memberPolicyFilter === opt.value ? 'primary' : 'neutral'"
-                :variant="memberPolicyFilter === opt.value ? 'soft' : 'ghost'"
-                :label="`${opt.label} (${opt.count})`"
-                class="tabular-nums"
-                @click="memberPolicyFilter = opt.value"
-              />
-            </template>
-            <template v-else>
-              <UButton
-                v-for="opt in deptFilterTabs"
-                :key="opt.value"
-                size="xs"
-                :color="deptPolicyFilter === opt.value ? 'primary' : 'neutral'"
-                :variant="deptPolicyFilter === opt.value ? 'soft' : 'ghost'"
-                :label="`${opt.label} (${opt.count})`"
-                class="tabular-nums"
-                @click="deptPolicyFilter = opt.value"
-              />
-            </template>
+            <UButton
+              v-for="opt in activeFilterTabs"
+              :key="opt.value"
+              size="xs"
+              :color="activePolicyFilterVal === opt.value ? 'primary' : 'neutral'"
+              :variant="activePolicyFilterVal === opt.value ? 'soft' : 'ghost'"
+              :label="`${opt.label} (${opt.count})`"
+              class="tabular-nums"
+              @click="activePolicyFilterVal = opt.value"
+            />
           </div>
 
           <ProResourceList
@@ -1708,52 +1671,14 @@ watch(activeSubjectId, () => {
                     icon="i-lucide-user-check"
                   />
                   <UButton
-                    v-for="ur in (item.entry.viaUserRoles ?? [])"
-                    :key="`ur-${ur.roleId}`"
+                    v-for="btn in provenanceButtons(item.entry)"
+                    :key="btn.key"
                     size="xs"
-                    color="primary"
-                    variant="outline"
-                    icon="i-lucide-shield"
-                    :label="`${text('角色', 'Role')} · ${ur.roleName}`"
-                    @click="jumpToRole(ur.roleId)"
-                  />
-                  <UButton
-                    v-for="dr in (item.entry.viaDeptRoles ?? [])"
-                    :key="`dr-${dr.roleId}-${dr.deptId}`"
-                    size="xs"
-                    color="info"
-                    variant="outline"
-                    icon="i-lucide-building-2"
-                    :label="`${dr.deptName} → ${dr.roleName}`"
-                    @click="jumpToDepartment(dr.deptId)"
-                  />
-                  <UButton
-                    v-for="dd in (item.entry.viaDeptDirect ?? [])"
-                    :key="`dd-${dd.deptId}`"
-                    size="xs"
-                    color="info"
-                    variant="subtle"
-                    icon="i-lucide-building-2"
-                    :label="`${text('部门', 'Dept')} · ${dd.deptName}`"
-                    @click="jumpToDepartment(dd.deptId)"
-                  />
-                  <UButton
-                    v-for="vr in (item.entry.viaRoles ?? [])"
-                    :key="`vr-${vr.roleId}-${vr.viaDeptId ?? 0}`"
-                    size="xs"
-                    color="info"
-                    variant="outline"
-                    :label="vr.viaDeptName ? `${vr.viaDeptName} → ${vr.roleName}` : vr.roleName"
-                    @click="vr.viaDeptId ? jumpToDepartment(vr.viaDeptId) : jumpToRole(vr.roleId)"
-                  />
-                  <UButton
-                    v-for="va in (item.entry.viaAncestors ?? [])"
-                    :key="`va-${va.deptId}`"
-                    size="xs"
-                    color="info"
-                    variant="subtle"
-                    :label="va.deptName"
-                    @click="jumpToDepartment(va.deptId)"
+                    :color="btn.color"
+                    :variant="btn.variant"
+                    :icon="btn.icon"
+                    :label="btn.label"
+                    @click="btn.click()"
                   />
                 </div>
               </div>

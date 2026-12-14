@@ -185,6 +185,28 @@ function validatePolicyPack(input: z.infer<typeof policySchema>): { rules: Acces
   return { rules, rowRules }
 }
 
+const requireInspect = (actor: AccessActor) =>
+  requireAccess(tableAllowed(actor, 'policies', 'inspect_permissions') && apiAllowed(actor, 'policies.effective'), '需要 inspect_permissions 权限')
+
+function queryCataloguePage<T extends Record<string, any>>(rows: T[], body: any) {
+  const filtered = rows.filter(row => matchesFilter(row, body?.filter))
+  const number = Math.max(1, body?.page?.number ?? 1)
+  const size = Math.min(500, Math.max(1, body?.page?.size ?? 20))
+  const start = (number - 1) * size
+  const items = filtered.slice(start, start + size)
+  return workspaceSuccess({
+    items,
+    total: filtered.length,
+    pageInfo: { hasMore: start + items.length < filtered.length, size, number }
+  })
+}
+
+function removeWhere<T>(list: T[], predicate: (item: T) => boolean) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (predicate(list[i]!)) list.splice(i, 1)
+  }
+}
+
 export default defineEventHandler(async (event) => {
   try {
     const path = getRouterParam(event, 'path') ?? ''
@@ -289,37 +311,21 @@ export default defineEventHandler(async (event) => {
     if (path === 'apis/query' && event.method === 'POST') {
       requireAccess(tableAllowed(actor, 'policies', 'view') || apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
       const body = (await readBody(event)) ?? {}
-      const rows = accessCatalogue.apis
-        .map(api => ({ id: api.id, version: 1, key: api.key, method: api.method, pattern: api.pattern, enabled: true }))
-        .filter(row => matchesFilter(row, body.filter))
-      const number = Math.max(1, body.page?.number ?? 1)
-      const size = Math.min(500, Math.max(1, body.page?.size ?? 20))
-      const start = (number - 1) * size
-      const items = rows.slice(start, start + size)
-      return workspaceSuccess({
-        items,
-        total: rows.length,
-        pageInfo: { hasMore: start + items.length < rows.length, size, number }
-      })
+      return queryCataloguePage(
+        accessCatalogue.apis.map(api => ({ id: api.id, version: 1, key: api.key, method: api.method, pattern: api.pattern, enabled: true })),
+        body
+      )
     }
     if (path === 'components/query' && event.method === 'POST') {
       requireAccess(tableAllowed(actor, 'policies', 'view') || apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
       const body = (await readBody(event)) ?? {}
-      const rows = accessCatalogue.components
-        .map(comp => ({ id: comp.id, version: 1, key: comp.key, kind: comp.kind ?? 'button', label: comp.label, menuKey: comp.menuKey ?? null, enabled: true }))
-        .filter(row => matchesFilter(row, body.filter))
-      const number = Math.max(1, body.page?.number ?? 1)
-      const size = Math.min(500, Math.max(1, body.page?.size ?? 20))
-      const start = (number - 1) * size
-      const items = rows.slice(start, start + size)
-      return workspaceSuccess({
-        items,
-        total: rows.length,
-        pageInfo: { hasMore: start + items.length < rows.length, size, number }
-      })
+      return queryCataloguePage(
+        accessCatalogue.components.map(comp => ({ id: comp.id, version: 1, key: comp.key, kind: comp.kind ?? 'button', label: comp.label, menuKey: comp.menuKey ?? null, enabled: true })),
+        body
+      )
     }
     if (path === 'policies/inspect-subject' && event.method === 'POST') {
-      requireAccess(tableAllowed(actor, 'policies', 'inspect_permissions') && apiAllowed(actor, 'policies.effective'), '需要 inspect_permissions 权限')
+      requireInspect(actor)
       const input = z.object({ userId: z.number().int().positive() }).parse(await readBody(event))
       const target = accessActor(input.userId)
       return workspaceSuccess({
@@ -333,7 +339,7 @@ export default defineEventHandler(async (event) => {
       })
     }
     if (path === 'policies/effective' && event.method === 'POST') {
-      requireAccess(tableAllowed(actor, 'policies', 'inspect_permissions') && apiAllowed(actor, 'policies.effective'), '需要 inspect_permissions 权限')
+      requireInspect(actor)
       const input = z.object({ userId: z.number().int().positive(), tableName: z.string().min(1) }).parse(await readBody(event))
       if (!adminResources[input.tableName]) workspaceFailure(404, 'resource.not_found', 'Unknown resource')
       return workspaceSuccess(resourceAccess(accessActor(input.userId), input.tableName))
@@ -384,7 +390,7 @@ export default defineEventHandler(async (event) => {
       return workspaceSuccess(getSubjectAccessDetail(input.subjectType, input.subjectId, actor))
     }
     if (path === 'preview' && event.method === 'POST') {
-      requireAccess(tableAllowed(actor, 'policies', 'inspect_permissions') && apiAllowed(actor, 'policies.effective'), '需要 inspect_permissions 权限')
+      requireInspect(actor)
       const input = z.object({
         userId: z.number().int().positive().optional(),
         targetType: z.enum(['user', 'role', 'department', 'policy']).optional(),
@@ -406,12 +412,8 @@ export default defineEventHandler(async (event) => {
       const nextPolicies = accessPolicies.filter(p => !input.ids.includes(p.id))
       const nextBindings = accessBindings.filter(b => !input.ids.includes(b.policyId))
       assertNoSelfLockout(actor, nextPolicies, nextBindings)
-      for (let i = accessPolicies.length - 1; i >= 0; i--) {
-        if (input.ids.includes(accessPolicies[i]!.id)) accessPolicies.splice(i, 1)
-      }
-      for (let i = accessBindings.length - 1; i >= 0; i--) {
-        if (input.ids.includes(accessBindings[i]!.policyId)) accessBindings.splice(i, 1)
-      }
+      removeWhere(accessPolicies, p => input.ids.includes(p.id))
+      removeWhere(accessBindings, b => input.ids.includes(b.policyId))
       auditWorkspace('policy.batch-delete', 'policies')
       return workspaceSuccess()
     }
@@ -454,9 +456,7 @@ export default defineEventHandler(async (event) => {
       const nextBindings = accessBindings.filter(b => b.policyId !== id)
       assertNoSelfLockout(actor, nextPolicies, nextBindings)
       accessPolicies.splice(index, 1)
-      for (let i = accessBindings.length - 1; i >= 0; i--) {
-        if (accessBindings[i]!.policyId === id) accessBindings.splice(i, 1)
-      }
+      removeWhere(accessBindings, b => b.policyId === id)
       auditWorkspace('policy.delete', 'policies')
       return workspaceSuccess()
     }
@@ -473,9 +473,7 @@ export default defineEventHandler(async (event) => {
       }
       const nextBindings = accessBindings.filter(b => !input.ids.includes(b.id))
       assertNoSelfLockout(actor, accessPolicies, nextBindings)
-      for (let i = accessBindings.length - 1; i >= 0; i--) {
-        if (input.ids.includes(accessBindings[i]!.id)) accessBindings.splice(i, 1)
-      }
+      removeWhere(accessBindings, b => input.ids.includes(b.id))
       auditWorkspace('policy-binding.batch-delete', 'policy-bindings')
       return workspaceSuccess()
     }

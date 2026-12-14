@@ -24,6 +24,7 @@ const client = createInfraClient({
 })
 
 const [DefineOrgTree, ReuseOrgTree] = createReusableTemplate<{ inDrawer?: boolean }>()
+const [DefineUserTable, ReuseUserTable] = createReusableTemplate<{ mobile?: boolean }>()
 
 const context = shallowRef<AccessContext>()
 const selectedDeptId = ref<number>(0)
@@ -832,6 +833,61 @@ async function removeDepartment(dept: AccessDepartment) {
       </aside>
     </DefineOrgTree>
 
+    <DefineUserTable v-slot="{ mobile }">
+      <ProResourceTable
+        :ref="mobile ? 'mobileUserTable' : 'desktopUserTable'"
+        :key="`org-members-${mobile ? 'mobile' : 'desktop'}:${demoUser}:${demoRole}`"
+        :source="usersSource"
+        :columns="userColumns"
+        :settings-key="`org-members:${demoUser}:${demoRole}`"
+        :search-fields="['nickname', 'username', 'email']"
+        :row-menu-items="userRowMenu"
+        :display-fn-in-delete-modal="row => String(row.nickname || row.username || row.id)"
+        :read-only="!canEditUsers"
+        expandable
+        row-dblclick-action="edit"
+        fill
+        @create="openUserModal()"
+        @edit="openUserModal($event)"
+        @detail="openUserModal($event, true)"
+      >
+        <template #toolbar-start>
+          <UButton
+            v-if="mobile"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-building-2"
+            trailing-icon="i-lucide-chevron-down"
+            :label="selectedDepartment ? selectedDepartment.name : text('全部成员', 'All members')"
+            @click="deptDrawerOpen = true"
+          />
+          <h2
+            v-else
+            class="truncate text-sm font-semibold text-highlighted"
+          >
+            {{ selectedDepartment ? selectedDepartment.name : text('全部成员', 'All members') }}
+          </h2>
+        </template>
+        <template #department-cell="{ row }">
+          <span class="text-xs text-toned">{{ departmentName(row.original) }}</span>
+        </template>
+        <template #status-cell="{ row }">
+          <ProTableCellBadge
+            :label="row.original.status === 'active' ? text('正常', 'Active') : row.original.status === 'pending' ? text('待激活', 'Pending') : text('停用', 'Inactive')"
+            :color="row.original.status === 'active' ? 'success' : row.original.status === 'pending' ? 'warning' : 'neutral'"
+          />
+        </template>
+        <template #expanded="{ row }">
+          <DashboardResourceExpansion
+            :row="row.original as DemoRow"
+            :config="adminResources.users!"
+            :value-label="userValueLabel"
+          />
+        </template>
+      </ProResourceTable>
+    </DefineUserTable>
+
     <div class="hidden min-h-0 flex-1 lg:flex">
       <USplitter
         id="org-members-splitter"
@@ -858,96 +914,14 @@ async function removeDepartment(dept: AccessDepartment) {
 
         <template #members>
           <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <ProResourceTable
-              ref="desktopUserTable"
-              :key="`org-members:${demoUser}:${demoRole}`"
-              :source="usersSource"
-              :columns="userColumns"
-              :settings-key="`org-members:${demoUser}:${demoRole}`"
-              :search-fields="['nickname', 'username', 'email']"
-              :row-menu-items="userRowMenu"
-              :display-fn-in-delete-modal="row => String(row.nickname || row.username || row.id)"
-              :read-only="!canEditUsers"
-              expandable
-              row-dblclick-action="edit"
-              fill
-              @create="openUserModal()"
-              @edit="openUserModal($event)"
-              @detail="openUserModal($event, true)"
-            >
-              <template #toolbar-start>
-                <h2 class="truncate text-sm font-semibold text-highlighted">
-                  {{ selectedDepartment ? selectedDepartment.name : text('全部成员', 'All members') }}
-                </h2>
-              </template>
-              <template #department-cell="{ row }">
-                <span class="text-xs text-toned">{{ departmentName(row.original) }}</span>
-              </template>
-              <template #status-cell="{ row }">
-                <ProTableCellBadge
-                  :label="row.original.status === 'active' ? text('正常', 'Active') : row.original.status === 'pending' ? text('待激活', 'Pending') : text('停用', 'Inactive')"
-                  :color="row.original.status === 'active' ? 'success' : row.original.status === 'pending' ? 'warning' : 'neutral'"
-                />
-              </template>
-              <template #expanded="{ row }">
-                <DashboardResourceExpansion
-                  :row="row.original as DemoRow"
-                  :config="adminResources.users!"
-                  :value-label="userValueLabel"
-                />
-              </template>
-            </ProResourceTable>
+            <ReuseUserTable />
           </div>
         </template>
       </USplitter>
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden lg:hidden">
-      <ProResourceTable
-        ref="mobileUserTable"
-        :key="`org-members-mobile:${demoUser}:${demoRole}`"
-        :source="usersSource"
-        :columns="userColumns"
-        :settings-key="`org-members:${demoUser}:${demoRole}`"
-        :search-fields="['nickname', 'username', 'email']"
-        :row-menu-items="userRowMenu"
-        :display-fn-in-delete-modal="row => String(row.nickname || row.username || row.id)"
-        :read-only="!canEditUsers"
-        expandable
-        row-dblclick-action="edit"
-        fill
-        @create="openUserModal()"
-        @edit="openUserModal($event)"
-        @detail="openUserModal($event, true)"
-      >
-        <template #toolbar-start>
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-building-2"
-            trailing-icon="i-lucide-chevron-down"
-            :label="selectedDepartment ? selectedDepartment.name : text('全部成员', 'All members')"
-            @click="deptDrawerOpen = true"
-          />
-        </template>
-        <template #department-cell="{ row }">
-          <span class="text-xs text-toned">{{ departmentName(row.original) }}</span>
-        </template>
-        <template #status-cell="{ row }">
-          <ProTableCellBadge
-            :label="row.original.status === 'active' ? text('正常', 'Active') : row.original.status === 'pending' ? text('待激活', 'Pending') : text('停用', 'Inactive')"
-            :color="row.original.status === 'active' ? 'success' : row.original.status === 'pending' ? 'warning' : 'neutral'"
-          />
-        </template>
-        <template #expanded="{ row }">
-          <DashboardResourceExpansion
-            :row="row.original as DemoRow"
-            :config="adminResources.users!"
-            :value-label="userValueLabel"
-          />
-        </template>
-      </ProResourceTable>
+      <ReuseUserTable mobile />
     </div>
 
     <UDrawer
@@ -1015,22 +989,18 @@ async function removeDepartment(dept: AccessDepartment) {
             <UFormField :label="text('状态', 'Status')">
               <div class="grid grid-cols-2 gap-1.5 rounded-md border border-default p-1">
                 <UButton
+                  v-for="opt in ([
+                    { value: 'active' as const, label: text('启用', 'Active'), icon: 'i-lucide-check-circle-2', color: 'success' as const },
+                    { value: 'inactive' as const, label: text('停用', 'Inactive'), icon: 'i-lucide-ban', color: 'error' as const }
+                  ])"
+                  :key="opt.value"
                   size="xs"
-                  :color="deptDraft.status === 'active' ? 'success' : 'neutral'"
-                  :variant="deptDraft.status === 'active' ? 'solid' : 'ghost'"
-                  icon="i-lucide-check-circle-2"
-                  :label="text('启用', 'Active')"
+                  :color="deptDraft.status === opt.value ? opt.color : 'neutral'"
+                  :variant="deptDraft.status === opt.value ? 'solid' : 'ghost'"
+                  :icon="opt.icon"
+                  :label="opt.label"
                   class="justify-center"
-                  @click="deptDraft.status = 'active'"
-                />
-                <UButton
-                  size="xs"
-                  :color="deptDraft.status === 'inactive' ? 'error' : 'neutral'"
-                  :variant="deptDraft.status === 'inactive' ? 'solid' : 'ghost'"
-                  icon="i-lucide-ban"
-                  :label="text('停用', 'Inactive')"
-                  class="justify-center"
-                  @click="deptDraft.status = 'inactive'"
+                  @click="deptDraft.status = opt.value"
                 />
               </div>
             </UFormField>
@@ -1110,34 +1080,20 @@ async function removeDepartment(dept: AccessDepartment) {
           <UFormField :label="text('状态', 'Status')">
             <div class="grid grid-cols-3 gap-1.5 rounded-md border border-default p-1">
               <UButton
+                v-for="opt in ([
+                  { value: 'active' as const, label: text('正常', 'Active'), icon: 'i-lucide-check-circle-2', color: 'success' as const },
+                  { value: 'pending' as const, label: text('待激活', 'Pending'), icon: 'i-lucide-clock', color: 'warning' as const },
+                  { value: 'inactive' as const, label: text('停用', 'Inactive'), icon: 'i-lucide-ban', color: 'error' as const }
+                ])"
+                :key="opt.value"
                 size="xs"
                 :disabled="userReadOnly"
-                :color="userDraft.status === 'active' ? 'success' : 'neutral'"
-                :variant="userDraft.status === 'active' ? 'solid' : 'ghost'"
-                icon="i-lucide-check-circle-2"
-                :label="text('正常', 'Active')"
+                :color="userDraft.status === opt.value ? opt.color : 'neutral'"
+                :variant="userDraft.status === opt.value ? 'solid' : 'ghost'"
+                :icon="opt.icon"
+                :label="opt.label"
                 class="justify-center"
-                @click="userDraft.status = 'active'"
-              />
-              <UButton
-                size="xs"
-                :disabled="userReadOnly"
-                :color="userDraft.status === 'pending' ? 'warning' : 'neutral'"
-                :variant="userDraft.status === 'pending' ? 'solid' : 'ghost'"
-                icon="i-lucide-clock"
-                :label="text('待激活', 'Pending')"
-                class="justify-center"
-                @click="userDraft.status = 'pending'"
-              />
-              <UButton
-                size="xs"
-                :disabled="userReadOnly"
-                :color="userDraft.status === 'inactive' ? 'error' : 'neutral'"
-                :variant="userDraft.status === 'inactive' ? 'solid' : 'ghost'"
-                icon="i-lucide-ban"
-                :label="text('停用', 'Inactive')"
-                class="justify-center"
-                @click="userDraft.status = 'inactive'"
+                @click="userDraft.status = opt.value"
               />
             </div>
           </UFormField>

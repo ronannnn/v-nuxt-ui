@@ -3,6 +3,7 @@ import FilterGroup from '#v/components/table/query/filter/FilterGroup.vue'
 import FilterValue from '#v/components/table/query/filter/FilterValue.vue'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { FieldMetadata, Filter, QueryMetadata } from '#v/infra/contracts'
+import { filterAccessTree, highlightParts, toggleIdInList } from '../../composables/useAccessCatalogHelpers'
 import type { AccessCondition, AccessConditionValueExpr, AccessContext, AccessDepartment, AccessFieldSemantic } from '../../../shared/access'
 
 type AccessTableField = AccessContext['catalogue']['tables'][number]['fields'][number]
@@ -116,28 +117,7 @@ watch(deptTree, (nodes) => {
   deptExpanded.value = parentIds
 }, { immediate: true })
 
-function toggleDeptExpand(id: number) {
-  if (deptExpanded.value.includes(id)) {
-    deptExpanded.value = deptExpanded.value.filter(x => x !== id)
-  } else {
-    deptExpanded.value = [...deptExpanded.value, id]
-  }
-}
-
-function filterDeptTree(nodes: DeptTreeNode[], q: string): DeptTreeNode[] {
-  const out: DeptTreeNode[] = []
-  for (const node of nodes) {
-    const selfMatch = node.label.toLowerCase().includes(q)
-    const matchedChildren = node.children?.length ? filterDeptTree(node.children, q) : []
-    if (selfMatch || matchedChildren.length) {
-      out.push({
-        ...node,
-        children: matchedChildren.length ? matchedChildren : (selfMatch ? node.children : undefined)
-      })
-    }
-  }
-  return out
-}
+const toggleDeptExpand = (id: number) => toggleIdInList(deptExpanded, id)
 
 interface FlatDeptNode {
   node: DeptTreeNode
@@ -147,7 +127,7 @@ interface FlatDeptNode {
 
 function flatDeptTree(query: string): FlatDeptNode[] {
   const q = query.trim().toLowerCase()
-  const source = q ? filterDeptTree(deptTree.value, q) : deptTree.value
+  const source = q ? filterAccessTree(deptTree.value, n => n.label.toLowerCase().includes(q)) : deptTree.value
   const out: FlatDeptNode[] = []
   const walk = (nodes: DeptTreeNode[], depth: number) => {
     for (const node of nodes) {
@@ -162,25 +142,7 @@ function flatDeptTree(query: string): FlatDeptNode[] {
   return out
 }
 
-function splitHighlight(label: string, query: string): { text: string, match: boolean }[] {
-  const q = query.trim()
-  if (!q) return [{ text: label, match: false }]
-  const lower = label.toLowerCase()
-  const qLower = q.toLowerCase()
-  const parts: { text: string, match: boolean }[] = []
-  let idx = 0
-  while (idx < label.length) {
-    const hit = lower.indexOf(qLower, idx)
-    if (hit < 0) {
-      parts.push({ text: label.slice(idx), match: false })
-      break
-    }
-    if (hit > idx) parts.push({ text: label.slice(idx, hit), match: false })
-    parts.push({ text: label.slice(hit, hit + q.length), match: true })
-    idx = hit + q.length
-  }
-  return parts
-}
+const splitHighlight = highlightParts
 
 const deptSearch = ref('')
 const userSearch = ref('')

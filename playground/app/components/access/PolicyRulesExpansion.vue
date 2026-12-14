@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { NavigationMenuItem, TableColumn } from '@nuxt/ui'
-import type { Filter, QueryMetadata, QueryRequest, ResourcePermission } from '#v/infra/contracts'
+import type { QueryRequest, ResourcePermission } from '#v/infra/contracts'
+import { matchesFilter } from '#v/infra/local'
 import type { QuerySource } from '#v/infra/useResourceQuery'
 import ProResourceTable from '#v/components/table/ResourceTable.vue'
+import { makeField, toggleIdInList } from '../../composables/useAccessCatalogHelpers'
 import type {
   AccessContext,
   AccessLayer,
@@ -130,10 +132,7 @@ function layerLabel(type: AccessLayer) {
   }[type]
 }
 
-function toggleMenuExpand(id: number) {
-  if (expandedMenuIds.value.includes(id)) expandedMenuIds.value = expandedMenuIds.value.filter(x => x !== id)
-  else expandedMenuIds.value = [...expandedMenuIds.value, id]
-}
+const toggleMenuExpand = (id: number) => toggleIdInList(expandedMenuIds, id)
 
 interface FlatMenuRow {
   node: AccessMenuTreeNode
@@ -158,44 +157,6 @@ const flatMenuTree = computed<FlatMenuRow[]>(() => {
 
 function menuRuleFor(menuId: number) {
   return props.policy.rules.find(r => r.resourceType === 'menu' && r.resourceId === menuId && r.action === 'view' && r.enabled)
-}
-
-function matchesLocalFilter(row: Record<string, any>, filter?: Filter): boolean {
-  if (!filter) return true
-  if ('and' in filter) return filter.and.every(f => matchesLocalFilter(row, f))
-  if ('or' in filter) return filter.or.some(f => matchesLocalFilter(row, f))
-  if ('not' in filter) return !matchesLocalFilter(row, filter.not)
-  if (!('field' in filter)) return true
-  const val = row[filter.field]
-  const fv = 'value' in filter ? filter.value : undefined
-  if (filter.op === 'eq') return val === fv
-  if (filter.op === 'ne') return val !== fv
-  if (filter.op === 'gt') return Number(val) > Number(fv)
-  if (filter.op === 'gte') return Number(val) >= Number(fv)
-  if (filter.op === 'lt') return Number(val) < Number(fv)
-  if (filter.op === 'lte') return Number(val) <= Number(fv)
-  if (filter.op === 'in') return Array.isArray(fv) && fv.includes(val)
-  if (filter.op === 'not_in') return Array.isArray(fv) && !fv.includes(val)
-  if (filter.op === 'contains') return String(val ?? '').toLowerCase().includes(String(fv ?? '').toLowerCase())
-  if (filter.op === 'not_contains') return !String(val ?? '').toLowerCase().includes(String(fv ?? '').toLowerCase())
-  if (filter.op === 'starts_with') return String(val ?? '').toLowerCase().startsWith(String(fv ?? '').toLowerCase())
-  if (filter.op === 'ends_with') return String(val ?? '').toLowerCase().endsWith(String(fv ?? '').toLowerCase())
-  return true
-}
-
-function makeField(key: string, type: QueryMetadata['fields'][number]['type'], operators: string[], sortable = true): QueryMetadata['fields'][number] {
-  return {
-    key,
-    type,
-    nullable: false,
-    operators,
-    aggregates: [],
-    readable: true,
-    filterable: true,
-    sortable,
-    aggregatable: false,
-    groupable: false
-  }
 }
 
 const ruleFilterChoices = computed(() => ({
@@ -245,7 +206,7 @@ const ruleColumns = computed<TableColumn<AccessRuleRow>[]>(() => {
 const rulesSource: QuerySource<AccessRuleRow> = {
   query: async (req: QueryRequest) => {
     const base = filteredRows.value
-    const list = req.filter ? base.filter(r => matchesLocalFilter(r, req.filter)) : [...base]
+    const list = req.filter ? base.filter(r => matchesFilter(r as unknown as Record<string, unknown>, req.filter)) : [...base]
     if (req.sort?.length) {
       list.sort((a, b) => {
         for (const s of req.sort!) {

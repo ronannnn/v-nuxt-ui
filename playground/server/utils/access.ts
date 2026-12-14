@@ -95,6 +95,21 @@ const departmentsTable = accessCatalogue.tables.find(t => t.key === 'departments
 const ordersTable = accessCatalogue.tables.find(t => t.key === 'orders')!
 const auditTable = accessCatalogue.tables.find(t => t.key === 'audit')!
 
+type ApiTuple = [number, string, string, string, string, number[]]
+type MenuTuple = [number, number, string, AccessMenu['type'], string, string, string, number]
+type CompTuple = [number, string, AccessComponent['kind'], string, string, number]
+
+const SPECIAL_APIS: ApiTuple[] = [
+  [9001, 'policies.effective', '有效权限穿透诊断', 'POST', '/api/access/preview', [policiesTable.id, usersTable.id, rolesTable.id, departmentsTable.id]],
+  [9002, 'grants.subject-access', '主体授权聚合视图', 'POST', '/api/access/subject-access', [policyBindingsTable.id, policiesTable.id, rolesTable.id, departmentsTable.id, usersTable.id]],
+  [9003, 'org.directory-tree', '组织成员架构树', 'GET', '/api/access/org/directory-tree', [departmentsTable.id, usersTable.id]],
+  [9004, 'orders.customer-summary', '客户订单穿透汇总', 'POST', '/api/workspace/orders/customer-summary', [ordersTable.id, usersTable.id]],
+  [9101, 'auth.session', '当前登录会话身份', 'GET', '/api/auth/session', []],
+  [9102, 'system.health', '系统健康与配额检查', 'GET', '/api/system/health', []],
+  [9103, 'files.upload', '通用附件上传凭证', 'POST', '/api/files/upload', []],
+  [9104, 'notifications.webhook-test', '通知通道连通测试', 'POST', '/api/notifications/webhook-test', []]
+]
+
 accessCatalogue.apis = [
   ...accessCatalogue.tables.flatMap(table =>
     operations.map((op, i) => ({
@@ -104,109 +119,35 @@ accessCatalogue.apis = [
       key: `${table.key}.${op.key}`,
       label: `${table.label} · ${op.label}`,
       method: op.method,
-      pattern: op.key === 'permissions'
-        ? `/api/workspace/permissions/${table.key}`
-        : `/api/workspace/${table.key}${op.path ? `/${op.path}` : ''}`
+      pattern: op.key === 'permissions' ? `/api/workspace/permissions/${table.key}` : `/api/workspace/${table.key}${op.path ? `/${op.path}` : ''}`
     }))
   ),
-  // Multi-resource (cross-table) APIs
-  {
-    id: 9001,
-    key: 'policies.effective',
-    label: '有效权限穿透诊断',
-    method: 'POST',
-    pattern: '/api/access/preview',
-    tableIds: [policiesTable.id, usersTable.id, rolesTable.id, departmentsTable.id]
-  },
-  {
-    id: 9002,
-    key: 'grants.subject-access',
-    label: '主体授权聚合视图',
-    method: 'POST',
-    pattern: '/api/access/subject-access',
-    tableIds: [policyBindingsTable.id, policiesTable.id, rolesTable.id, departmentsTable.id, usersTable.id]
-  },
-  {
-    id: 9003,
-    key: 'org.directory-tree',
-    label: '组织成员架构树',
-    method: 'GET',
-    pattern: '/api/access/org/directory-tree',
-    tableIds: [departmentsTable.id, usersTable.id]
-  },
-  {
-    id: 9004,
-    key: 'orders.customer-summary',
-    label: '客户订单穿透汇总',
-    method: 'POST',
-    pattern: '/api/workspace/orders/customer-summary',
-    tableIds: [ordersTable.id, usersTable.id]
-  },
-  // Table-independent (standalone) system APIs
-  {
-    id: 9101,
-    key: 'auth.session',
-    label: '当前登录会话身份',
-    method: 'GET',
-    pattern: '/api/auth/session',
-    tableIds: []
-  },
-  {
-    id: 9102,
-    key: 'system.health',
-    label: '系统健康与配额检查',
-    method: 'GET',
-    pattern: '/api/system/health',
-    tableIds: []
-  },
-  {
-    id: 9103,
-    key: 'files.upload',
-    label: '通用附件上传凭证',
-    method: 'POST',
-    pattern: '/api/files/upload',
-    tableIds: []
-  },
-  {
-    id: 9104,
-    key: 'notifications.webhook-test',
-    label: '通知通道连通测试',
-    method: 'POST',
-    pattern: '/api/notifications/webhook-test',
-    tableIds: []
-  }
+  ...SPECIAL_APIS.map(([id, key, label, method, pattern, tableIds]) => ({ id, key, label, method, pattern, tableIds }))
 ]
 
 accessCatalogue.menus = ([
-  { id: 1, parentId: 0, key: 'overview', type: 'menu', name: '工作台', path: '/', icon: 'i-lucide-layout-dashboard', sort: 1, enabled: true },
-  { id: 2, parentId: 0, key: 'system', type: 'catalog', name: '系统管理', path: '/examples/manage', icon: 'i-lucide-panels-top-left', sort: 2, enabled: true },
-  { id: 3, parentId: 2, key: 'system.organization', type: 'menu', name: '组织与成员', path: '/examples/manage/organization', icon: 'i-lucide-building-2', sort: 1, enabled: true },
-  { id: 5, parentId: 2, key: 'system.audit', type: 'menu', name: '操作日志', path: '/examples/manage/audit', icon: 'i-lucide-scroll-text', sort: 2, enabled: true },
-  { id: 16, parentId: 0, key: 'access', type: 'catalog', name: '权限中心', path: '/examples/manage/access', icon: 'i-lucide-shield-check', sort: 3, enabled: true },
-  { id: 17, parentId: 16, key: 'access.catalog', type: 'menu', name: '规则库', path: '/examples/manage/catalog', icon: 'i-lucide-book-open', sort: 1, enabled: true },
-  { id: 4, parentId: 16, key: 'access.policies', type: 'menu', name: '权限策略', path: '/examples/manage/policies', icon: 'i-lucide-shield-check', sort: 2, enabled: true },
-  { id: 18, parentId: 16, key: 'access.grants', type: 'menu', name: '授权管理', path: '/examples/manage/grants', icon: 'i-lucide-users', sort: 3, enabled: true },
-  { id: 6, parentId: 0, key: 'business', type: 'catalog', name: '示例中心', path: '/examples', icon: 'i-lucide-blocks', sort: 4, enabled: true },
-  { id: 10, parentId: 6, key: 'business.components', type: 'menu', name: '组件与模板', path: '/examples/components', icon: 'i-lucide-sparkles', sort: 1, enabled: true },
-  { id: 7, parentId: 6, key: 'business.freight', type: 'catalog', name: '国际货代', path: '/examples/freight', icon: 'i-lucide-ship', sort: 2, enabled: true },
-  { id: 20, parentId: 7, key: 'business.freight.import', type: 'menu', name: '进口货代订单', path: '/examples/freight/import', icon: 'i-lucide-anchor', sort: 1, enabled: true },
-  { id: 21, parentId: 7, key: 'business.freight.export', type: 'menu', name: '出口货代订单', path: '/examples/freight/export', icon: 'i-lucide-container', sort: 2, enabled: true },
-  { id: 19, parentId: 6, key: 'business.inbound', type: 'menu', name: 'WMS 单据流示例', path: '/examples/inbound', icon: 'i-lucide-warehouse', sort: 3, enabled: true },
-  { id: 9, parentId: 6, key: 'business.status', type: 'menu', name: '异常状态页', path: '/examples/status', icon: 'i-lucide-triangle-alert', sort: 4, enabled: true },
-  { id: 11, parentId: 0, key: 'settings', type: 'menu', name: '系统设置', path: '/examples/settings', icon: 'i-lucide-settings-2', sort: 5, enabled: true }
-] satisfies AccessMenu[])
+  [1, 0, 'overview', 'menu', '工作台', '/', 'i-lucide-layout-dashboard', 1],
+  [6, 0, 'business', 'menu', '示例中心', '/examples/components', 'i-lucide-blocks', 2],
+  [16, 0, 'access', 'catalog', '权限中心', '/examples/manage/access', 'i-lucide-shield-check', 3],
+  [17, 16, 'access.catalog', 'menu', '规则库', '/examples/manage/catalog', 'i-lucide-book-open', 1],
+  [4, 16, 'access.policies', 'menu', '权限策略', '/examples/manage/policies', 'i-lucide-shield-check', 2],
+  [18, 16, 'access.grants', 'menu', '授权管理', '/examples/manage/grants', 'i-lucide-users', 3],
+  [2, 0, 'system', 'catalog', '系统管理', '/examples/manage', 'i-lucide-panels-top-left', 4],
+  [3, 2, 'system.organization', 'menu', '组织与成员', '/examples/manage/organization', 'i-lucide-building-2', 1],
+  [5, 2, 'system.audit', 'menu', '操作日志', '/examples/manage/audit', 'i-lucide-scroll-text', 2]
+] as MenuTuple[]).map(([id, parentId, key, type, name, path, icon, sort]) => ({ id, parentId, key, type, name, path, icon, sort, enabled: true }))
 accessCatalogue.menuTree = buildMenuTree(accessCatalogue.menus)
 
-accessCatalogue.components = [
-  { id: 1, key: 'users.create', kind: 'button', label: '新建成员', menuKey: '/examples/manage/organization', tableId: usersTable.id },
-  { id: 2, key: 'users.export', kind: 'button', label: '导出成员', menuKey: '/examples/manage/organization', tableId: usersTable.id },
-  { id: 3, key: 'users.batch-delete', kind: 'button', label: '批量删除成员', menuKey: '/examples/manage/organization', tableId: usersTable.id },
-  { id: 4, key: 'users.roles.link', kind: 'link', label: '成员角色快捷入口', menuKey: '/examples/manage/organization', tableId: usersTable.id },
-  { id: 5, key: 'departments.roles.link', kind: 'link', label: '部门共享角色入口', menuKey: '/examples/manage/organization', tableId: departmentsTable.id },
-  { id: 6, key: 'policies.create', kind: 'button', label: '新建权限策略', menuKey: '/examples/manage/policies', tableId: policiesTable.id },
-  { id: 7, key: 'policies.preview.tab', kind: 'tab', label: '权限预览页签', menuKey: '/examples/manage/grants', tableId: policiesTable.id },
-  { id: 8, key: 'policies.bindings.section', kind: 'section', label: '成员与部门角色绑定区块', menuKey: '/examples/manage/grants', tableId: policiesTable.id }
-] satisfies AccessComponent[]
+accessCatalogue.components = ([
+  [1, 'users.create', 'button', '新建成员', '/examples/manage/organization', usersTable.id],
+  [2, 'users.export', 'button', '导出成员', '/examples/manage/organization', usersTable.id],
+  [3, 'users.batch-delete', 'button', '批量删除成员', '/examples/manage/organization', usersTable.id],
+  [4, 'users.roles.link', 'link', '成员角色快捷入口', '/examples/manage/organization', usersTable.id],
+  [5, 'departments.roles.link', 'link', '部门共享角色入口', '/examples/manage/organization', departmentsTable.id],
+  [6, 'policies.create', 'button', '新建权限策略', '/examples/manage/policies', policiesTable.id],
+  [7, 'policies.preview.tab', 'tab', '权限预览页签', '/examples/manage/grants', policiesTable.id],
+  [8, 'policies.bindings.section', 'section', '成员与部门角色绑定区块', '/examples/manage/grants', policiesTable.id]
+] as CompTuple[]).map(([id, key, kind, label, menuKey, tableId]) => ({ id, key, kind, label, menuKey, tableId }))
 
 export const departmentLeaders: Record<number, number[]> = {
   1: [1],
@@ -328,6 +269,21 @@ const menuByKey = (key: string) => accessCatalogue.menus.find(m => m.key === key
 const compByKey = (key: string) => accessCatalogue.components.find(c => c.key === key)!
 const emailFieldId = usersTable.fields.find(f => f.key === 'email')!.id
 
+function menuRules(keys: string[]) {
+  return keys.map(k => makeRule({ resourceType: 'menu', resourceId: menuByKey(k).id, action: 'view', effect: 'allow' }))
+}
+
+function compRules(keys: string[], opts?: { effect?: 'allow' | 'deny', priority?: number }) {
+  return keys.map((k) => {
+    const comp = compByKey(k)
+    return makeRule({ resourceType: 'component', resourceId: comp.id, tableId: comp.tableId, action: 'view', effect: opts?.effect ?? 'allow', priority: opts?.priority })
+  })
+}
+
+function apiInvokeRules(ids: number[], tableId?: number) {
+  return ids.map(id => makeRule({ resourceType: 'api', resourceId: id, tableId, action: 'invoke', effect: 'allow' }))
+}
+
 // 1. System Admin Full Policy
 const adminPolicy = seedPack({
   code: 'sys-admin-core',
@@ -335,7 +291,7 @@ const adminPolicy = seedPack({
   description: '覆盖全部接口、表、列、角色/部门/成员委派、导航菜单树与前端组件。',
   rules: [
     ...buildTableCrudRules(accessCatalogue.tables),
-    ...[9001, 9002, 9003, 9004, 9101, 9102, 9103, 9104].map(id => makeRule({ resourceType: 'api', resourceId: id, action: 'invoke', effect: 'allow' })),
+    ...apiInvokeRules([9001, 9002, 9003, 9004, 9101, 9102, 9103, 9104]),
     makeRule({ resourceType: 'role', resourceId: 0, action: 'assign', effect: 'allow' }),
     makeRule({ resourceType: 'role', resourceId: 0, action: 'grant', effect: 'allow' }),
     makeRule({ resourceType: 'department', resourceId: 0, action: 'grant_all', effect: 'allow' }),
@@ -347,8 +303,6 @@ const adminPolicy = seedPack({
 seedBinding({ policyId: adminPolicy.id, subjectType: 'role', subjectId: 1, description: '系统管理员默认绑定全量策略' })
 
 // 2. Org & Member Management Policy (Team Lead)
-const leadMenuKeys = ['overview', 'system', 'system.organization', 'access', 'access.catalog', 'access.policies', 'access.grants', 'business', 'business.freight', 'business.freight.import', 'business.freight.export']
-const leadCompKeys = ['users.create', 'users.export', 'users.roles.link', 'departments.roles.link', 'policies.preview.tab', 'policies.bindings.section']
 const orgManagePolicy = seedPack({
   code: 'org-member-manage',
   name: '组织与成员管理',
@@ -356,18 +310,15 @@ const orgManagePolicy = seedPack({
   rules: [
     ...buildTableCrudRules([usersTable, departmentsTable]),
     ...buildTableCrudRules([policiesTable, policyBindingsTable], { readOnly: true }),
-    ...[9002, 9003, 9101, 9103].map(id => makeRule({ resourceType: 'api', resourceId: id, action: 'invoke', effect: 'allow' })),
+    ...apiInvokeRules([9002, 9003, 9101, 9103]),
     ...[3, 4, 5, 6].map(rid => makeRule({ resourceType: 'role', resourceId: rid, action: 'assign', effect: 'allow' })),
     makeRule({ resourceType: 'department', resourceId: 0, action: 'grant_managed', effect: 'allow' }),
     makeRule({ resourceType: 'user', resourceId: 0, action: 'grant_managed', effect: 'allow' }),
     makeRule({ resourceType: 'table', resourceId: rolesTable.id, tableId: rolesTable.id, action: 'view', effect: 'allow' }),
     ...rolesTable.fields.map(field => makeRule({ resourceType: 'column', resourceId: field.id, tableId: rolesTable.id, action: 'view', effect: 'allow' })),
-    ...roleCatalogApis.map(api => makeRule({ resourceType: 'api', resourceId: api.id, tableId: rolesTable.id, action: 'invoke', effect: 'allow' })),
-    ...leadMenuKeys.map(k => makeRule({ resourceType: 'menu', resourceId: menuByKey(k).id, action: 'view', effect: 'allow' })),
-    ...leadCompKeys.map((k) => {
-      const comp = compByKey(k)
-      return makeRule({ resourceType: 'component', resourceId: comp.id, tableId: comp.tableId, action: 'view', effect: 'allow' })
-    })
+    ...apiInvokeRules(roleCatalogApis.map(a => a.id), rolesTable.id),
+    ...menuRules(['overview', 'business', 'system', 'system.organization', 'access', 'access.catalog', 'access.policies', 'access.grants']),
+    ...compRules(['users.create', 'users.export', 'users.roles.link', 'departments.roles.link', 'policies.preview.tab', 'policies.bindings.section'])
   ],
   rowRules: ['view', 'create', 'edit', 'delete'].map(action =>
     makeRowRule({
@@ -380,20 +331,15 @@ const orgManagePolicy = seedPack({
 seedBinding({ policyId: orgManagePolicy.id, subjectType: 'role', subjectId: 2, description: '团队负责人绑定组织与成员管理' })
 
 // 3. Enterprise Directory Read-only & Field Masking Policy (Viewer)
-const viewerMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.freight', 'business.freight.import', 'business.freight.export']
-const viewerDenyCompKeys = ['users.create', 'users.batch-delete', 'policies.create']
 const viewerDirectoryPolicy = seedPack({
   code: 'org-directory-readonly',
   name: '组织通讯录只读与脱敏',
   description: '以只读通讯录模式查看成员、部门与订单，高优先级隐藏邮箱、角色列及写入按钮。',
   rules: [
     ...buildTableCrudRules([usersTable, departmentsTable, ordersTable], { readOnly: true }),
-    ...[9003, 9101].map(id => makeRule({ resourceType: 'api', resourceId: id, action: 'invoke', effect: 'allow' })),
-    ...viewerMenuKeys.map(k => makeRule({ resourceType: 'menu', resourceId: menuByKey(k).id, action: 'view', effect: 'allow' })),
-    ...viewerDenyCompKeys.map((k) => {
-      const comp = compByKey(k)
-      return makeRule({ resourceType: 'component', resourceId: comp.id, tableId: comp.tableId, action: 'view', effect: 'deny', priority: 100 })
-    }),
+    ...apiInvokeRules([9003, 9101]),
+    ...menuRules(['overview', 'business', 'system', 'system.organization']),
+    ...compRules(['users.create', 'users.batch-delete', 'policies.create'], { effect: 'deny', priority: 100 }),
     makeRule({ resourceType: 'column', resourceId: emailFieldId, tableId: usersTable.id, action: 'view', effect: 'deny', priority: 100 }),
     makeRule({ resourceType: 'column', resourceId: 1999, tableId: usersTable.id, action: 'view', effect: 'deny', priority: 100 })
   ],
@@ -408,7 +354,6 @@ const viewerDirectoryPolicy = seedPack({
 seedBinding({ policyId: viewerDirectoryPolicy.id, subjectType: 'role', subjectId: 6, description: '只读访客绑定企业通讯录只读策略' })
 
 // 4. Business Orders & Workspace Operations Policy (reused across roles 2, 3, 4, 5)
-const bizMenuKeys = ['overview', 'system', 'system.organization', 'business', 'business.components', 'business.freight', 'business.freight.import', 'business.freight.export', 'business.inbound', 'business.status', 'settings']
 const bizOrdersPolicy = seedPack({
   code: 'biz-orders-ops',
   name: '业务模块读写权限',
@@ -416,8 +361,8 @@ const bizOrdersPolicy = seedPack({
   rules: [
     ...buildTableCrudRules([ordersTable, auditTable]),
     ...buildTableCrudRules([usersTable, departmentsTable], { readOnly: true }),
-    ...[9004, 9101, 9103].map(id => makeRule({ resourceType: 'api', resourceId: id, action: 'invoke', effect: 'allow' })),
-    ...bizMenuKeys.map(k => makeRule({ resourceType: 'menu', resourceId: menuByKey(k).id, action: 'view', effect: 'allow' }))
+    ...apiInvokeRules([9004, 9101, 9103]),
+    ...menuRules(['overview', 'business', 'system', 'system.organization'])
   ]
 })
 for (const roleId of [2, 3, 4, 5]) {
@@ -599,10 +544,6 @@ export function apiAllowed(actor: AccessActor, key: string) {
 export function componentAllowed(actor: AccessActor, key: string) {
   const comp = accessCatalogue.components.find(c => c.key === key)
   return !!comp && accessDecision(accessPolicies, accessBindings, actor, 'component', comp.id, 'view').allowed
-}
-
-export function menuAllowed(actor: AccessActor, menuId: number) {
-  return accessDecision(accessPolicies, accessBindings, actor, 'menu', menuId, 'view').allowed
 }
 
 export function currentMenuTree(actor: AccessActor) {
@@ -1250,10 +1191,6 @@ export function accessSubjectPreview(targetType: AccessPreviewTargetType, target
   }
 }
 
-export function accessPreview(userId: number, resource: string) {
-  return accessSubjectPreview('user', userId, resource)
-}
-
 export function queryAccessSubjects(
   actor: AccessActor,
   params: {
@@ -1429,6 +1366,19 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
     }
   }
 
+  const createPolicyMap = (initArrays: () => Partial<AccessSubjectPolicyDetail>) => {
+    const map = new Map<number, AccessSubjectPolicyDetail>()
+    const ensureEntry = (policy: AccessPolicy) => {
+      let item = map.get(policy.id)
+      if (!item) {
+        item = { policy, ...initArrays(), effective: true }
+        map.set(policy.id, item)
+      }
+      return item
+    }
+    return { map, ensureEntry }
+  }
+
   if (subjectType === 'department') {
     const dept = deptById.get(subjectId)
     if (!dept) workspaceFailure(404, 'resource.not_found', `部门 #${subjectId} 不存在`)
@@ -1454,15 +1404,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
         }))
     )
 
-    const map = new Map<number, AccessSubjectPolicyDetail>()
-    const ensureEntry = (policy: AccessPolicy) => {
-      let item = map.get(policy.id)
-      if (!item) {
-        item = { policy, viaRoles: [], viaAncestors: [], effective: true }
-        map.set(policy.id, item)
-      }
-      return item
-    }
+    const { map, ensureEntry } = createPolicyMap(() => ({ viaRoles: [], viaAncestors: [] }))
 
     for (const b of accessBindings) {
       if (!b.enabled) continue
@@ -1512,15 +1454,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
   if (!user) workspaceFailure(404, 'resource.not_found', `用户 #${subjectId} 不存在`)
   const deptChain = collectAncestors(user!.departmentId, depts)
   const deptRoles = (user!.resolvedRoles ?? []).filter(r => r.source === 'department')
-  const map = new Map<number, AccessSubjectPolicyDetail>()
-  const ensureEntry = (policy: AccessPolicy) => {
-    let item = map.get(policy.id)
-    if (!item) {
-      item = { policy, viaUserRoles: [], viaDeptRoles: [], viaDeptDirect: [], effective: true }
-      map.set(policy.id, item)
-    }
-    return item
-  }
+  const { map, ensureEntry } = createPolicyMap(() => ({ viaUserRoles: [], viaDeptRoles: [], viaDeptDirect: [] }))
 
   for (const b of accessBindings) {
     if (!b.enabled) continue

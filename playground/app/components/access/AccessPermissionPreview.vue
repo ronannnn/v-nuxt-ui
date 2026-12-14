@@ -5,17 +5,24 @@ import type { NavigationMenuItem, TableColumn } from '@nuxt/ui'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import ProResourceTable from '#v/components/table/ResourceTable.vue'
-import ProScrollArea from '#v/components/ScrollArea.vue'
-import type { Filter, QueryMetadata, QueryRequest, ResourcePermission } from '#v/infra/contracts'
+import ProScrollArea from '#v/components/common/ScrollArea.vue'
+import type { QueryRequest, ResourcePermission } from '#v/infra/contracts'
+import { matchesFilter } from '#v/infra/local'
 import type { QuerySource } from '#v/infra/useResourceQuery'
 import type { ResourceCardView } from '#v/types'
 import { accessPolicyDotClass } from '../../utils/accessPolicyColor'
+import {
+  type AccessMenuTreeItem,
+  highlightParts,
+  makeField,
+  methodColor,
+  useAccessMenuTree
+} from '../../composables/useAccessCatalogHelpers'
 import type {
   AccessCapabilities,
   AccessComponent,
   AccessContext,
   AccessMatchedGrant,
-  AccessMenuTreeNode,
   AccessPolicy,
   AccessPolicyBinding,
   AccessPolicySourceRef,
@@ -25,11 +32,7 @@ import type {
   AccessPreviewTargetType
 } from '../../../shared/access'
 
-interface MenuPreviewNode {
-  node: AccessMenuTreeNode
-  components: (AccessComponent & { allowed: boolean, matched?: AccessMatchedGrant, sourcePolicies?: AccessPolicySourceRef[] })[]
-  children: MenuPreviewNode[]
-}
+type MenuPreviewNode = AccessMenuTreeItem<AccessComponent & { allowed: boolean, matched?: AccessMatchedGrant, sourcePolicies?: AccessPolicySourceRef[] }>
 
 const props = defineProps<{
   targetType: AccessPreviewTargetType
@@ -74,24 +77,6 @@ function togglePolicyFilter(policyId?: number) {
   activePolicyFilterId.value = activePolicyFilterId.value === policyId ? null : policyId
 }
 
-function highlightParts(value: string, query: string): Array<{ text: string, match: boolean }> {
-  const needle = query.trim()
-  if (!needle || !value) return [{ text: value, match: false }]
-  const lowerValue = value.toLowerCase()
-  const lowerNeedle = needle.toLowerCase()
-  const parts: Array<{ text: string, match: boolean }> = []
-  let cursor = 0
-  let idx = lowerValue.indexOf(lowerNeedle, cursor)
-  while (idx !== -1) {
-    if (idx > cursor) parts.push({ text: value.slice(cursor, idx), match: false })
-    parts.push({ text: value.slice(idx, idx + needle.length), match: true })
-    cursor = idx + needle.length
-    idx = lowerValue.indexOf(lowerNeedle, cursor)
-  }
-  if (cursor < value.length) parts.push({ text: value.slice(cursor), match: false })
-  return parts
-}
-
 const resourceId = ref(props.initialResourceId || props.context?.catalogue.tables[0]?.id || 1)
 const detailTab = ref<'tables' | 'menus' | 'apis' | 'delegation' | 'policies'>('tables')
 
@@ -99,9 +84,7 @@ const previewTableRef = useTemplateRef<{ refresh: (reload?: boolean) => Promise<
 const onlyGrantedTables = ref(true)
 const expandedSubTab = ref<Record<number, 'columns' | 'rows' | 'apis'>>({})
 
-const menuSearch = ref('')
 const menuOnlyVisible = ref(false)
-const expandedMenuIds = ref<number[]>([])
 
 const apiSearch = ref('')
 const apiScopeFilter = ref<'all' | 'single' | 'multi' | 'standalone'>('all')
@@ -158,25 +141,6 @@ watch(
   },
   { immediate: true }
 )
-
-function collectExpandableMenuIds(nodes: AccessMenuTreeNode[]): number[] {
-  const ids: number[] = []
-  const walk = (list: AccessMenuTreeNode[]) => {
-    for (const node of list) {
-      const hasComps = globalComponents.value.some(c => c.menuKey === node.path || c.menuKey === node.key)
-      if (node.children?.length || hasComps) ids.push(node.id)
-      if (node.children?.length) walk(node.children)
-    }
-  }
-  walk(nodes)
-  return ids
-}
-
-watch(() => preview.value?.menuTree, (tree) => {
-  if (tree && !expandedMenuIds.value.length) {
-    expandedMenuIds.value = collectExpandableMenuIds(tree)
-  }
-}, { immediate: true })
 
 const tableActionOrder = ['view', 'create', 'edit', 'delete', 'export'] as const
 
@@ -257,44 +221,6 @@ function actionTooltipText(table: AccessPreviewTableSummary, act: string) {
   return granted ? label : `${label} · ${text('未授权', 'Not granted')}`
 }
 
-function matchesLocalFilter(row: Record<string, any>, filter?: Filter): boolean {
-  if (!filter) return true
-  if ('and' in filter) return filter.and.every(f => matchesLocalFilter(row, f))
-  if ('or' in filter) return filter.or.some(f => matchesLocalFilter(row, f))
-  if ('not' in filter) return !matchesLocalFilter(row, filter.not)
-  if (!('field' in filter)) return true
-  const val = row[filter.field]
-  const fv = 'value' in filter ? filter.value : undefined
-  if (filter.op === 'eq') return val === fv
-  if (filter.op === 'ne') return val !== fv
-  if (filter.op === 'gt') return Number(val) > Number(fv)
-  if (filter.op === 'gte') return Number(val) >= Number(fv)
-  if (filter.op === 'lt') return Number(val) < Number(fv)
-  if (filter.op === 'lte') return Number(val) <= Number(fv)
-  if (filter.op === 'in') return Array.isArray(fv) && fv.includes(val)
-  if (filter.op === 'not_in') return Array.isArray(fv) && !fv.includes(val)
-  if (filter.op === 'contains') return String(val ?? '').toLowerCase().includes(String(fv ?? '').toLowerCase())
-  if (filter.op === 'not_contains') return !String(val ?? '').toLowerCase().includes(String(fv ?? '').toLowerCase())
-  if (filter.op === 'starts_with') return String(val ?? '').toLowerCase().startsWith(String(fv ?? '').toLowerCase())
-  if (filter.op === 'ends_with') return String(val ?? '').toLowerCase().endsWith(String(fv ?? '').toLowerCase())
-  return true
-}
-
-function makeField(key: string, type: QueryMetadata['fields'][number]['type'], operators: string[], sortable = true): QueryMetadata['fields'][number] {
-  return {
-    key,
-    type,
-    nullable: false,
-    operators,
-    aggregates: [],
-    readable: true,
-    filterable: true,
-    sortable,
-    aggregatable: false,
-    groupable: false
-  }
-}
-
 const previewTableFilterChoices = computed(() => ({
   hasAccess: [
     { label: text('已授权', 'Granted'), value: true },
@@ -311,7 +237,7 @@ const previewTablesSource: QuerySource<AccessPreviewTableSummary> = {
     if (pid) {
       base = base.filter(t => t.sourcePolicies?.some(p => p.id === pid))
     }
-    const list = req.filter ? base.filter(t => matchesLocalFilter(t, req.filter)) : [...base]
+    const list = req.filter ? base.filter(t => matchesFilter(t as unknown as Record<string, unknown>, req.filter)) : [...base]
     if (req.sort?.length) {
       list.sort((a, b) => {
         for (const s of req.sort!) {
@@ -536,121 +462,33 @@ const globalComponents = computed(() => preview.value?.allComponents ?? (preview
 const allowedMenusCount = computed(() => (preview.value?.menus ?? []).filter(m => m.allowed).length)
 const allowedCompsCount = computed(() => globalComponents.value.filter(c => c.allowed).length)
 
-const isMenuSearching = computed(() => Boolean(menuSearch.value.trim() || activePolicyFilterId.value))
-
-function componentsForMenu(node: AccessMenuTreeNode) {
-  const q = menuSearch.value.trim().toLowerCase()
-  const pid = activePolicyFilterId.value
-  return globalComponents.value.filter((c) => {
-    if (c.menuKey !== node.path && c.menuKey !== node.key) return false
-    if (menuOnlyVisible.value && !c.allowed) return false
-    if (pid && !itemMatchesPolicy(c, pid)) return false
-    if (!q) return true
-    return c.label.toLowerCase().includes(q) || c.key.toLowerCase().includes(q) || c.kind.toLowerCase().includes(q)
-  })
-}
-
-const filteredMenuTree = computed<MenuPreviewNode[]>(() => {
-  const q = menuSearch.value.trim().toLowerCase()
-  const pid = activePolicyFilterId.value
-  const build = (nodes: AccessMenuTreeNode[]): MenuPreviewNode[] => {
-    const out: MenuPreviewNode[] = []
-    for (const node of nodes) {
-      const children = build(node.children ?? [])
-      const comps = componentsForMenu(node)
-      const matchesQuery = !q
-        || node.name.toLowerCase().includes(q)
-        || node.path.toLowerCase().includes(q)
-        || node.key.toLowerCase().includes(q)
-      const matchesVisibility = !menuOnlyVisible.value || Boolean(node.allowed)
-      const matchesPolicy = !pid || itemMatchesPolicy(node, pid)
-      if ((matchesQuery && matchesVisibility && matchesPolicy) || children.length > 0 || comps.length > 0) {
-        out.push({ node, components: comps, children })
-      }
-    }
-    return out
-  }
-  return build(preview.value?.menuTree ?? [])
+const {
+  menuSearch,
+  expandedMenuIds,
+  isMenuSearching,
+  collectExpandableMenuIds,
+  orphanComponents,
+  menuExpandMeta,
+  filteredMenuTree,
+  toggleMenuExpand,
+  expandComponentsOnly,
+  collapseComponentsOnly,
+  expandAllMenus,
+  collapseAllMenus
+} = useAccessMenuTree({
+  menuTree: computed(() => preview.value?.menuTree ?? []),
+  menus: computed(() => preview.value?.menus ?? []),
+  components: globalComponents,
+  extraSearching: computed(() => Boolean(activePolicyFilterId.value)),
+  matchComponent: c => (!menuOnlyVisible.value || c.allowed) && (!activePolicyFilterId.value || itemMatchesPolicy(c, activePolicyFilterId.value)),
+  matchMenuNode: node => (!menuOnlyVisible.value || Boolean(node.allowed)) && (!activePolicyFilterId.value || itemMatchesPolicy(node, activePolicyFilterId.value))
 })
 
-const orphanComponents = computed(() => {
-  const menuKeys = new Set((preview.value?.menus ?? []).flatMap(m => [m.path, m.key]))
-  const q = menuSearch.value.trim().toLowerCase()
-  const pid = activePolicyFilterId.value
-  return globalComponents.value.filter((c) => {
-    if (c.menuKey && menuKeys.has(c.menuKey)) return false
-    if (menuOnlyVisible.value && !c.allowed) return false
-    if (pid && !itemMatchesPolicy(c, pid)) return false
-    if (!q) return true
-    return c.label.toLowerCase().includes(q) || c.key.toLowerCase().includes(q)
-  })
-})
-
-const menuExpandMeta = computed(() => {
-  const expandedSet = new Set(expandedMenuIds.value)
-  const allExpandableIds: number[] = []
-  const leafComponentMenuIds = new Set<number>()
-  const componentBranchSet = new Set<number>()
-  let hasVisibleExpandedComponent = false
-  let hasVisibleExpandedAny = false
-
-  const walk = (list: AccessMenuTreeNode[], ancestors: number[], ancestorsExpanded: boolean) => {
-    for (const node of list) {
-      const hasChildren = Boolean(node.children?.length)
-      const hasComponents = globalComponents.value.some(c => c.menuKey === node.path || c.menuKey === node.key)
-      const isExpandable = hasChildren || hasComponents
-      const isExpanded = expandedSet.has(node.id)
-      const nextAncestors = [...ancestors, node.id]
-
-      if (isExpandable) {
-        allExpandableIds.push(node.id)
-        if (ancestorsExpanded && isExpanded) hasVisibleExpandedAny = true
-      }
-      if (hasComponents) {
-        for (const id of nextAncestors) componentBranchSet.add(id)
-        if (!hasChildren) {
-          leafComponentMenuIds.add(node.id)
-          if (ancestorsExpanded && isExpanded) hasVisibleExpandedComponent = true
-        }
-      }
-      if (hasChildren) walk(node.children!, nextAncestors, ancestorsExpanded && isExpanded)
-    }
+watch(() => preview.value?.menuTree, (tree) => {
+  if (tree && !expandedMenuIds.value.length) {
+    expandedMenuIds.value = collectExpandableMenuIds(tree)
   }
-
-  walk(preview.value?.menuTree ?? [], [], true)
-  const componentBranchIds = [...componentBranchSet]
-  return {
-    allExpandableIds,
-    leafComponentMenuIds,
-    componentBranchIds,
-    hasVisibleExpandedComponent,
-    hasVisibleExpandedAny,
-    allExpanded: allExpandableIds.length > 0 && allExpandableIds.every(id => expandedSet.has(id)),
-    allComponentsExpanded: componentBranchIds.length > 0 && componentBranchIds.every(id => expandedSet.has(id))
-  }
-})
-
-function toggleMenuExpand(id: number) {
-  if (expandedMenuIds.value.includes(id)) expandedMenuIds.value = expandedMenuIds.value.filter(x => x !== id)
-  else expandedMenuIds.value = [...expandedMenuIds.value, id]
-}
-
-function expandComponentsOnly() {
-  expandedMenuIds.value = [...new Set([...expandedMenuIds.value, ...menuExpandMeta.value.componentBranchIds])]
-}
-
-function collapseComponentsOnly() {
-  const leafIds = menuExpandMeta.value.leafComponentMenuIds
-  expandedMenuIds.value = expandedMenuIds.value.filter(id => !leafIds.has(id))
-}
-
-function expandAllMenus() {
-  expandedMenuIds.value = [...menuExpandMeta.value.allExpandableIds]
-}
-
-function collapseAllMenus() {
-  expandedMenuIds.value = []
-}
+}, { immediate: true })
 
 const globalApis = computed(() => preview.value?.allApis ?? [])
 const allowedApisCount = computed(() => globalApis.value.filter(a => a.allowed).length)
@@ -687,14 +525,6 @@ const matchedPolicyEntries = computed(() => {
     bindings: bindingsByPolicy.get(policy.id) ?? []
   }))
 })
-
-function methodColor(method: string) {
-  if (method === 'GET') return 'info'
-  if (method === 'POST') return 'success'
-  if (method === 'PUT' || method === 'PATCH') return 'warning'
-  if (method === 'DELETE') return 'error'
-  return 'neutral'
-}
 
 const summaryStats = computed(() => {
   if (!preview.value) return []
@@ -774,6 +604,31 @@ const targetTypeBadge = computed(() => ({
   department: text('部门', 'Dept'),
   policy: text('策略', 'Policy')
 }[props.targetType]))
+
+const delegationCards = computed(() => {
+  const del = preview.value?.delegation
+  if (!del) return []
+  return [
+    {
+      key: 'dept',
+      title: text('可授权部门', 'Grantable departments'),
+      sources: del.deptSourcePolicies ?? [],
+      scopeLabels: del.departmentScopeLabels,
+      countText: '',
+      items: del.grantableDepartments.map(d => ({ id: d.id, label: d.name, policyName: d.policyName })),
+      emptyText: del.departmentScopeLabels.length ? text('当前预览对象无特定负责部门（对成员生效时按其负责部门树计算）', 'Evaluates dynamically per member') : text('无', 'None')
+    },
+    {
+      key: 'user',
+      title: text('可授权成员', 'Grantable members'),
+      sources: del.userSourcePolicies ?? [],
+      scopeLabels: del.userScopeLabels,
+      countText: `${del.grantableUserCount}/${del.totalUserCount}`,
+      items: del.specificUsers.map(u => ({ id: u.id, label: `${u.nickname} (${u.username})`, policyName: u.policyName })),
+      emptyText: ''
+    }
+  ]
+})
 
 defineExpose({ refresh: loadPreview })
 </script>
@@ -1087,10 +942,7 @@ defineExpose({ refresh: loadPreview })
         <section
           :class="flush ? 'flex min-h-0 flex-1 flex-col overflow-hidden bg-default' : 'overflow-hidden rounded-lg border border-default bg-default'"
         >
-          <div
-            v-if="flush"
-            class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3"
-          >
+          <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3">
             <UNavigationMenu
               :items="detailNavItems"
               variant="pill"
@@ -1105,6 +957,7 @@ defineExpose({ refresh: loadPreview })
               }"
             />
             <UButton
+              v-if="flush"
               size="xs"
               icon="i-lucide-refresh-cw"
               color="neutral"
@@ -1114,24 +967,6 @@ defineExpose({ refresh: loadPreview })
               :title="text('重新计算', 'Recalculate')"
               :aria-label="text('重新计算', 'Recalculate')"
               @click="loadPreview"
-            />
-          </div>
-          <div
-            v-else
-            class="flex h-11 shrink-0 items-center border-b border-default px-3"
-          >
-            <UNavigationMenu
-              :items="detailNavItems"
-              variant="pill"
-              highlight
-              class="-mx-2 -mb-px min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              :ui="{
-                list: 'gap-0',
-                item: 'shrink-0 py-1.5',
-                link: 'h-8 gap-1 px-1.5 py-0 text-xs whitespace-nowrap after:-bottom-1.5',
-                linkLeadingIcon: 'size-3.5',
-                linkTrailingBadge: 'px-1 py-0 text-[10px] leading-4 tabular-nums'
-              }"
             />
           </div>
 
@@ -1604,136 +1439,85 @@ defineExpose({ refresh: loadPreview })
                     </div>
                   </div>
                   <div class="space-y-2 text-xs">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="text-muted">{{ text('可分配给他人：', 'Assignable:') }}</span>
+                    <div
+                      v-for="grp in [
+                        { key: 'assign', label: text('可分配给他人：', 'Assignable:'), color: 'primary' as const, items: preview.delegation.assignableRoles },
+                        { key: 'grant', label: text('可修改其策略：', 'Policy configurable:'), color: 'info' as const, items: preview.delegation.grantableRoles }
+                      ]"
+                      :key="grp.key"
+                      class="flex flex-wrap items-center gap-1.5"
+                    >
+                      <span class="text-muted">{{ grp.label }}</span>
                       <UTooltip
-                        v-for="r in preview.delegation.assignableRoles"
-                        :key="`assign-${r.id}`"
+                        v-for="r in grp.items"
+                        :key="`${grp.key}-${r.id}`"
                         :text="r.policyName ? `${text('来自', 'From')}「${r.policyName}」` : ''"
                         :disabled="!r.policyName"
                       >
                         <UBadge
                           :label="r.name"
-                          color="primary"
+                          :color="grp.color"
                           variant="subtle"
                           size="xs"
                         />
                       </UTooltip>
                       <span
-                        v-if="!preview.delegation.assignableRoles.length"
-                        class="text-dimmed"
-                      >{{ text('无', 'None') }}</span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="text-muted">{{ text('可修改其策略：', 'Policy configurable:') }}</span>
-                      <UTooltip
-                        v-for="r in preview.delegation.grantableRoles"
-                        :key="`grant-${r.id}`"
-                        :text="r.policyName ? `${text('来自', 'From')}「${r.policyName}」` : ''"
-                        :disabled="!r.policyName"
-                      >
-                        <UBadge
-                          :label="r.name"
-                          color="info"
-                          variant="subtle"
-                          size="xs"
-                        />
-                      </UTooltip>
-                      <span
-                        v-if="!preview.delegation.grantableRoles.length"
+                        v-if="!grp.items.length"
                         class="text-dimmed"
                       >{{ text('无', 'None') }}</span>
                     </div>
                   </div>
                 </div>
 
-                <div class="space-y-2 rounded-lg border border-default bg-default p-3.5">
+                <div
+                  v-for="sec in delegationCards"
+                  :key="sec.key"
+                  class="space-y-2 rounded-lg border border-default bg-default p-3.5"
+                >
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-highlighted">
-                      {{ text('可授权部门', 'Grantable departments') }}
-                    </span>
+                    <span class="text-xs font-semibold text-highlighted">{{ sec.title }}</span>
                     <div class="flex flex-wrap items-center gap-1">
                       <ReusePolicyPill
-                        v-for="src in (preview.delegation.deptSourcePolicies ?? [])"
-                        :key="`dept-src-${src.id}`"
+                        v-for="src in sec.sources"
+                        :key="`${sec.key}-src-${src.id}`"
                         :policy-id="src.id"
                         :policy-name="src.name"
                       />
                       <UBadge
-                        v-for="s in preview.delegation.departmentScopeLabels"
+                        v-for="s in sec.scopeLabels"
                         :key="s"
                         :label="s"
                         color="info"
                         variant="outline"
                         size="xs"
                       />
+                      <span
+                        v-if="sec.countText"
+                        class="text-xs text-muted tabular-nums"
+                      >{{ sec.countText }}</span>
                     </div>
                   </div>
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <div
+                    v-if="sec.items.length || sec.emptyText"
+                    class="flex flex-wrap items-center gap-1.5"
+                  >
                     <UTooltip
-                      v-for="d in preview.delegation.grantableDepartments"
-                      :key="d.id"
-                      :text="d.policyName ? `${text('来自', 'From')}「${d.policyName}」` : ''"
-                      :disabled="!d.policyName"
+                      v-for="item in sec.items"
+                      :key="item.id"
+                      :text="item.policyName ? `${text('来自', 'From')}「${item.policyName}」` : ''"
+                      :disabled="!item.policyName"
                     >
                       <UBadge
-                        :label="d.name"
+                        :label="item.label"
                         color="neutral"
                         variant="subtle"
                         size="xs"
                       />
                     </UTooltip>
                     <span
-                      v-if="!preview.delegation.grantableDepartments.length"
+                      v-if="!sec.items.length && sec.emptyText"
                       class="text-xs text-dimmed"
-                    >
-                      {{ preview.delegation.departmentScopeLabels.length ? text('当前预览对象无特定负责部门（对成员生效时按其负责部门树计算）', 'Evaluates dynamically per member') : text('无', 'None') }}
-                    </span>
-                  </div>
-                </div>
-
-                <div class="space-y-2 rounded-lg border border-default bg-default p-3.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-highlighted">
-                      {{ text('可授权成员', 'Grantable members') }}
-                    </span>
-                    <div class="flex flex-wrap items-center gap-1">
-                      <ReusePolicyPill
-                        v-for="src in (preview.delegation.userSourcePolicies ?? [])"
-                        :key="`user-src-${src.id}`"
-                        :policy-id="src.id"
-                        :policy-name="src.name"
-                      />
-                      <UBadge
-                        v-for="s in preview.delegation.userScopeLabels"
-                        :key="s"
-                        :label="s"
-                        color="info"
-                        variant="outline"
-                        size="xs"
-                      />
-                      <span class="text-xs text-muted tabular-nums">
-                        {{ preview.delegation.grantableUserCount }}/{{ preview.delegation.totalUserCount }}
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="preview.delegation.specificUsers.length"
-                    class="flex flex-wrap items-center gap-1.5"
-                  >
-                    <UTooltip
-                      v-for="u in preview.delegation.specificUsers"
-                      :key="u.id"
-                      :text="u.policyName ? `${text('来自', 'From')}「${u.policyName}」` : ''"
-                      :disabled="!u.policyName"
-                    >
-                      <UBadge
-                        :label="`${u.nickname} (${u.username})`"
-                        color="neutral"
-                        variant="subtle"
-                        size="xs"
-                      />
-                    </UTooltip>
+                    >{{ sec.emptyText }}</span>
                   </div>
                 </div>
               </div>

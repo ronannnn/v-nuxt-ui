@@ -235,223 +235,51 @@ function seedRowHistory() {
     }
   }
 
+  const upd = (actorId: number, hoursAgo: number, changes: Record<string, { before?: JsonValue, after?: JsonValue }>) => ({
+    actorId, hoursAgo, changes
+  })
   const seededOrders = store.orders!.slice(0, 6)
   for (const [idx, row] of seededOrders.entries()) {
     const baseAmt = Number(row.amount) || 12000
     if (idx === 0) {
       push('orders', row, [
-        {
-          actorId: 3,
-          hoursAgo: 210,
-          changes: {
-            customer: { before: '青禾科技（上海）', after: String(row.customer ?? '青禾科技') },
-            region: { before: 'north', after: String(row.region ?? 'east') }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 184,
-          changes: {
-            quantity: { before: 1, after: 4 },
-            amount: { before: 1200, after: 4800 }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 158,
-          changes: {
-            status: { before: 'inactive', after: 'active' }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 132,
-          changes: {
-            description: {
-              before: '初始客户立项需求单，待补充部署节点与验收周期说明',
-              after: '华东交付中心一期部署工单，需同步财务对账与合同归档'
-            }
-          }
-        },
-        {
-          actorId: 3,
-          hoursAgo: 108,
-          changes: {
-            quantity: { before: 4, after: 6 },
-            amount: { before: 4800, after: 7200 }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 84,
-          changes: {
-            description: {
-              before: '华东交付中心一期部署工单，需同步财务对账与合同归档',
-              after: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款'
-            }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 64,
-          changes: {
-            amount: { before: 7200, after: 5600 },
-            status: { before: 'active', after: 'pending' }
-          }
-        },
-        {
-          actorId: 3,
-          hoursAgo: 46,
-          changes: {
-            quantity: { before: 6, after: 2 },
-            amount: { before: 5600, after: 2400 }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 28,
-          changes: {
-            description: {
-              before: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款',
-              after: '待大区主管复核订单金额与交付排期'
-            }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 14,
-          changes: {
-            amount: { before: 2400, after: baseAmt },
-            quantity: { before: 2, after: Number(row.quantity ?? 1) }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 5,
-          changes: {
-            status: { before: 'active', after: row.status },
-            description: {
-              before: '待大区主管复核订单金额与交付排期',
-              after: String(row.description ?? '')
-            }
-          }
-        }
+        upd(3, 210, { customer: { before: '青禾科技（上海）', after: String(row.customer ?? '青禾科技') }, region: { before: 'north', after: String(row.region ?? 'east') } }),
+        upd(2, 184, { quantity: { before: 1, after: 4 }, amount: { before: 1200, after: 4800 } }),
+        upd(1, 158, { status: { before: 'inactive', after: 'active' } }),
+        upd(2, 132, { description: { before: '初始客户立项需求单，待补充部署节点与验收周期说明', after: '华东交付中心一期部署工单，需同步财务对账与合同归档' } }),
+        upd(3, 108, { quantity: { before: 4, after: 6 }, amount: { before: 4800, after: 7200 } }),
+        upd(2, 84, { description: { before: '华东交付中心一期部署工单，需同步财务对账与合同归档', after: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款' } }),
+        upd(1, 64, { amount: { before: 7200, after: 5600 }, status: { before: 'active', after: 'pending' } }),
+        upd(3, 46, { quantity: { before: 6, after: 2 }, amount: { before: 5600, after: 2400 } }),
+        upd(2, 28, { description: { before: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款', after: '待大区主管复核订单金额与交付排期' } }),
+        upd(2, 14, { amount: { before: 2400, after: baseAmt }, quantity: { before: 2, after: Number(row.quantity ?? 1) } }),
+        upd(1, 5, { status: { before: 'active', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
       ])
     } else if (idx === 1) {
       push('orders', row, [
-        {
-          actorId: 3,
-          hoursAgo: 140,
-          changes: {
-            region: { before: 'east', after: String(row.region ?? 'south') }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 102,
-          changes: {
-            quantity: { before: 1, after: 5 },
-            amount: { before: 3200, after: Math.max(1000, baseAmt - 6400) }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 68,
-          changes: {
-            status: { before: 'pending', after: 'inactive' }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 36,
-          changes: {
-            amount: { before: Math.max(1000, baseAmt - 6400), after: Math.max(1000, baseAmt - 1800) },
-            description: {
-              before: '数据分析服务季度续签草案',
-              after: '待大区主管复核订单金额与交付排期'
-            }
-          }
-        },
-        {
-          actorId: 2,
-          hoursAgo: 20,
-          changes: {
-            amount: { before: Math.max(1000, baseAmt - 1800), after: baseAmt },
-            quantity: { before: 5, after: Number(row.quantity ?? 2) }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 7,
-          changes: {
-            status: { before: 'inactive', after: row.status },
-            description: {
-              before: '待大区主管复核订单金额与交付排期',
-              after: String(row.description ?? '')
-            }
-          }
-        }
+        upd(3, 140, { region: { before: 'east', after: String(row.region ?? 'south') } }),
+        upd(2, 102, { quantity: { before: 1, after: 5 }, amount: { before: 3200, after: Math.max(1000, baseAmt - 6400) } }),
+        upd(1, 68, { status: { before: 'pending', after: 'inactive' } }),
+        upd(2, 36, { amount: { before: Math.max(1000, baseAmt - 6400), after: Math.max(1000, baseAmt - 1800) }, description: { before: '数据分析服务季度续签草案', after: '待大区主管复核订单金额与交付排期' } }),
+        upd(2, 20, { amount: { before: Math.max(1000, baseAmt - 1800), after: baseAmt }, quantity: { before: 5, after: Number(row.quantity ?? 2) } }),
+        upd(1, 7, { status: { before: 'inactive', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
       ])
     } else {
       push('orders', row, [
-        {
-          actorId: 2,
-          hoursAgo: 28 - idx * 2,
-          changes: {
-            amount: { before: Math.max(1000, baseAmt - 4200), after: baseAmt },
-            quantity: { before: Number(row.quantity ?? 1) === 1 ? 3 : Number(row.quantity) - 1, after: Number(row.quantity ?? 1) }
-          }
-        },
-        {
-          actorId: 1,
-          hoursAgo: 8 - idx,
-          changes: {
-            status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status },
-            description: {
-              before: '待大区主管复核订单金额与交付排期',
-              after: String(row.description ?? '')
-            }
-          }
-        }
+        upd(2, 28 - idx * 2, { amount: { before: Math.max(1000, baseAmt - 4200), after: baseAmt }, quantity: { before: Number(row.quantity ?? 1) === 1 ? 3 : Number(row.quantity) - 1, after: Number(row.quantity ?? 1) } }),
+        upd(1, 8 - idx, { status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
       ])
     }
   }
 
   for (const row of store.users!.slice(0, 5)) {
-    push('users', row, [
-      {
-        actorId: 1,
-        hoursAgo: 18,
-        changes: {
-          department: { before: row.department === 'operations' ? 'engineering' : 'operations', after: row.department },
-          status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status }
-        }
-      }
-    ])
+    push('users', row, [upd(1, 18, { department: { before: row.department === 'operations' ? 'engineering' : 'operations', after: row.department }, status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status } })])
   }
-
   for (const row of store.departments!.slice(0, 4)) {
-    push('departments', row, [
-      {
-        actorId: 1,
-        hoursAgo: 24,
-        changes: {
-          owner: { before: row.owner === '陈若楠' ? '林知远' : '陈若楠', after: row.owner }
-        }
-      }
-    ])
+    push('departments', row, [upd(1, 24, { owner: { before: row.owner === '陈若楠' ? '林知远' : '陈若楠', after: row.owner } })])
   }
-
   for (const row of store.roles!.slice(0, 4)) {
-    push('roles', row, [
-      {
-        actorId: 1,
-        hoursAgo: 32,
-        changes: {
-          description: { before: '基础权限模板（待完善）', after: row.description }
-        }
-      }
-    ])
+    push('roles', row, [upd(1, 32, { description: { before: '基础权限模板（待完善）', after: row.description } })])
   }
 }
 

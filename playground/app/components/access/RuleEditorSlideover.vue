@@ -6,6 +6,7 @@ import type {
   AccessLayer
 } from '../../../shared/access'
 import type { AccessRuleRow } from '../../composables/useAccessManagement'
+import { useAccessTargetOptions } from '../../composables/useAccessCatalogHelpers'
 import RowConditionBuilder from './RowConditionBuilder.vue'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -37,60 +38,20 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [] }>()
 const { text } = useLibraryLocale()
 
-const layerOptions = computed<{ label: string, value: AccessLayer }[]>(() => [
-  { label: text('接口权限', 'API'), value: 'api' },
-  { label: text('表权限', 'Table'), value: 'table' },
-  { label: text('列权限', 'Column'), value: 'column' },
-  { label: text('行范围', 'Row'), value: 'row' },
-  { label: text('菜单权限', 'Menu'), value: 'menu' },
-  { label: text('组件权限', 'Component'), value: 'component' },
-  { label: text('角色委派', 'Role delegation'), value: 'role' },
-  { label: text('部门委派', 'Department delegation'), value: 'department' },
-  { label: text('成员委派', 'Member delegation'), value: 'user' }
-])
-
-const apiOptions = computed(() => (props.context?.catalogue.apis ?? []).map(a => ({
-  label: `${a.method} ${a.key}`,
-  value: a.id
-})))
-
-const roleTargetOptions = computed(() => [
-  { label: text('全部角色（通配）', 'All roles (wildcard)'), value: 0 },
-  ...props.roleOptions
-])
-
-const departmentTargetOptions = computed(() => [
-  { label: text('动态范围（全部 / 所辖 / 本部门）', 'Dynamic scope (all / managed / own)'), value: 0 },
-  ...(props.context?.departments ?? []).map(d => ({ label: d.name, value: d.id }))
-])
-
-const userTargetOptions = computed(() => [
-  { label: text('动态范围（全部 / 所辖 / 本部门）', 'Dynamic scope (all / managed / own)'), value: 0 },
-  ...(props.context?.users ?? []).map(u => ({ label: `${u.nickname} · ${u.username}`, value: u.id }))
-])
-
-function tableFields(tableId: number) {
-  return props.context?.catalogue.tables.find(t => t.id === tableId)?.fields ?? []
-}
-
-const availableActions = computed(() => {
-  const t = ruleDraft.value.resourceType
-  if (t === 'role') return ['assign', 'grant']
-  if (t === 'department') {
-    return ruleDraft.value.resourceId === 0
-      ? ['grant_all', 'grant_managed', 'grant_own_tree']
-      : ['grant', 'grant_tree']
-  }
-  if (t === 'user') {
-    return ruleDraft.value.resourceId === 0
-      ? ['grant_all', 'grant_managed', 'grant_own_tree']
-      : ['grant']
-  }
-  if (t === 'api') return ['invoke']
-  if (t === 'menu' || t === 'component') return ['view']
-  if (t === 'column') return ['view', 'create', 'edit']
-  if (t === 'table') return ['view', 'create', 'edit', 'delete', 'export', 'inspect_permissions']
-  return ['view', 'create', 'edit', 'delete']
+const {
+  layerOptions,
+  apiOptions,
+  roleTargetOptions,
+  departmentTargetOptions,
+  userTargetOptions,
+  tableFields,
+  availableActions
+} = useAccessTargetOptions({
+  context: computed(() => props.context),
+  roleOptions: computed(() => props.roleOptions),
+  resourceType: computed(() => ruleDraft.value.resourceType),
+  resourceId: computed(() => ruleDraft.value.resourceId),
+  includeRow: true
 })
 
 watch(() => ruleDraft.value.resourceType, (next) => {
