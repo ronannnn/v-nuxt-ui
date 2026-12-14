@@ -3,10 +3,9 @@ import { en, zh_cn } from '@nuxt/ui/locale'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
 // Keep tab instances alive while open, and recreate freshly after close or manual refresh.
-const resolveTabKey = (pageRoute: RouteLocationNormalizedLoaded) =>
-  pageRoute.path.startsWith('/examples/settings') ? '/examples/settings' : pageRoute.path
+const resolveTabKey = (pageRoute: RouteLocationNormalizedLoaded) => pageRoute.path
 const shouldTrackTab = (pageRoute: RouteLocationNormalizedLoaded) =>
-  !pageRoute.path.startsWith('/docs') && !pageRoute.path.startsWith('/login')
+  !pageRoute.path.startsWith('/login')
 
 const layoutTabs = useLayoutTabs({
   pinnedPaths: ['/'],
@@ -25,7 +24,6 @@ const app = useApp()
 const { locale } = useI18n()
 watch(locale, value => app.updateLocale(value as 'zh-CN' | 'en'))
 const uiLocale = computed(() => locale.value === 'en' ? en : zh_cn)
-const isDocsPage = computed(() => route.path.startsWith('/docs/'))
 
 const scrollCache = new Map<string, { mainTop: number, viewports: Array<{ top: number, left: number }> }>()
 
@@ -93,24 +91,13 @@ watch(() => pageKey(route), () => {
   }
 })
 
-const { data: navigation } = await useAsyncData('navigation', () =>
-  queryCollectionNavigation('docs', ['category', 'description'])
-)
-const { data: searchFiles } = await useLazyAsyncData('docs-search', () =>
-  queryCollectionSearchSections('docs'),
-{ server: false }
-)
-const { rootNavigation } = useNavigation(navigation)
-
-provide('navigation', rootNavigation)
-
 useHead({
   title: 'V-Nuxt-UI',
   htmlAttrs: {
-    class: computed(() => isDocsPage.value ? '' : 'overflow-hidden')
+    class: 'overflow-hidden'
   },
   bodyAttrs: {
-    class: computed(() => isDocsPage.value ? '' : 'overflow-hidden')
+    class: 'overflow-hidden'
   },
   meta: [
     { charset: 'utf-8' },
@@ -143,24 +130,8 @@ useHead({
         :height="2"
       />
 
-      <div
-        class="flex"
-        :class="{ 'h-full': !isDocsPage }"
-      >
-        <div
-          class="flex-1 min-w-0"
-          :class="isDocsPage ? 'docs-shell' : 'h-full overflow-hidden'"
-        >
-          <template v-if="route.path.startsWith('/docs') || route.path.startsWith('/login')">
-            <Header />
-            <ClientOnly>
-              <LazyUContentSearch
-                :files="searchFiles"
-                :navigation="rootNavigation"
-              />
-            </ClientOnly>
-          </template>
-
+      <div class="flex h-full">
+        <div class="min-w-0 flex-1 h-full overflow-hidden">
           <NuxtLayout>
             <NuxtPage
               :page-key="pageKey"
@@ -173,11 +144,3 @@ useHead({
     </UApp>
   </UTheme>
 </template>
-
-<style scoped>
-@media (min-width: 64rem) {
-  .docs-shell {
-    --ui-header-height: 112px;
-  }
-}
-</style>

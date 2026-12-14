@@ -2,6 +2,7 @@
 import type { ButtonProps } from '@nuxt/ui'
 import { createInfraClient } from '#v/infra/client'
 import type { LayoutMode } from '#v/types/app'
+import type { NotificationCenterItem } from '#v/components/feedback/NotificationCenter.vue'
 
 interface NotificationEntry {
   id: string
@@ -32,15 +33,8 @@ const theme = useTheme()
 const toast = useToast()
 
 const commandOpen = useState<boolean>('v-demo-command-open', () => false)
-const commandQuery = ref('')
 const shortcutsOpen = useState<boolean>('v-demo-shortcuts-open', () => false)
 const changelogOpen = useState<boolean>('v-demo-changelog-open', () => false)
-const notifyOpen = ref(false)
-const notifyTab = ref<'all' | 'todo' | 'alert' | 'system'>('all')
-
-watch(commandOpen, (open) => {
-  if (!open) commandQuery.value = ''
-})
 
 const role = useCookie<'admin' | 'viewer'>('v-demo-role', {
   default: () => 'admin',
@@ -54,7 +48,7 @@ const client = createInfraClient({
   headers: () => ({ 'X-Demo-User': String(demoUser.value), 'X-Demo-Role': role.value })
 })
 
-const notifications = useState<NotificationEntry[]>('v-demo-notifications-center', () => [
+const rawNotifications = useState<NotificationEntry[]>('v-demo-notifications-center', () => [
   {
     id: 'n-1',
     category: 'todo',
@@ -63,7 +57,7 @@ const notifications = useState<NotificationEntry[]>('v-demo-notifications-center
     time: ['5 分钟前', '5m ago'],
     icon: 'i-lucide-warehouse',
     read: false,
-    to: '/examples/inbound'
+    to: '/examples/components?tab=table'
   },
   {
     id: 'n-2',
@@ -83,7 +77,7 @@ const notifications = useState<NotificationEntry[]>('v-demo-notifications-center
     time: ['1 小时前', '1h ago'],
     icon: 'i-lucide-clipboard-check',
     read: false,
-    to: '/examples/freight/import'
+    to: '/examples/components?tab=table'
   },
   {
     id: 'n-4',
@@ -96,20 +90,42 @@ const notifications = useState<NotificationEntry[]>('v-demo-notifications-center
   }
 ])
 
-const unreadCount = computed(() => notifications.value.filter(n => !n.read).length)
-const filteredNotifications = computed(() => {
-  if (notifyTab.value === 'all') return notifications.value
-  return notifications.value.filter(n => n.category === notifyTab.value)
-})
+const notificationItems = computed<NotificationCenterItem[]>(() =>
+  rawNotifications.value.map(item => ({
+    id: item.id,
+    category: item.category,
+    title: text(...item.title),
+    description: text(...item.desc),
+    time: text(...item.time),
+    icon: item.icon,
+    read: item.read,
+    to: item.to,
+    tone: item.category === 'alert' ? 'error' : item.category === 'todo' ? 'warning' : 'success'
+  }))
+)
 
-function openNotification(entry: NotificationEntry) {
-  entry.read = true
-  notifyOpen.value = false
-  if (entry.to) void navigateTo(entry.to)
+const notificationCategories = computed(() => [
+  { key: 'todo', label: text('待办', 'Tasks') },
+  { key: 'alert', label: text('告警', 'Alerts') },
+  { key: 'system', label: text('系统', 'System') }
+])
+
+function markNotificationRead(id: string) {
+  const target = rawNotifications.value.find(n => n.id === id)
+  if (target) target.read = true
+}
+
+function handleSelectNotification(item: NotificationCenterItem) {
+  markNotificationRead(item.id)
+  if (item.to) void navigateTo(item.to)
 }
 
 function markAllRead() {
-  for (const n of notifications.value) n.read = true
+  for (const n of rawNotifications.value) n.read = true
+}
+
+function clearReadNotifications() {
+  rawNotifications.value = rawNotifications.value.filter(n => !n.read)
 }
 
 const showSearchButton = computed(() =>
@@ -208,12 +224,12 @@ const commandGroups = computed(() => [
     label: text('快捷业务与身份', 'Quick actions'),
     items: [
       {
-        id: 'new-inbound',
-        label: text('新建 WMS 入库单', 'New WMS inbound order'),
+        id: 'new-import-freight',
+        label: text('新建进口货代单', 'New import freight order'),
         icon: 'i-lucide-file-plus-2',
         onSelect: () => {
           commandOpen.value = false
-          void navigateTo('/examples/inbound/new')
+          void navigateTo('/examples/freight/import/new')
         }
       },
       {
@@ -222,7 +238,16 @@ const commandGroups = computed(() => [
         icon: 'i-lucide-triangle-alert',
         onSelect: () => {
           commandOpen.value = false
-          void navigateTo('/examples/status')
+          void navigateTo('/examples/components?tab=status')
+        }
+      },
+      {
+        id: 'login-pages',
+        label: text('查看登录页面模板', 'View login page templates'),
+        icon: 'i-lucide-log-in',
+        onSelect: () => {
+          commandOpen.value = false
+          void navigateTo('/examples/components?tab=login')
         }
       },
       {
@@ -257,14 +282,25 @@ const commandGroups = computed(() => [
   }
 ])
 
-const shortcutRows = computed(() => [
-  { keys: ['⌘', 'K'], label: text('打开全局命令与搜索面板', 'Open command palette') },
-  { keys: ['⌘', 'B'], label: text('展开 / 收起侧边栏', 'Toggle sidebar') },
-  { keys: ['Alt', 'W'], label: text('关闭当前页签（含未保存拦截）', 'Close current tab (dirty guard)') },
-  { keys: ['Alt', 'R'], label: text('刷新当前页签实例', 'Refresh active tab') },
-  { keys: ['Alt', 'L'], label: text('立即锁定工作台屏幕', 'Lock workspace screen') },
-  { keys: ['Esc'], label: text('退出内容区最大化 / 清空表格选中', 'Restore workspace / clear selection') },
-  { keys: ['?'], label: text('显示本快捷键指南', 'Show keyboard shortcuts') }
+const shortcutGroups = computed(() => [
+  {
+    title: text('全局工作台', 'Global workspace'),
+    items: [
+      { keys: ['meta', 'K'], label: text('打开全局命令与搜索面板', 'Open command palette') },
+      { keys: ['meta', 'B'], label: text('展开 / 收起侧边栏', 'Toggle sidebar') },
+      { keys: ['Alt', 'L'], label: text('立即锁定工作台屏幕', 'Lock workspace screen') },
+      { keys: ['?'], label: text('显示本快捷键指南', 'Show keyboard shortcuts') }
+    ]
+  },
+  {
+    title: text('页签与表格', 'Tabs & tables'),
+    items: [
+      { keys: ['Alt', 'W'], label: text('关闭当前页签（含未保存拦截）', 'Close current tab (dirty guard)') },
+      { keys: ['Alt', 'R'], label: text('刷新当前页签实例', 'Refresh active tab') },
+      { keys: ['J', 'K'], label: text('表格上下行键盘聚焦导航', 'Move focused table row') },
+      { keys: ['Esc'], label: text('退出内容区最大化 / 清空表格选中', 'Restore workspace / clear selection') }
+    ]
+  }
 ])
 
 defineShortcuts({
@@ -305,158 +341,30 @@ defineShortcuts({
       />
     </UTooltip>
 
-    <UPopover
-      v-model:open="notifyOpen"
-      :content="inSidebar ? { side: popoverSide ?? 'right', align: 'end', sideOffset: 10 } : { align: 'end', sideOffset: 8 }"
-    >
-      <UTooltip :text="text('消息与待办通知', 'Notifications')">
-        <UButton
-          :size="props.size"
-          color="neutral"
-          variant="ghost"
-          square
-          class="hover:bg-accented/75 active:bg-accented dark:hover:bg-white/10 dark:active:bg-white/15"
-          :aria-label="text('消息与待办通知', 'Notifications')"
-        >
-          <UChip
-            :show="unreadCount > 0"
-            :text="unreadCount"
-            size="2xl"
-            color="error"
-            :ui="{ base: 'h-3.5 min-w-3.5 px-0.5 text-[9px] leading-none font-semibold ring-[1.5px] ring-bg' }"
-          >
-            <UIcon name="i-lucide-bell" class="size-4" />
-          </UChip>
-        </UButton>
-      </UTooltip>
+    <ProNotificationCenter
+      :items="notificationItems"
+      :categories="notificationCategories"
+      :side="inSidebar ? (popoverSide ?? 'right') : 'bottom'"
+      :size="props.size"
+      :title="text('通知中心', 'Notifications')"
+      @select="handleSelectNotification"
+      @mark-read="markNotificationRead"
+      @mark-all-read="markAllRead"
+      @clear-read="clearReadNotifications"
+    />
 
-      <template #content>
-        <div class="w-88 max-w-[calc(100vw-1.5rem)] divide-y divide-default">
-          <div class="flex items-center justify-between gap-2 px-3.5 py-2.5">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs font-semibold text-highlighted">{{ text('通知中心', 'Notifications') }}</span>
-              <UBadge
-                v-if="unreadCount"
-                :label="String(unreadCount)"
-                color="error"
-                variant="subtle"
-                size="xs"
-              />
-            </div>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              :disabled="!unreadCount"
-              :label="text('全部已读', 'Mark all read')"
-              @click="markAllRead"
-            />
-          </div>
-
-          <div class="flex items-center gap-1 px-3 py-1.5">
-            <UButton
-              v-for="cat in [
-                { value: 'all', label: text('全部', 'All') },
-                { value: 'todo', label: text('待办', 'Tasks') },
-                { value: 'alert', label: text('告警', 'Alerts') },
-                { value: 'system', label: text('系统', 'System') }
-              ]"
-              :key="cat.value"
-              size="xs"
-              :color="notifyTab === cat.value ? 'primary' : 'neutral'"
-              :variant="notifyTab === cat.value ? 'soft' : 'ghost'"
-              :label="cat.label"
-              @click="notifyTab = cat.value as typeof notifyTab"
-            />
-          </div>
-
-          <ProScrollArea viewport-class="max-h-72 divide-y divide-default">
-            <button
-              v-for="item in filteredNotifications"
-              :key="item.id"
-              type="button"
-              class="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/35"
-              @click="openNotification(item)"
-            >
-              <span class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted">
-                <UIcon :name="item.icon" class="size-3.5" />
-              </span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-xs font-medium text-highlighted">{{ text(...item.title) }}</span>
-                  <span
-                    v-if="!item.read"
-                    class="size-1.5 shrink-0 rounded-full bg-primary"
-                  />
-                </div>
-                <p class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
-                  {{ text(...item.desc) }}
-                </p>
-                <span class="mt-1 block text-[10px] text-dimmed">{{ text(...item.time) }}</span>
-              </div>
-            </button>
-            <div
-              v-if="!filteredNotifications.length"
-              class="py-8 text-center text-xs text-muted"
-            >
-              {{ text('暂无此类通知', 'No notifications here') }}
-            </div>
-          </ProScrollArea>
-        </div>
-      </template>
-    </UPopover>
-
-    <UModal
+    <ProCommandCenter
       v-model:open="commandOpen"
-      :title="text('全局命令中心', 'Command center')"
-      :ui="{ content: 'sm:max-w-lg overflow-hidden' }"
-    >
-      <template #content>
-        <ProScrollArea
-          :enable-horizontal="false"
-          class="max-h-[min(75dvh,32rem)]"
-          viewport-class="max-h-[min(75dvh,32rem)] scroll-pt-13 [&>div]:!block"
-        >
-          <UCommandPalette
-            v-model:search-term="commandQuery"
-            :groups="commandGroups"
-            :placeholder="text('输入页面名称、布局模式或快捷操作...', 'Search pages, layouts, or actions...')"
-            :ui="{
-              root: 'divide-y-0',
-              input: 'sticky top-0 z-10 border-b border-default bg-default',
-              content: 'overflow-visible'
-            }"
-            @update:model-value="commandOpen = false"
-          />
-        </ProScrollArea>
-      </template>
-    </UModal>
+      :groups="commandGroups"
+      :show-trigger="false"
+      :enable-meta-k="false"
+      :placeholder="text('输入页面名称、布局模式或快捷操作...', 'Search pages, layouts, or actions...')"
+    />
 
-    <UModal
+    <ProShortcutHelp
       v-model:open="shortcutsOpen"
-      :title="text('键盘快捷键指南', 'Keyboard shortcuts')"
-      :description="text('全局交互与多标签快捷操作（输入焦点内自动忽略）。', 'Workspace and tab shortcuts (ignored while typing).')"
-      :ui="{ content: 'sm:max-w-md' }"
-    >
-      <template #body>
-        <div class="divide-y divide-default">
-          <div
-            v-for="item in shortcutRows"
-            :key="item.label"
-            class="flex items-center justify-between gap-4 py-2.5 text-xs"
-          >
-            <span class="text-toned">{{ item.label }}</span>
-            <div class="flex shrink-0 items-center gap-1">
-              <UKbd
-                v-for="k in item.keys"
-                :key="k"
-                :value="k"
-                size="sm"
-              />
-            </div>
-          </div>
-        </div>
-      </template>
-    </UModal>
+      :groups="shortcutGroups"
+      :enable-question-key="false"
+    />
   </div>
 </template>

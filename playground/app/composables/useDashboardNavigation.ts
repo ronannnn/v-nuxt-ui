@@ -36,7 +36,10 @@ export function useDashboardNavigation() {
   watch([demoUser, demoRole, menuVersion], refreshMenuTree)
 
   const rawLinks = computed<DashboardLink[][]>(() => [
-    [{ label: text('工作台', 'Overview'), icon: 'i-lucide-layout-dashboard', to: '/', exact: true }],
+    [
+      { label: text('工作台', 'Overview'), icon: 'i-lucide-layout-dashboard', to: '/', exact: true },
+      { label: text('示例中心', 'Showcase'), icon: 'i-lucide-blocks', to: '/examples/components' }
+    ],
     [{
       label: text('权限中心', 'Access control'),
       icon: 'i-lucide-shield-check',
@@ -54,28 +57,7 @@ export function useDashboardNavigation() {
         { label: text('组织与成员', 'Organization & members'), icon: 'i-lucide-building-2', to: '/examples/manage/organization' },
         { label: text('操作日志', 'Audit log'), icon: 'i-lucide-scroll-text', to: '/examples/manage/audit' }
       ]
-    }],
-    [{
-      label: text('示例中心', 'Showcase'),
-      icon: 'i-lucide-blocks',
-      defaultOpen: true,
-      children: [
-        { label: text('组件与模板', 'Components & templates'), icon: 'i-lucide-sparkles', to: '/examples/components' },
-        {
-          label: text('国际货代', 'International freight'),
-          icon: 'i-lucide-ship',
-          value: 'showcase-freight',
-          defaultOpen: true,
-          children: [
-            { label: text('进口货代订单', 'Import freight'), icon: 'i-lucide-anchor', to: '/examples/freight/import' },
-            { label: text('出口货代订单', 'Export freight'), icon: 'i-lucide-container', to: '/examples/freight/export' }
-          ]
-        },
-        { label: text('WMS 单据流示例', 'WMS inbound flow'), icon: 'i-lucide-warehouse', to: '/examples/inbound' },
-        { label: text('异常状态页', 'Status pages'), icon: 'i-lucide-triangle-alert', to: '/examples/status' }
-      ]
-    }],
-    [{ label: text('系统设置', 'Settings'), icon: 'i-lucide-settings-2', to: '/examples/settings' }]
+    }]
   ])
 
   function filterLinks(items: DashboardLink[]): DashboardLink[] {

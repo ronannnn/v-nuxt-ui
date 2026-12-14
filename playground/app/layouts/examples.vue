@@ -51,7 +51,7 @@ const currentUser = computed(() => {
 })
 
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [[
-  { label: text('个人与系统设置', 'Profile & settings'), icon: 'i-lucide-settings', to: '/examples/settings' },
+  { label: text('个人与系统设置', 'Profile & settings'), icon: 'i-lucide-settings', to: '/examples/components?tab=settings' },
   { label: text('键盘快捷键 (?)', 'Keyboard shortcuts (?)'), icon: 'i-lucide-keyboard', onSelect: () => {
     shortcutsOpen.value = true
   } },
@@ -64,7 +64,6 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [[
     }
   },
   { label: text('锁定屏幕 (Alt+L)', 'Lock screen (Alt+L)'), icon: 'i-lucide-lock', onSelect: () => app.lockScreen() },
-  { label: text('组件文档', 'Documentation'), icon: 'i-lucide-book-open', to: '/docs/getting-started' },
   { label: text('演示身份', 'Demo identity'), icon: 'i-lucide-shield-check', children: [
     { label: text('管理员视角', 'Administrator'), onSelect: () => {
       role.value = 'admin'
@@ -83,10 +82,9 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [[
   { label: locale.value === 'en' ? '切换到中文' : 'Switch to English', icon: 'i-lucide-languages', onSelect: () => setLocale(locale.value === 'en' ? 'zh-CN' : 'en') }
 ]])
 
-const resolveTabKey = (pageRoute: RouteLocationNormalizedLoaded) =>
-  pageRoute.path.startsWith('/examples/settings') ? '/examples/settings' : pageRoute.path
+const resolveTabKey = (pageRoute: RouteLocationNormalizedLoaded) => pageRoute.path
 const shouldTrackTab = (pageRoute: RouteLocationNormalizedLoaded) =>
-  !pageRoute.path.startsWith('/docs') && !pageRoute.path.startsWith('/login')
+  !pageRoute.path.startsWith('/login')
 
 const changelogVersions = computed(() => [
   {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from '@nuxt/ui'
 
+defineOptions({ name: 'ExamplesShowcasePage' })
 definePageMeta({ layout: 'examples' })
 
 const { text } = useLibraryLocale()
@@ -8,8 +9,8 @@ const theme = useTheme()
 const route = useRoute()
 const router = useRouter()
 
-type ShowcaseTab = 'components' | 'forms' | 'table' | 'settings' | 'workspace'
-const validTabs: readonly ShowcaseTab[] = ['components', 'forms', 'table', 'settings', 'workspace']
+type ShowcaseTab = 'components' | 'forms' | 'table' | 'settings' | 'workspace' | 'status' | 'login'
+const validTabs: readonly ShowcaseTab[] = ['components', 'forms', 'table', 'settings', 'workspace', 'status', 'login']
 
 function normalizeQueryTab(raw: unknown): { tab: ShowcaseTab, form?: 'customs' | 'wms' | 'schema' | 'step' } {
   if (typeof raw !== 'string') return { tab: 'components' }
@@ -24,16 +25,18 @@ function normalizeQueryTab(raw: unknown): { tab: ShowcaseTab, form?: 'customs' |
 const initial = normalizeQueryTab(route.query.tab)
 const tab = ref<ShowcaseTab>(initial.tab)
 const initialForm = ref<'customs' | 'wms' | 'schema' | 'step'>(initial.form ?? 'customs')
+const initialSection = ref<string | undefined>(typeof route.query.section === 'string' ? route.query.section : undefined)
 
-watch(() => route.query.tab, (next) => {
-  const mapped = normalizeQueryTab(next)
+watch(() => [route.query.tab, route.query.section], ([nextTab, nextSection]) => {
+  const mapped = normalizeQueryTab(nextTab)
   tab.value = mapped.tab
   if (mapped.form) initialForm.value = mapped.form
+  if (typeof nextSection === 'string') initialSection.value = nextSection
 })
 
 function selectTab(next: ShowcaseTab) {
   tab.value = next
-  void router.replace({ query: next === 'components' ? {} : { ...route.query, tab: next } })
+  void router.replace({ query: next === 'components' ? {} : { tab: next } })
 }
 
 const tabNavItems = computed<NavigationMenuItem[]>(() => [
@@ -66,6 +69,18 @@ const tabNavItems = computed<NavigationMenuItem[]>(() => [
     icon: 'i-lucide-columns-2',
     active: tab.value === 'workspace',
     onSelect: () => selectTab('workspace')
+  },
+  {
+    label: text('异常状态页', 'Status pages'),
+    icon: 'i-lucide-triangle-alert',
+    active: tab.value === 'status',
+    onSelect: () => selectTab('status')
+  },
+  {
+    label: text('登录页面', 'Login page'),
+    icon: 'i-lucide-log-in',
+    active: tab.value === 'login',
+    onSelect: () => selectTab('login')
   }
 ])
 </script>
@@ -74,9 +89,6 @@ const tabNavItems = computed<NavigationMenuItem[]>(() => [
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
     <ProPageToolbar :items="tabNavItems" sticky>
       <template #right>
-        <span class="hidden font-mono text-xs text-dimmed xl:inline">
-          {{ text('同一套主题，全域一致', 'Same theme, every layout') }}
-        </span>
         <UButton
           size="xs"
           color="primary"
@@ -85,23 +97,17 @@ const tabNavItems = computed<NavigationMenuItem[]>(() => [
           :label="text('调节主题', 'Theme')"
           @click="theme.editorOpen.value = true"
         />
-        <UButton
-          to="/docs/components"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-book-open"
-          :label="text('组件文档', 'Docs')"
-        />
       </template>
     </ProPageToolbar>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ShowcaseComponentsBento v-if="tab === 'components'" />
       <ShowcaseComplexFormsPanel v-else-if="tab === 'forms'" :initial-form="initialForm" />
-      <ShowcaseComplexTablePanel v-else-if="tab === 'table'" />
-      <ShowcaseComplexSettingsPanel v-else-if="tab === 'settings'" />
-      <ShowcaseMasterDetailWorkspace v-else />
+      <FreightOrdersView v-else-if="tab === 'table'" direction="import" />
+      <ShowcaseComplexSettingsPanel v-else-if="tab === 'settings'" :initial-section="initialSection" />
+      <ShowcaseMasterDetailWorkspace v-else-if="tab === 'workspace'" />
+      <ShowcaseStatusPagesPanel v-else-if="tab === 'status'" />
+      <ShowcaseLoginPagesPanel v-else />
     </div>
   </div>
 </template>

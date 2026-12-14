@@ -1,20 +1,22 @@
 <script setup lang="ts">
 definePageMeta({
   middleware: (to) => {
-    const targetSection = String(to.params.section || 'general')
+    const targetSection = String(to.params.section || 'profile')
     if (targetSection === 'members') {
       return navigateTo('/examples/manage/organization', { replace: true })
     }
-    if (['general', 'notifications', 'security'].includes(targetSection)) {
-      return navigateTo(
-        {
-          path: '/examples/settings',
-          query: targetSection === 'general' ? undefined : { section: targetSection }
-        },
-        { replace: true }
-      )
-    }
-    return navigateTo('/examples/settings', { replace: true })
+    const mapped = targetSection === 'general'
+      ? 'profile'
+      : targetSection === 'notifications'
+        ? 'mail'
+        : targetSection
+    return navigateTo(
+      {
+        path: '/examples/components',
+        query: { tab: 'settings', section: mapped }
+      },
+      { replace: true }
+    )
   }
 })
 </script>
