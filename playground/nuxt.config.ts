@@ -2,7 +2,6 @@ export default defineNuxtConfig({
   modules: [
     '../src/module',
     '@nuxt/ui',
-    '@nuxt/content',
     '@nuxtjs/i18n',
     '@vueuse/nuxt'
   ],
@@ -19,29 +18,10 @@ export default defineNuxtConfig({
     '~/assets/css/main.css'
   ],
 
-  content: {
-    build: {
-      markdown: {
-        highlight: {
-          langs: ['bash', 'ts', 'typescript', 'diff', 'vue', 'json', 'css', 'mdc']
-        }
-      }
-    }
-  },
-
-  mdc: {
-    highlight: {
-      noApiRoute: false
-    }
-  },
-
   ui: {
-    // The demo uses system fonts; Monaco bundles its own icon font.
-    fonts: false
-  },
-
-  routeRules: {
-    '/docs': { redirect: '/docs/getting-started', prerender: false }
+    // Keep UContentNavigation available without loading @nuxt/content.
+    fonts: false,
+    content: true
   },
 
   compatibilityDate: '2025-01-01',
