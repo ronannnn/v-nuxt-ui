@@ -8,7 +8,19 @@ description: 维护 v-nuxt-ui 仓库的组件、composable、示例或依赖时�
 ## 1. 架构与目录边界
 - 运行时源码位于 `src/runtime/`：
   - `src/runtime/infra/`：纯协议与本地查询适配层（`contracts.ts`、`client.ts`、`query.ts`、`local.ts`、`useResourceQuery.ts`、`useResourceAggregate.ts`、`useInfraForm.ts`、`useInfraSession.ts`）。
-  - `src/runtime/components/`：核心组件库（`table/`、`form/`、`date-picker/`、`dashboard/`、`layout/`（含 `PageToolbar.vue`、`StatusPage.vue`、`Breadcrumb.vue`、`LockScreen.vue`、`Tabs.vue`）、`button/` 及企业级通用组件）。
+  - `src/runtime/components/`：核心组件库，按职责拆分为领域子目录（不再在根目录散落单文件）：
+    - `common/`（`CopyableText`、`Dnd.client`、`FeatureUnavailable`、`GlowBorder`、`PermissionWrapper`、`ScrollArea`、`SensitiveText`、`Spin`、`TruncateTooltip`、`Watermark`）
+    - `data/`（`AggregateChart`、`CircleProgress`、`DescriptionList`、`DiffViewer`、`EditableSubtable`、`JsonViewer`、`KpiStrip`、`QuickFilterBar`、`Sparkline`）
+    - `feedback/`（`ActivityFeed`、`ApprovalFlow`、`BatchTaskCenter`、`ChangelogVersion`、`DeleteModal`、`DetailDrawer`、`NotificationCenter`、`RowHistoryDrawer`、`TimelineDrawer`、`UnsavedBar`、`VersionConflictDialog`）
+    - `files/`（`AttachmentList`、`DocumentPreview`、`ExportModal`、`FileUploader`、`ImportModal`）
+    - `input/`（`AsyncSelect`、`AsyncTreeSelect`、`CronInput`、`SearchInput`、`Select`、`TreeSelect`）
+    - `overlay/`（`CommandCenter`、`ShortcutHelp`）
+    - `workspace/`（`FlowLaneGraph`、`ResourceManager`、`SplitWorkspace`）
+    - `table/`（含 `SimpleTable.vue`、`ResourceTable.vue` 等）、`form/`、`date-picker/`、`dashboard/`、`layout/`（含 `Default.vue`、`Login.vue`、`PageToolbar.vue`、`StatusPage.vue`、`Breadcrumb.vue`、`LockScreen.vue`、`Tabs.vue`）、`button/`、`placeholder/`
+  - `src/runtime/composables/` & `src/runtime/utils/`：优先复用共享基础设施，禁止回退重复实现：
+    - 抽屉时间线底座：`components/feedback/TimelineDrawer.vue` + `composables/useTimelineFeed.ts`
+    - 剪贴板与下载/文件辅助：`utils/clipboard.ts`（`writeClipboardText`、`copyTextWithToast`）、`utils/download.ts`（`triggerFileDownload*`、`formatFileSize`、`detectFileKind`）
+    - 零依赖差异计算与缓存日期：`utils/lineDiff.ts`（`computeLineDiff`、`diffTextTokens`、`stringifyDiffValue`、`countDiffStats`）、`utils/date.ts`（`formatDateTimeCached`）
   - `src/runtime/constants/`：共享常量（如 `layout.ts` 中的 `PAGE_TOOLBAR_NAV_UI`）。
   - `src/runtime/flow/` 与 `src/runtime/code/`：按 `vNuxtUI.features` 隔离的可选模块。
 - 组件与自动导入注册表：

@@ -1,41 +1,81 @@
 # `v-nuxt-ui` 组件与 `v-nuxt-ui/infra` 速查参考
 
-## 一、核心导出路径
+## 一、核心导出入口
 
 | 导出入口 | 说明 |
 |---|---|
-| `v-nuxt-ui` | Nuxt 模块主入口（自动注册 `V*` 组件与 Composables） |
-| `v-nuxt-ui/infra` | Go `ronannnn/infra` 标准协议客户端、本地过滤适配与响应式查询/聚合/表单 Composables |
-| `v-nuxt-ui/types` | 表单、表格、布局、工作流与通用 TypeScript 类型定义 |
+| `v-nuxt-ui` | Nuxt 模块主入口（按 `prefix` 自动注册全部 90 个组件、Composables 与工具函数） |
+| `v-nuxt-ui/infra` | Go `ronannnn/infra` 标准协议客户端、本地查询源与响应式 Query / Aggregate / Form / Session Hooks |
+| `v-nuxt-ui/types` | 表单、表格、布局、工作流、主题、审计与时间线完整 TypeScript 类型定义 |
 
-## 二、常用组件与工具清单（默认前缀 `V`）
+## 二、全量注册组件清单（默认前缀 `V`，共 90 个）
 
-- **表格与资源管理**：`VResourceTable`、`VResourceList`、`VResourceManager`、`VSimpleTable`、`VAdvancedGrid`、`VEditableCell`、`VTableCellText`、`VTableCellBadge`、`VTableExpansionLayout`、`VTableExpansionField`
-- **表单与选择器**：`VForm`、`VStepForm`、`VFormSaveModalTemplate`、`VFormSaveModalTemplateWithApi`、`VSelect`、`VTreeSelect`、`VAsyncSelect`、`VAsyncTreeSelect`、`VDatePicker`、`VDatePickerInput`、`VCronInput`
-- **详情、审计与弹窗**：`VDescriptionList`、`VDetailDrawer`、`VRowHistoryDrawer`、`VVersionConflictDialog`、`VImportModal`、`VDeleteModal`
-- **仪表盘与数据展示**：`VAnalyticsPanel`、`VStatCard`、`VBreakdownList`、`VAggregateChart`、`VSettingsSection`、`VSettingsRow`、`VJsonViewer`、`VCircleProgress`
-- **多布局外壳、工具栏与状态页**：`VLayoutDefault`、`VLayoutTabs`、`VLayoutBreadcrumb`、`VLayoutLockScreen`、`VPageToolbar`、`VStatusPage`、`VLayoutLogin`、`VScrollArea`、`VTruncateTooltip`、`VWatermark`、`VGlowBorder`、`VPermissionWrapper`、`VDnd`
-- **核心 Composables 与常量**：`useApp`、`useTheme`、`useLayoutTabs`、`useSidebarMenus`、`usePermission`、`useLibraryLocale`、`PAGE_TOOLBAR_NAV_UI`
-- **可选特性模块**：
-  - `features.flow`: `VFlowEditor`、`VFlowNode`、`VFlowEdge`、`VFlowToolbar`、`VFlowStats`
-  - `features.code`: `VSqlEditor`、`VBadgeCodeModal`、`VBadgeCodeTooltip`
+### 1. 表格与资源工作台（`table/` & `workspace/`）
+- `VResourceTable`：全功能资源表（支持 `layout: 'table' | 'card'`、`:card-view`、`#card`、`#quick-filters`、`:fill`、`:show-history`、`j`/`k`/`ArrowUp`/`ArrowDown`/`Enter` 行导航、游标/偏移分页、CSV/Excel 流式导出、单按钮 `⋯` 行菜单）
+- `VResourceList`：轻量卡片/选择器列表（搜索、筛选、排序、分页）
+- `VResourceManager`：开箱即用的 CRUD 工作台（组合 `VResourceTable`、`VForm`、`VDetailDrawer`、`VRowHistoryDrawer`、`VVersionConflictDialog`、`VImportModal`）
+- `VSimpleTable`、`VAdvancedGrid`、`VEditableCell`、`VTableCellText`、`VTableCellBadge`、`VTableExpansionLayout`、`VTableExpansionField`
+- `VSplitWorkspace`：响应式主从分栏工作台
+- `VFlowLaneGraph`：Linear 风格居中对称竖直多主线流程与时间轴图（支持阶段折叠、阻断根因剖析与待办清单）
 
-## 三、`v-nuxt-ui/infra` 标准用法
+### 2. 表单与选择器（`form/`、`input/`、`date-picker/`）
+- `VForm`、`VStepForm`（`orientation` / `stickyFooter`）、`VFormSaveModalTemplate`、`VFormSaveModalTemplateWithApi`（`presentation: 'modal' | 'slideover'`）
+- `VSelect`、`VTreeSelect`、`VAsyncSelect`、`VAsyncTreeSelect`、`VDatePicker`、`VDatePickerInput`、`VCronInput`（实时预览未来 5 次执行）
+
+### 3. 布局与系统外壳（`layout/`、`dashboard/`、`button/`）
+- `VLayoutDefault`、`VLayoutTabs`、`VLayoutBreadcrumb`、`VLayoutLockScreen`（默认 6 位 PIN + 密码切换）、`VLayoutThemeEditor`（`embedded` / `bordered`）、`VLayoutLogin`（企业居中/分栏登录页 + `#logo`/`#sso`）、`VPageToolbar`（`44px` 次级工具栏）、`VStatusPage`
+- `VLayoutButtonCollapse`、`VLayoutButtonModuleMenu`、`VLayoutButtonThemePicker`、`VLayoutButtonUserMenu`
+- `VSettingsSection`（`variant: 'card' | 'plain'`、`unboxed`）、`VSettingsRow`、`VStatCard`、`VAnalyticsPanel`、`VBreakdownList`
+- `VButtonCircleColor`、`VButtonConfirm`、`VButtonDropdown`、`VButtonTheme`
+
+### 4. 数据展示与企业级高阶套件（`data/`、`feedback/`、`files/`、`overlay/`、`common/`）
+- **数据展示**：`VAggregateChart`、`VCircleProgress`、`VDescriptionList`、`VDiffViewer`、`VEditableSubtable`、`VJsonViewer`、`VKpiStrip`、`VQuickFilterBar`、`VSparkline`
+- **审计、反馈与浮层**：`VActivityFeed`、`VApprovalFlow`、`VBatchTaskCenter`、`VChangelogVersion`（默认 `hide-trigger` + 增量加载）、`VDeleteModal`、`VDetailDrawer`、`VNotificationCenter`、`VRowHistoryDrawer`、`VUnsavedBar`、`VVersionConflictDialog`、`VCommandCenter`、`VShortcutHelp`
+- **文件附件**：`VAttachmentList`、`VDocumentPreview`、`VExportModal`、`VFileUploader`、`VImportModal`
+- **基础能力**：`VCopyableText`、`VSensitiveText`、`VScrollArea`、`VTruncateTooltip`、`VWatermark`、`VGlowBorder`、`VPermissionWrapper`、`VDnd`、`VSpin`、`VPlaceholderSvg`
+
+### 5. 可选特性组件（受 `vNuxtUI.features` 开关控制）
+- `features.flow`：`VFlowEditor`、`VFlowNode`、`VFlowEdge`、`VFlowToolbar`、`VFlowToolbarItemWrapper`、`VFlowStats`
+- `features.code`：`VSqlEditor`、`VBadgeCodeModal`、`VBadgeCodeTooltip`
+
+## 三、常用场景标准代码模式
+
+### 1. 本地内存列表接入 `VResourceTable` 并启用卡片与导出
 
 ```ts
-import {
-  createInfraClient,
-  createLocalQuerySource,
-  matchesFilter,
-  useResourceQuery,
-  useResourceAggregate,
-  useInfraForm,
-  createDirtyPatch
-} from 'v-nuxt-ui/infra'
+const source = createLocalQuerySource({
+  rows,
+  fields,
+  resource: 'freight-orders',
+  permissions: computed(() => ({
+    resource: 'freight-orders',
+    controlled: true,
+    rowControlled: false,
+    actions: { view: true, create: true, edit: true, delete: false, export: true },
+    columns: Object.fromEntries(fields.map(f => [f.key, {
+      view: true, create: true, edit: true, export: true, filter: f.filterable, sort: f.sortable
+    }]))
+  }))
+})
 ```
 
-1. **`useResourceQuery(source, initial)`**：自动加载 `metadata` + `permissions`，校验请求合法性，支持偏移分页（`mode: 'offset'`）与游标分页（`mode: 'cursor'`，`nextCursorPage()` / `prevCursorPage()`）。
-2. **`createLocalQuerySource({ rows, fields, resource, permissions? })` & `matchesFilter(row, filter, options?)`**：将响应式内存数组包装为标准只读 `QuerySource`，复用同一套 Infra Filter AST、多列排序与分页协议对接 `VResourceTable` / `VResourceList`。
-3. **`useResourceAggregate(source, initial)`**：响应式驱动 `POST {base}/aggregate`，配合 `VAggregateChart` 直接渲染分组/时区分桶图表。
-4. **`useInfraForm(source, options)`**：自动计算 `createDirtyPatch`（保留用户显式填写的 `false`、`0`、`null`），并在遇到 HTTP 409 `resource.version_conflict` 时自动拉取最新详情打开 `VVersionConflictDialog`。
-5. **`client.permissions()` 与 `client.system()`**：覆盖资源权限快照、API/组件与菜单目录/权限查询（`/api-permissions/*`、`/apis/query`、`/component-permissions/*`、`/components/query`、`/menu-permissions/tree`、`/menu-resources/tree`）、角色/委派边界（`/role-permissions`、`/delegations/current`）、主体穿透诊断（`/policies/inspect-subject`、`/policies/effective`、`/policies/evaluate/*`）及部门角色配置（`/departments/:id/roles`）。
+### 2. 企业级组件类型导入（推荐规范子路径）
+
+```ts
+import type { EditableSubtableColumn } from '#v/components/data/EditableSubtable.vue'
+import type { KpiStripItem } from '#v/components/data/KpiStrip.vue'
+import type { UploadedAttachment } from '#v/components/files/FileUploader.vue'
+import type { ApprovalFlowStep } from '#v/components/feedback/ApprovalFlow.vue'
+import type { ActivityFeedItem } from '#v/components/feedback/ActivityFeed.vue'
+```
+
+## 四、核心自动导入 Composables、工具与 `v-nuxt-ui/infra`
+
+- **外壳与状态**：`useApp`、`useTheme`、`useLayoutTabs`、`useSidebarMenus`、`usePermission`、`useLibraryLocale`、`PAGE_TOOLBAR_NAV_UI`
+- **文件、时间与差异工具**：`triggerFileDownload`、`triggerFileDownloadFromUrl`、`getNextCronDates`、`cronToCn`、`computeLineDiff`、`smartDiff`、`parseDateStrict`、`calendarQuarter`
+- **表格与表单 Hooks**：`useResourceTableActions`、`useResourceTableColumns`、`useResourceTableFilters`、`useResourceColumnSettings`、`useFormValues`、`useFormSubmission`、`useConfirmDiff`
+- **`v-nuxt-ui/infra`**：
+  - `createInfraClient` / `useInfraSession`：统一认证刷新、并发 401 重放与领域客户端（`client.views()`、`client.audit()`、`client.permissions()`、`client.system()`）。
+  - `useResourceQuery(source, initial)`：自动加载 `metadata` + `permissions`，支持偏移分页与游标分页。
+  - `useResourceAggregate(source, initial)`：配合 `VAggregateChart` 完成分桶聚合查询。
+  - `useInfraForm(source, options)`：自动生成 `createDirtyPatch`（保留 `false`、`0`、`null`）并在 HTTP 409 冲突时对接 `VVersionConflictDialog`。
