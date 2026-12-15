@@ -2,6 +2,7 @@ import { createInfraClient } from '#v/infra/client'
 import type { Filter, QueryRequest, QueryResult, Sort } from '#v/infra/contracts'
 import { matchesFilter } from '#v/infra/local'
 import type { QuerySource } from '#v/infra/useResourceQuery'
+import { formatAccessRowConditions } from '../../shared/access'
 import type {
   AccessCapabilities,
   AccessCondition,
@@ -69,6 +70,13 @@ function applyLocalQuery<T extends Record<string, any>>(items: T[], req: QueryRe
   }
 }
 
+export interface PendingAssignTarget {
+  subjectType: AccessSubjectType
+  subjectId: number
+  subjectLabel: string
+  includeChildren: boolean
+}
+
 export function useAccessManagement() {
   const { text } = useLibraryLocale()
   const route = useRoute()
@@ -97,6 +105,9 @@ export function useAccessManagement() {
 
   const editorOpen = ref(false)
   const editing = ref<AccessPolicy>()
+  const pendingAssignTarget = ref<PendingAssignTarget | null>(null)
+  const pendingSubjectAccess = shallowRef<AccessSubjectAccessDetail | undefined>(undefined)
+  let pendingAccessGen = 0
   const ruleEditorOpen = ref(false)
   const editingRule = ref<AccessRuleRow>()
   const bindingEditorOpen = ref(false)
@@ -179,10 +190,7 @@ export function useAccessManagement() {
   }
 
   const rowRuleTableName = (tableId: number) => context.value?.catalogue.tables.find(t => t.id === tableId)?.label ?? `#${tableId}`
-  function formatRowScope(rowRule: AccessPolicyRowRule): string {
-    const enabled = rowRule.conditions.filter(c => c.enabled)
-    return enabled.length ? enabled.map(c => `${c.fieldKey} ${c.operator} ${c.valueSource === 'ctx' ? (c.valueExpr ?? 'ctx') : (c.valueLiteral ?? '')}`).join(' · ') : '—'
-  }
+  const formatRowScope = (rowRule: AccessPolicyRowRule): string => formatAccessRowConditions(rowRule)
 
   const querySubjects = (params: { subjectType: AccessSubjectType, q?: string, departmentId?: number, filter?: Filter, sort?: Sort[], page?: number, pageSize?: number }) =>
     client.request<AccessPaginatedResult<AccessSubjectQueryItem>>('/subjects/query', 'POST', params)
@@ -259,12 +267,41 @@ export function useAccessManagement() {
   onMounted(load)
 
   function edit(policy?: AccessPolicy) {
+    pendingAccessGen++
+    pendingAssignTarget.value = null
+    pendingSubjectAccess.value = undefined
     editing.value = policy
     error.value = ''
     Object.assign(draft, policy
       ? { code: policy.code, name: policy.name, description: policy.description, enabled: policy.enabled, rules: JSON.parse(JSON.stringify(policy.rules)), rowRules: JSON.parse(JSON.stringify(policy.rowRules)) }
       : { code: '', name: '', description: '', enabled: true, rules: [], rowRules: [] })
     editorOpen.value = true
+  }
+
+  function openNewPolicyForSubject(preset: { subjectType: AccessSubjectType, subjectId: number, includeChildren?: boolean }) {
+    const gen = ++pendingAccessGen
+    editing.value = undefined
+    error.value = ''
+    pendingSubjectAccess.value = undefined
+    Object.assign(draft, { code: '', name: '', description: '', enabled: true, rules: [], rowRules: [] })
+    pendingAssignTarget.value = {
+      subjectType: preset.subjectType,
+      subjectId: preset.subjectId,
+      subjectLabel: subjectName({ subjectType: preset.subjectType, subjectId: preset.subjectId }),
+      includeChildren: preset.subjectType === 'department' ? (preset.includeChildren ?? true) : false
+    }
+    editorOpen.value = true
+    void fetchSubjectAccess(preset.subjectType, preset.subjectId)
+      .then((detail) => {
+        if (gen === pendingAccessGen) {
+          pendingSubjectAccess.value = detail
+        }
+      })
+      .catch(() => {
+        if (gen === pendingAccessGen) {
+          pendingSubjectAccess.value = undefined
+        }
+      })
   }
 
   async function runMutation(
@@ -282,9 +319,15 @@ export function useAccessManagement() {
       if (opts.versions?.includes('policy')) policyVersion.value++
       if (opts.versions?.includes('grant')) grantVersion.value++
       preview.value = undefined
-      if (opts.success) toast.add({ title: opts.success, color: 'success' })
+      if (opts.success) toast.add({ title: opts.success, color: 'success', icon: 'i-lucide-check-circle-2' })
     } catch (cause) {
       error.value = (cause as Error).message
+      toast.add({
+        title: text('操作失败', 'Update failed'),
+        description: error.value,
+        color: 'error',
+        icon: 'i-lucide-circle-alert'
+      })
     } finally {
       busy.value = false
     }
@@ -299,10 +342,25 @@ export function useAccessManagement() {
     selectedPolicyId.value = saved.id
   }
 
+  async function createPolicyAndBind(
+    policyPayload: Record<string, unknown>,
+    bindingPayload: (policyId: number) => Record<string, unknown>
+  ): Promise<AccessPolicy> {
+    const created = await client.request<AccessPolicy>('/policies', 'POST', policyPayload)
+    try {
+      await client.request('/bindings', 'POST', bindingPayload(created.id))
+    } catch (err) {
+      await client.request(`/policies/${created.id}`, 'DELETE').catch(() => undefined)
+      throw err
+    }
+    return created
+  }
+
   async function save() {
+    const base = editing.value
+    const assignTarget = !base && pendingAssignTarget.value ? { ...pendingAssignTarget.value } : null
     await runMutation(async () => {
-      const base = editing.value
-      const saved = await client.request<AccessPolicy>('/policies', base ? 'PUT' : 'POST', {
+      const policyPayload = {
         ...(base ? { id: base.id, version: base.version } : {}),
         code: draft.code.trim(),
         name: draft.name.trim(),
@@ -315,16 +373,41 @@ export function useAccessManagement() {
           return { ...(id > 0 ? { id } : {}), ...(cleanTableId ? { tableId: cleanTableId } : {}), ...rest }
         }),
         rowRules: draft.rowRules.map(({ id, ...rest }) => (id > 0 ? { id, ...rest } : rest))
-      })
+      }
+      const saved = assignTarget
+        ? await createPolicyAndBind(policyPayload, policyId => ({
+            policyId,
+            subjectType: assignTarget.subjectType,
+            subjectId: assignTarget.subjectId,
+            includeChildren: assignTarget.subjectType === 'department' ? assignTarget.includeChildren : false,
+            enabled: true,
+            description: `${assignTarget.subjectType === 'role' ? text('角色授权绑定', 'Role binding') : assignTarget.subjectType === 'department' ? text('部门直绑', 'Dept binding') : text('成员直绑', 'User binding')} · ${assignTarget.subjectLabel}`
+          }))
+        : await client.request<AccessPolicy>('/policies', base ? 'PUT' : 'POST', policyPayload)
+      if (assignTarget) {
+        pendingAssignTarget.value = null
+        pendingSubjectAccess.value = undefined
+      }
       selectedPolicyId.value = saved.id
-    }, { success: text('权限策略已保存', 'Policy saved'), versions: ['rule', 'policy', 'grant'], closeModal: editorOpen })
+    }, {
+      success: assignTarget
+        ? text(`策略已创建并授权给「${assignTarget.subjectLabel}」`, `Policy created and assigned to ${assignTarget.subjectLabel}`)
+        : text('权限策略已保存', 'Policy saved'),
+      versions: ['rule', 'policy', 'grant'],
+      closeModal: editorOpen
+    })
   }
 
   async function toggleEnabled(policy: AccessPolicy) {
     if (!capabilities.value.policies.edit) return
     await runMutation(
       () => client.request('/policies', 'PUT', { ...policy, enabled: !policy.enabled }).then(() => undefined),
-      { versions: ['policy', 'grant'] }
+      {
+        success: !policy.enabled
+          ? text(`已启用策略「${policy.name}」`, `Enabled policy "${policy.name}"`)
+          : text(`已停用策略「${policy.name}」`, `Disabled policy "${policy.name}"`),
+        versions: ['policy', 'grant']
+      }
     )
   }
 
@@ -393,7 +476,7 @@ export function useAccessManagement() {
       policy,
       policy.rules.map(r => (row.kind === 'rule' && r.id === row.rawId ? { ...r, enabled: !r.enabled } : r)),
       policy.rowRules.map(r => (row.kind === 'row' && r.id === row.rawId ? { ...r, enabled: !r.enabled } : r))
-    ), { versions: ['rule', 'policy'] })
+    ), { success: text('规则状态已更新', 'Rule status updated'), versions: ['rule', 'policy'] })
   }
 
   async function deleteRule(row: AccessRuleRow, policyId?: number) {
@@ -413,15 +496,18 @@ export function useAccessManagement() {
       const remaining = policy.rules.filter(r => !(r.resourceType === 'menu' && r.resourceId === menuId && r.action === 'view'))
       if (effect) remaining.push({ id: 0, resourceType: 'menu', resourceId: menuId, action: 'view', effect, priority: effect === 'deny' ? 200 : 100, enabled: true })
       return persistPolicyPayload(policy, remaining, policy.rowRules)
-    }, { versions: ['rule', 'policy'] })
+    }, { success: text('菜单权限规则已更新', 'Menu rule updated'), versions: ['rule', 'policy'] })
   }
 
   const canDelegateGrants = computed(() => capabilities.value.policies.edit || capabilities.value.bindings.edit || Boolean(context.value?.canGrantAnySubject))
 
   async function toggleSubjectPolicyBinding(subjectType: AccessSubjectType, subjectId: number, policyId: number, includeChildren = false) {
     if (!canDelegateGrants.value) return
+    const existing = (context.value?.bindings ?? []).find(b => b.subjectType === subjectType && b.subjectId === subjectId && b.policyId === policyId)
+    const policyName = context.value?.policies.find(p => p.id === policyId)?.name ?? `#${policyId}`
+    const sName = subjectName({ subjectType, subjectId })
+    const unbinding = Boolean(existing && existing.enabled)
     await runMutation(async () => {
-      const existing = (context.value?.bindings ?? []).find(b => b.subjectType === subjectType && b.subjectId === subjectId && b.policyId === policyId)
       if (existing && existing.enabled) await client.request(`/bindings/${existing.id}`, 'DELETE')
       else if (existing) {
         await client.request('/bindings', 'PUT', {
@@ -431,30 +517,46 @@ export function useAccessManagement() {
       } else {
         await client.request('/bindings', 'POST', {
           policyId, subjectType, subjectId, ...(subjectType === 'department' ? { includeChildren } : {}), enabled: true,
-          description: `${subjectType === 'role' ? text('角色授权绑定', 'Role binding') : subjectType === 'department' ? text('部门直绑', 'Dept binding') : text('成员直绑', 'User binding')} · ${subjectName({ subjectType, subjectId })}`
+          description: `${subjectType === 'role' ? text('角色授权绑定', 'Role binding') : subjectType === 'department' ? text('部门直绑', 'Dept binding') : text('成员直绑', 'User binding')} · ${sName}`
         })
       }
-    }, { versions: ['grant'] })
+    }, {
+      success: unbinding
+        ? text(`已取消「${sName}」的策略「${policyName}」`, `Unbound "${policyName}" from ${sName}`)
+        : text(`已为「${sName}」绑定策略「${policyName}」`, `Bound "${policyName}" to ${sName}`),
+      versions: ['grant']
+    })
   }
 
   async function setDepartmentPolicyIncludeChildren(binding: AccessPolicyBinding, includeChildren: boolean) {
     if (!canDelegateGrants.value) return
-    await runMutation(() => client.request('/bindings', 'PUT', { ...binding, includeChildren }).then(() => undefined), { versions: ['grant'] })
+    const deptName = subjectName({ subjectType: binding.subjectType, subjectId: binding.subjectId })
+    await runMutation(() => client.request('/bindings', 'PUT', { ...binding, includeChildren }).then(() => undefined), {
+      success: includeChildren
+        ? text(`已开启「${deptName}」策略下发子部门`, `Enabled sub-department cascade for ${deptName}`)
+        : text(`已设为仅作用于「${deptName}」本部门`, `Restricted policy to ${deptName} only`),
+      versions: ['grant']
+    })
   }
 
   async function toggleUserDirectRole(userId: number, roleId: number, checked: boolean) {
     const user = context.value?.users.find(u => u.id === userId)
     if (!user || !canDelegateGrants.value) return
+    const roleName = context.value?.roles.find(r => r.id === roleId)?.name ?? `#${roleId}`
     const nextRoleIds = checked ? [...new Set([...user.roles, roleId])] : user.roles.filter(id => id !== roleId)
     await runMutation(() => client.request(`/users/${userId}/roles`, 'PUT', { id: userId, version: user.version ?? 1, roles: nextRoleIds.map(id => ({ id })) }).then(() => undefined), {
-      success: text('用户角色已更新', 'User roles updated')
+      success: checked
+        ? text(`已为「${user.nickname}」分配角色「${roleName}」`, `Assigned "${roleName}" to ${user.nickname}`)
+        : text(`已移除「${user.nickname}」的角色「${roleName}」`, `Removed "${roleName}" from ${user.nickname}`),
+      versions: ['grant']
     })
   }
 
   async function setDepartmentSharedRoles(departmentId: number, roles: { roleId: number, includeChildren: boolean }[]) {
     if (!canDelegateGrants.value) return
     await runMutation(() => client.request(`/departments/${departmentId}/roles`, 'PUT', { roles }).then(() => undefined), {
-      success: text('部门共享角色已更新', 'Department shared roles updated')
+      success: text('部门共享角色已更新', 'Department shared roles updated'),
+      versions: ['grant']
     })
   }
 
@@ -476,7 +578,7 @@ export function useAccessManagement() {
         const targetName = ruleResourceName({ resourceType: exceptionDraft.resourceType, resourceId: exceptionDraft.resourceId, tableId: exceptionDraft.tableId })
         const sName = subjectName({ subjectType: bindingDraft.subjectType, subjectId: bindingDraft.subjectId })
         const autoName = exceptionDraft.name.trim() || `${text('例外', 'Exception')} · ${exceptionDraft.effect === 'deny' ? text('拒绝', 'Deny') : text('允许', 'Allow')} ${sName} · ${targetName} (${actionLabel(exceptionDraft.action)})`
-        const created = await client.request<AccessPolicy>('/policies', 'POST', {
+        await createPolicyAndBind({
           code: `quick-${Date.now().toString(36).slice(-5)}`,
           name: autoName,
           description: `${text('额外授权创建', 'Created via exception assignment')} · ${sName}`,
@@ -491,11 +593,14 @@ export function useAccessManagement() {
             enabled: true
           }],
           rowRules: []
-        })
-        await client.request('/bindings', 'POST', {
-          policyId: created.id, subjectType: bindingDraft.subjectType, subjectId: bindingDraft.subjectId,
-          ...(bindingDraft.subjectType === 'department' ? { includeChildren: Boolean(bindingDraft.includeChildren) } : {}), enabled: true, description: autoName
-        })
+        }, policyId => ({
+          policyId,
+          subjectType: bindingDraft.subjectType,
+          subjectId: bindingDraft.subjectId,
+          ...(bindingDraft.subjectType === 'department' ? { includeChildren: Boolean(bindingDraft.includeChildren) } : {}),
+          enabled: true,
+          description: autoName
+        }))
         return
       }
       await client.request('/bindings', editingBinding.value ? 'PUT' : 'POST', {
@@ -536,9 +641,10 @@ export function useAccessManagement() {
       else selectedRoleId.value = Number((await rolesApi.create(payload)).id)
       roleModalOpen.value = false
       await refreshContext()
-      toast.add({ title: editingRole.value ? text('角色已更新', 'Role updated') : text('角色已创建', 'Role created'), color: 'success' })
+      grantVersion.value++
+      toast.add({ title: editingRole.value ? text('角色已更新', 'Role updated') : text('角色已创建', 'Role created'), color: 'success', icon: 'i-lucide-check-circle-2' })
     } catch (err: any) {
-      toast.add({ title: err?.message ?? text('保存失败', 'Save failed'), color: 'error' })
+      toast.add({ title: err?.message ?? text('保存失败', 'Save failed'), color: 'error', icon: 'i-lucide-circle-alert' })
     } finally {
       roleBusy.value = false
     }
@@ -550,18 +656,13 @@ export function useAccessManagement() {
     try {
       await workspace.resource('roles').delete(roleId)
       await refreshContext()
-      toast.add({ title: text('角色已删除', 'Role deleted'), color: 'success' })
+      grantVersion.value++
+      toast.add({ title: text('角色已删除', 'Role deleted'), color: 'success', icon: 'i-lucide-check-circle-2' })
     } catch (err: any) {
-      toast.add({ title: err?.message ?? text('删除失败', 'Delete failed'), color: 'error' })
+      toast.add({ title: err?.message ?? text('删除失败', 'Delete failed'), color: 'error', icon: 'i-lucide-circle-alert' })
     } finally {
       roleBusy.value = false
     }
-  }
-
-  async function impersonate(payload?: { userId?: number, resourceKey?: string }) {
-    demoUser.value = payload?.userId ?? selectedUser.value
-    demoRole.value = 'admin'
-    await navigateTo(`/examples/manage/${payload?.resourceKey ?? activeTable.value?.key ?? 'users'}`)
   }
 
   async function switchToAdmin() {
@@ -570,7 +671,7 @@ export function useAccessManagement() {
     try {
       await client.request('/reset-demo', 'POST')
       await load()
-      toast.add({ title: text('已恢复管理员视角与默认策略', 'Restored Admin view & default policies'), color: 'success' })
+      toast.add({ title: text('已恢复管理员视角与默认策略', 'Restored Admin view & default policies'), color: 'success', icon: 'i-lucide-check-circle-2' })
     } catch {
       // Ignore reset errors if already clean
     }
@@ -579,14 +680,14 @@ export function useAccessManagement() {
   return {
     text, identity: workspace.identity, context, capabilities, grantTab, selectedRoleId,
     policySearch, policyStatusFilter, policyTableFilter, loading, busy, error,
-    editorOpen, editing, ruleEditorOpen, editingRule, bindingEditorOpen, bindingGrantMode, editingBinding,
+    editorOpen, editing, pendingAssignTarget, pendingSubjectAccess, ruleEditorOpen, editingRule, bindingEditorOpen, bindingGrantMode, editingBinding,
     canManageRoles, roleModalOpen, editingRole, roleBusy, roleDraft, preview, selectedUser, selectedDepartment,
     ruleVersion, grantVersion, policyVersion, draft, ruleDraft, bindingDraft, exceptionDraft,
     tableOptions, roleOptions, policyOptions, menuOptions, componentOptions,
     actionLabel, subjectName, policyBindingsFor, ruleResourceName, rowRuleTableName, formatRowScope, policiesSource,
     edit, save, toggleEnabled, openRuleEditor, saveRule, toggleRuleEnabled, deleteRule, setMenuRule,
     toggleSubjectPolicyBinding, setDepartmentPolicyIncludeChildren, toggleUserDirectRole, setDepartmentSharedRoles,
-    openExceptionBinding, saveBinding, openRoleModal, saveRole, deleteRole, impersonate,
+    openExceptionBinding, openNewPolicyForSubject, saveBinding, openRoleModal, saveRole, deleteRole,
     querySubjects, queryPolicies, fetchSubjectAccess, fetchTargetPreview, switchToAdmin, newCondition
   }
 }

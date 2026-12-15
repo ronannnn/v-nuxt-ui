@@ -331,7 +331,7 @@ const filteredDepartments = computed(() => {
     <DefineDataDetail>
       <ProScrollArea
         v-if="selectedTableId === -1"
-        class="min-h-0 min-w-0 flex-1"
+        class="min-h-0 min-w-0 flex-1 bg-muted/20 dark:bg-muted/10"
         :enable-horizontal="false"
       >
         <div class="space-y-4 p-4 sm:p-5">
@@ -363,7 +363,7 @@ const filteredDepartments = computed(() => {
 
       <ProScrollArea
         v-else-if="selectedTableId === -2"
-        class="min-h-0 min-w-0 flex-1"
+        class="min-h-0 min-w-0 flex-1 bg-muted/20 dark:bg-muted/10"
         :enable-horizontal="false"
       >
         <div class="space-y-4 p-4 sm:p-5">
@@ -423,7 +423,7 @@ const filteredDepartments = computed(() => {
 
       <ProScrollArea
         v-else-if="activeTable"
-        class="min-h-0 min-w-0 flex-1"
+        class="min-h-0 min-w-0 flex-1 bg-muted/20 dark:bg-muted/10"
         :enable-horizontal="false"
       >
         <div class="space-y-5 p-4 sm:p-5">
@@ -515,7 +515,7 @@ const filteredDepartments = computed(() => {
           </template>
 
           <template #tables>
-            <aside class="flex min-h-0 flex-1 flex-col border-e border-default bg-default">
+            <aside class="flex min-h-0 flex-1 flex-col border-e border-default bg-muted/25 dark:bg-muted/15">
               <div class="px-4 pt-5 pb-4">
                 <UInput
                   ref="tableSearchInput"
@@ -598,7 +598,7 @@ const filteredDepartments = computed(() => {
 
     <ProScrollArea
       v-else-if="category === 'menu'"
-      class="min-h-0 flex-1"
+      class="min-h-0 flex-1 bg-muted/20 dark:bg-muted/10"
       :enable-horizontal="false"
     >
       <div class="w-full space-y-4 p-4 sm:p-5">
@@ -688,7 +688,7 @@ const filteredDepartments = computed(() => {
 
     <ProScrollArea
       v-else
-      class="min-h-0 flex-1"
+      class="min-h-0 flex-1 bg-muted/20 dark:bg-muted/10"
       :enable-horizontal="false"
     >
       <div class="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-5">

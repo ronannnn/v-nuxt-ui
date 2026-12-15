@@ -11,6 +11,8 @@ import { matchesFilter } from '#v/infra/local'
 import type { QuerySource } from '#v/infra/useResourceQuery'
 import type { ResourceCardView } from '#v/types'
 import { accessPolicyDotClass } from '../../utils/accessPolicyColor'
+import AccessPermissionChecker from './AccessPermissionChecker.vue'
+import AccessProvenanceGraph from './AccessProvenanceGraph.vue'
 import {
   type AccessMenuTreeItem,
   highlightParts,
@@ -29,7 +31,8 @@ import type {
   AccessPreview,
   AccessPreviewTableColumn,
   AccessPreviewTableSummary,
-  AccessPreviewTargetType
+  AccessPreviewTargetType,
+  AccessSubjectAccessDetail
 } from '../../../shared/access'
 
 type MenuPreviewNode = AccessMenuTreeItem<AccessComponent & { allowed: boolean, matched?: AccessMatchedGrant, sourcePolicies?: AccessPolicySourceRef[] }>
@@ -45,18 +48,35 @@ const props = defineProps<{
   initialResourceId?: number
   hideHeaderCard?: boolean
   flush?: boolean
+  showTitle?: boolean
   refreshKey?: number | string
   highlightedPolicyId?: number | null
   selectedPolicyId?: number | null
+  subjectDetail?: AccessSubjectAccessDetail
 }>()
 
 const emit = defineEmits<{
-  'impersonate': [payload: { userId: number, resourceKey: string }]
   'editPolicy': [policy: AccessPolicy]
   'update:selectedPolicyId': [policyId: number | null]
 }>()
 
 const { text } = useLibraryLocale()
+
+const previewMode = ref<'overview' | 'checker' | 'graph'>('overview')
+const checkedPermissionId = ref<string | undefined>(undefined)
+
+watch(() => props.targetType, (next) => {
+  if (next === 'policy') {
+    previewMode.value = 'overview'
+  }
+})
+
+function inspectPermissionInGraph(itemId: string) {
+  checkedPermissionId.value = itemId
+  if (props.targetType !== 'policy') {
+    previewMode.value = 'graph'
+  }
+}
 
 const [DefineMenuPreviewNode, ReuseMenuPreviewNode] = createReusableTemplate<{ item: MenuPreviewNode }>()
 const [DefineHighlight, ReuseHighlight] = createReusableTemplate<{ value: string, query: string }>()
@@ -440,20 +460,21 @@ const expandedFieldColumns = computed<TableColumn<AccessPreviewTableColumn>[]>((
       if (!col.policyId || !col.policyName) return h('span', { class: 'text-xs text-dimmed/50' }, '—')
       const denied = col.effect === 'deny'
       const active = activePolicyFilterId.value === col.policyId
-      return h('button', {
+      return h(UBadge, {
+        as: 'button',
         type: 'button',
-        class: `inline-flex max-w-44 cursor-pointer items-center gap-1.5 rounded border px-1.5 py-0.5 text-[11px] transition-colors ${
-          denied
-            ? 'border-error/35 bg-error/10 text-error'
-            : active
-              ? 'border-primary/50 bg-primary/10 text-primary'
-              : 'border-default bg-muted/30 text-toned hover:border-accented'
-        }`,
+        size: 'xs',
+        color: denied ? 'error' : active ? 'primary' : 'neutral',
+        variant: denied || active ? 'subtle' : 'outline',
+        label: denied ? `${text('拒绝', 'Deny')} · ${col.policyName}` : col.policyName,
+        class: `max-w-44 min-w-0 cursor-pointer transition-colors ${!denied && !active ? 'text-toned hover:bg-elevated hover:text-highlighted' : ''}`,
+        ui: { label: 'min-w-0 truncate' },
         onClick: () => togglePolicyFilter(col.policyId)
-      }, [
-        h('span', { class: `size-1.5 shrink-0 rounded-full ${denied ? 'bg-error' : accessPolicyDotClass(col.policyId)}` }),
-        h('span', { class: 'truncate' }, denied ? `${text('拒绝', 'Deny')} · ${col.policyName}` : col.policyName)
-      ])
+      }, {
+        leading: () => h('span', {
+          class: `size-1.5 shrink-0 rounded-full ${denied ? 'bg-error' : accessPolicyDotClass(col.policyId)}`
+        })
+      })
     }
   }
 ])
@@ -557,7 +578,7 @@ const detailNavItems = computed<NavigationMenuItem[]>(() => {
       }
     },
     {
-      label: text('菜单与组件', 'Menus & UI'),
+      label: props.flush ? text('菜单组件', 'Menus & UI') : text('菜单与组件', 'Menus & UI'),
       icon: 'i-lucide-folder-tree',
       badge: { label: String(allowedMenusCount.value + allowedCompsCount.value), color: 'neutral', variant: 'subtle', size: 'xs' },
       active: detailTab.value === 'menus',
@@ -575,7 +596,7 @@ const detailNavItems = computed<NavigationMenuItem[]>(() => {
       }
     },
     {
-      label: text('授权委派', 'Delegation'),
+      label: props.flush ? text('委派', 'Delegation') : text('授权委派', 'Delegation'),
       icon: 'i-lucide-user-check',
       badge: { label: String(delegationBadgeCount.value), color: 'neutral', variant: 'subtle', size: 'xs' },
       active: detailTab.value === 'delegation',
@@ -586,7 +607,7 @@ const detailNavItems = computed<NavigationMenuItem[]>(() => {
   ]
   if (props.targetType !== 'policy') {
     items.push({
-      label: text('命中策略', 'Policies'),
+      label: props.flush ? text('策略', 'Policies') : text('命中策略', 'Policies'),
       icon: 'i-lucide-shield-check',
       badge: { label: String(matchedPolicyEntries.value.length), color: 'neutral', variant: 'subtle', size: 'xs' },
       active: detailTab.value === 'policies',
@@ -635,6 +656,60 @@ defineExpose({ refresh: loadPreview })
 
 <template>
   <div :class="flush ? 'flex min-h-0 flex-1 flex-col overflow-hidden bg-default' : 'space-y-4'">
+    <div
+      v-if="flush && showTitle"
+      class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3"
+    >
+      <span class="truncate text-sm font-semibold text-highlighted">
+        {{ text('权限预览', 'Permission preview') }}
+      </span>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <div
+          v-if="capabilities.preview.view && targetType !== 'policy' && context"
+          class="inline-flex items-center gap-0.5 rounded-md border border-default bg-muted/25 p-0.5"
+        >
+          <UButton
+            size="xs"
+            class="rounded-sm"
+            :color="previewMode === 'overview' ? 'primary' : 'neutral'"
+            :variant="previewMode === 'overview' ? 'soft' : 'ghost'"
+            :label="text('清单', 'List')"
+            @click="previewMode = 'overview'"
+          />
+          <UButton
+            size="xs"
+            class="rounded-sm"
+            icon="i-lucide-search-check"
+            :color="previewMode === 'checker' ? 'primary' : 'neutral'"
+            :variant="previewMode === 'checker' ? 'soft' : 'ghost'"
+            :label="text('查权限', 'Check')"
+            @click="previewMode = 'checker'"
+          />
+          <UButton
+            size="xs"
+            class="rounded-sm"
+            icon="i-lucide-git-fork"
+            :color="previewMode === 'graph' ? 'primary' : 'neutral'"
+            :variant="previewMode === 'graph' ? 'soft' : 'ghost'"
+            :label="text('溯源图谱', 'Graph')"
+            @click="previewMode = 'graph'"
+          />
+        </div>
+        <UButton
+          v-if="capabilities.preview.view"
+          size="xs"
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          square
+          :loading="loading"
+          :title="text('重新计算', 'Recalculate')"
+          :aria-label="text('重新计算', 'Recalculate')"
+          @click="loadPreview"
+        />
+      </div>
+    </div>
+
     <DefineHighlight v-slot="{ value, query }">
       <template v-for="(part, idx) in highlightParts(value, query)" :key="idx">
         <mark
@@ -648,26 +723,27 @@ defineExpose({ refresh: loadPreview })
     </DefineHighlight>
 
     <DefinePolicyPill v-slot="{ policyId, policyName, effect }">
-      <button
+      <UBadge
         v-if="policyId && policyName"
+        as="button"
         type="button"
-        class="inline-flex max-w-28 cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] leading-4 transition-colors"
-        :class="
-          effect === 'deny'
-            ? 'border-error/35 bg-error/10 text-error'
-            : activePolicyFilterId === policyId || highlightedPolicyId === policyId
-              ? 'border-primary/50 bg-primary/10 font-medium text-primary'
-              : 'border-default bg-muted/35 text-toned hover:border-accented hover:text-highlighted'
-        "
+        size="xs"
+        :color="effect === 'deny' ? 'error' : (activePolicyFilterId === policyId || highlightedPolicyId === policyId) ? 'primary' : 'neutral'"
+        :variant="effect === 'deny' || activePolicyFilterId === policyId || highlightedPolicyId === policyId ? 'subtle' : 'outline'"
+        :label="effect === 'deny' ? `${text('拒', 'D')} · ${policyName}` : policyName"
+        class="max-w-28 min-w-0 cursor-pointer transition-colors"
+        :class="effect !== 'deny' && activePolicyFilterId !== policyId && highlightedPolicyId !== policyId && 'text-toned hover:bg-elevated hover:text-highlighted'"
+        :ui="{ label: 'min-w-0 truncate' }"
         :title="effect === 'deny' ? `${text('拒绝覆盖', 'Denied by')} · ${policyName}` : `${text('点击筛选策略', 'Click to filter')} · ${policyName}`"
         @click.stop="togglePolicyFilter(policyId)"
       >
-        <span
-          class="size-1.5 shrink-0 rounded-full"
-          :class="effect === 'deny' ? 'bg-error' : accessPolicyDotClass(policyId)"
-        />
-        <span class="truncate">{{ effect === 'deny' ? `${text('拒', 'D')} · ${policyName}` : policyName }}</span>
-      </button>
+        <template #leading>
+          <span
+            class="size-1.5 shrink-0 rounded-full"
+            :class="effect === 'deny' ? 'bg-error' : accessPolicyDotClass(policyId)"
+          />
+        </template>
+      </UBadge>
     </DefinePolicyPill>
 
     <DefinePolicyPillList v-slot="{ sources, matched }">
@@ -866,15 +942,6 @@ defineExpose({ refresh: loadPreview })
               @click="loadPreview"
             />
           </UTooltip>
-          <UButton
-            v-if="targetType === 'user' && preview && capabilities.preview.impersonate && activeTable"
-            size="xs"
-            icon="i-lucide-log-in"
-            color="primary"
-            variant="soft"
-            :label="text('切换为该用户体验', 'Try as this user')"
-            @click="emit('impersonate', { userId: targetId, resourceKey: activeTable.key })"
-          />
         </div>
       </div>
 
@@ -939,7 +1006,35 @@ defineExpose({ refresh: loadPreview })
           </div>
         </section>
 
+        <AccessPermissionChecker
+          v-if="flush && previewMode === 'checker' && context && targetType !== 'policy'"
+          v-model:selected-permission-id="checkedPermissionId"
+          :target-type="targetType"
+          :target-id="targetId"
+          :context="context"
+          :preview="preview"
+          :subject-detail="subjectDetail"
+          :action-label="actionLabel"
+          :can-edit-policies="capabilities.policies.edit"
+          @edit-policy="policy => emit('editPolicy', policy)"
+          @inspect-in-graph="inspectPermissionInGraph"
+        />
+
+        <AccessProvenanceGraph
+          v-else-if="flush && previewMode === 'graph' && context && targetType !== 'policy'"
+          v-model:selected-permission-id="checkedPermissionId"
+          :target-type="targetType"
+          :target-id="targetId"
+          :context="context"
+          :preview="preview"
+          :subject-detail="subjectDetail"
+          :action-label="actionLabel"
+          :can-edit-policies="capabilities.policies.edit"
+          @edit-policy="policy => emit('editPolicy', policy)"
+        />
+
         <section
+          v-else
           :class="flush ? 'flex min-h-0 flex-1 flex-col overflow-hidden bg-default' : 'overflow-hidden rounded-lg border border-default bg-default'"
         >
           <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3">
@@ -947,17 +1042,17 @@ defineExpose({ refresh: loadPreview })
               :items="detailNavItems"
               variant="pill"
               highlight
-              class="-mx-2 -mb-px min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              class="-mx-1.5 -mb-px min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               :ui="{
                 list: 'gap-0',
                 item: 'shrink-0 py-1.5',
-                link: 'h-8 gap-1 px-1.5 py-0 text-xs whitespace-nowrap after:-bottom-1.5',
+                link: 'h-8 gap-1 px-2.5 py-0 text-xs whitespace-nowrap after:-bottom-1.5',
                 linkLeadingIcon: 'size-3.5',
-                linkTrailingBadge: 'px-1 py-0 text-[10px] leading-4 tabular-nums'
+                linkTrailingBadge: 'px-1.5 py-0 text-[10px] leading-4 tabular-nums'
               }"
             />
             <UButton
-              v-if="flush"
+              v-if="flush && !showTitle"
               size="xs"
               icon="i-lucide-refresh-cw"
               color="neutral"
@@ -1008,7 +1103,7 @@ defineExpose({ refresh: loadPreview })
             row-click-action="expand"
             :default-page-size="20"
             :fill="Boolean(flush)"
-            class="[&_[data-resource-card]]:transition-[opacity,border-color,background-color,box-shadow] [&_[data-resource-card]]:duration-150 [&_[data-resource-card]:has([data-policy-match=hit])]:border-primary/50 [&_[data-resource-card]:has([data-policy-match=hit])]:bg-primary/[0.04] [&_[data-resource-card]:has([data-policy-match=dim])]:opacity-40"
+            class="[&_[data-reka-scroll-area-viewport]]:bg-muted/20 dark:[&_[data-reka-scroll-area-viewport]]:bg-muted/10 [&_[data-resource-card]]:bg-default [&_[data-resource-card]]:transition-[opacity,border-color,background-color,box-shadow] [&_[data-resource-card]]:duration-150 [&_[data-resource-card]:has([data-policy-match=hit])]:border-primary/50 [&_[data-resource-card]:has([data-policy-match=hit])]:bg-primary/[0.04] [&_[data-resource-card]:has([data-policy-match=dim])]:opacity-40"
           >
             <template #toolbar-start>
               <div class="flex items-center gap-2 text-xs text-muted">
@@ -1078,7 +1173,7 @@ defineExpose({ refresh: loadPreview })
                     variant="pill"
                     highlight
                     class="-mb-px min-w-0 overflow-x-auto"
-                    :ui="{ root: 'py-1', item: 'py-0', list: 'gap-0', link: 'h-7 gap-1 px-2 py-1 text-xs after:-bottom-1', linkLeadingIcon: 'size-3.5' }"
+                    :ui="{ root: 'py-1', item: 'py-0', list: 'gap-0.5', link: 'h-7 gap-1.5 px-2.5 py-1 text-xs after:-bottom-1', linkLeadingIcon: 'size-3.5' }"
                   />
                 </div>
 
@@ -1181,391 +1276,403 @@ defineExpose({ refresh: loadPreview })
             </template>
           </ProResourceTable>
 
-          <ProScrollArea
-            v-else
-            class="min-h-0 flex-1"
-            :class="!flush && 'max-h-[65vh]'"
-            :enable-horizontal="false"
-          >
-            <!-- Tab 2: Merged Collapsible Menus & Components Tree -->
-            <template v-if="detailTab === 'menus'">
-              <div class="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-default bg-default px-4 py-2">
+          <template v-else>
+            <div
+              v-if="detailTab === 'menus'"
+              class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-4"
+            >
+              <UInput
+                v-model="menuSearch"
+                size="xs"
+                variant="soft"
+                icon="i-lucide-search"
+                class="min-w-0 max-w-52 flex-1"
+                :placeholder="text('搜索菜单或组件...', 'Filter menus or UI...')"
+              >
+                <template v-if="menuSearch" #trailing>
+                  <UButton
+                    color="neutral"
+                    variant="link"
+                    size="xs"
+                    icon="i-lucide-x"
+                    :aria-label="text('清空搜索', 'Clear search')"
+                    @click="menuSearch = ''"
+                  />
+                </template>
+              </UInput>
+              <div class="flex shrink-0 items-center gap-2">
+                <UFieldGroup size="xs">
+                  <UTooltip :text="menuExpandMeta.hasVisibleExpandedComponent ? text('收起组件', 'Collapse components') : text('展开组件', 'Expand components')">
+                    <UButton
+                      color="neutral"
+                      variant="outline"
+                      square
+                      :icon="menuExpandMeta.hasVisibleExpandedComponent ? 'i-lucide-fold-vertical' : 'i-lucide-unfold-vertical'"
+                      :disabled="isMenuSearching || menuExpandMeta.componentBranchIds.length === 0"
+                      :aria-label="menuExpandMeta.hasVisibleExpandedComponent ? text('收起组件', 'Collapse components') : text('展开组件', 'Expand components')"
+                      @click="menuExpandMeta.hasVisibleExpandedComponent ? collapseComponentsOnly() : expandComponentsOnly()"
+                    />
+                  </UTooltip>
+                  <UTooltip :text="menuExpandMeta.hasVisibleExpandedAny ? text('收起全部', 'Collapse all') : text('展开全部', 'Expand all')">
+                    <UButton
+                      color="neutral"
+                      variant="outline"
+                      square
+                      :icon="menuExpandMeta.hasVisibleExpandedAny ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'"
+                      :disabled="isMenuSearching || menuExpandMeta.allExpandableIds.length === 0"
+                      :aria-label="menuExpandMeta.hasVisibleExpandedAny ? text('收起全部', 'Collapse all') : text('展开全部', 'Expand all')"
+                      @click="menuExpandMeta.hasVisibleExpandedAny ? collapseAllMenus() : expandAllMenus()"
+                    />
+                  </UTooltip>
+                </UFieldGroup>
+                <div class="flex items-center gap-1.5 text-xs text-muted">
+                  <span>{{ text('仅看可见', 'Visible') }}</span>
+                  <USwitch v-model="menuOnlyVisible" size="xs" />
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-else-if="detailTab === 'apis'"
+              class="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-default bg-default px-4 py-1.5"
+            >
+              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <UInput
-                  v-model="menuSearch"
+                  v-model="apiSearch"
                   size="xs"
                   variant="soft"
                   icon="i-lucide-search"
-                  class="min-w-0 max-w-52 flex-1"
-                  :placeholder="text('搜索菜单或组件...', 'Filter menus or UI...')"
+                  class="min-w-28 max-w-44 flex-1"
+                  :placeholder="text('搜索接口或所属表...', 'Filter APIs...')"
                 >
-                  <template v-if="menuSearch" #trailing>
+                  <template v-if="apiSearch" #trailing>
                     <UButton
                       color="neutral"
                       variant="link"
                       size="xs"
                       icon="i-lucide-x"
                       :aria-label="text('清空搜索', 'Clear search')"
-                      @click="menuSearch = ''"
+                      @click="apiSearch = ''"
                     />
                   </template>
                 </UInput>
-                <div class="flex shrink-0 items-center gap-2">
-                  <UFieldGroup size="xs">
-                    <UTooltip :text="menuExpandMeta.hasVisibleExpandedComponent ? text('收起组件', 'Collapse components') : text('展开组件', 'Expand components')">
-                      <UButton
-                        color="neutral"
-                        variant="outline"
-                        square
-                        :icon="menuExpandMeta.hasVisibleExpandedComponent ? 'i-lucide-fold-vertical' : 'i-lucide-unfold-vertical'"
-                        :disabled="isMenuSearching || menuExpandMeta.componentBranchIds.length === 0"
-                        :aria-label="menuExpandMeta.hasVisibleExpandedComponent ? text('收起组件', 'Collapse components') : text('展开组件', 'Expand components')"
-                        @click="menuExpandMeta.hasVisibleExpandedComponent ? collapseComponentsOnly() : expandComponentsOnly()"
-                      />
-                    </UTooltip>
-                    <UTooltip :text="menuExpandMeta.hasVisibleExpandedAny ? text('收起全部', 'Collapse all') : text('展开全部', 'Expand all')">
-                      <UButton
-                        color="neutral"
-                        variant="outline"
-                        square
-                        :icon="menuExpandMeta.hasVisibleExpandedAny ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'"
-                        :disabled="isMenuSearching || menuExpandMeta.allExpandableIds.length === 0"
-                        :aria-label="menuExpandMeta.hasVisibleExpandedAny ? text('收起全部', 'Collapse all') : text('展开全部', 'Expand all')"
-                        @click="menuExpandMeta.hasVisibleExpandedAny ? collapseAllMenus() : expandAllMenus()"
-                      />
-                    </UTooltip>
-                  </UFieldGroup>
-                  <div class="flex items-center gap-1.5 text-xs text-muted">
-                    <span>{{ text('仅看可见', 'Visible') }}</span>
-                    <USwitch v-model="menuOnlyVisible" size="xs" />
-                  </div>
+                <div class="inline-flex shrink-0 gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
+                  <UButton
+                    v-for="opt in [
+                      { value: 'all', label: text('全部', 'All') },
+                      { value: 'single', label: text('单表', 'Single') },
+                      { value: 'multi', label: text('跨表', 'Multi') },
+                      { value: 'standalone', label: text('通用', 'System') }
+                    ]"
+                    :key="opt.value"
+                    size="xs"
+                    class="rounded-sm"
+                    :color="apiScopeFilter === opt.value ? 'primary' : 'neutral'"
+                    :variant="apiScopeFilter === opt.value ? 'soft' : 'ghost'"
+                    :label="opt.label"
+                    @click="apiScopeFilter = opt.value as typeof apiScopeFilter"
+                  />
                 </div>
               </div>
+              <div class="flex shrink-0 items-center gap-2 text-xs text-muted">
+                <span>{{ text('仅看允许', 'Allowed only') }}</span>
+                <USwitch v-model="onlyAllowedApis" size="xs" />
+              </div>
+            </div>
 
-              <div class="space-y-2 p-3">
-                <div class="space-y-0.5 rounded-lg border border-default bg-default p-2">
-                  <ReuseMenuPreviewNode
-                    v-for="item in filteredMenuTree"
-                    :key="item.node.id"
-                    :item="item"
-                  />
+            <ProScrollArea
+              class="min-h-0 flex-1"
+              :class="[
+                !flush && 'max-h-[65vh]',
+                (detailTab === 'menus' || detailTab === 'delegation') && 'bg-muted/20 dark:bg-muted/10'
+              ]"
+              :enable-horizontal="false"
+            >
+              <!-- Tab 2: Merged Collapsible Menus & Components Tree -->
+              <template v-if="detailTab === 'menus'">
+                <div class="space-y-2 p-3">
+                  <div class="space-y-0.5 rounded-lg border border-default bg-default p-2">
+                    <ReuseMenuPreviewNode
+                      v-for="item in filteredMenuTree"
+                      :key="item.node.id"
+                      :item="item"
+                    />
+                    <div
+                      v-if="!filteredMenuTree.length && !orphanComponents.length"
+                      class="py-8 text-center text-xs text-muted"
+                    >
+                      {{ text('无匹配的菜单或组件', 'No matching menus or components') }}
+                    </div>
+                  </div>
+
                   <div
-                    v-if="!filteredMenuTree.length && !orphanComponents.length"
+                    v-if="orphanComponents.length"
+                    class="space-y-1.5"
+                  >
+                    <div class="px-1 text-[11px] font-semibold text-muted">
+                      {{ text('全局组件', 'Global components') }}
+                    </div>
+                    <div class="divide-y divide-default overflow-hidden rounded-lg border border-default bg-default">
+                      <div
+                        v-for="comp in orphanComponents"
+                        :key="comp.id"
+                        class="flex h-10 items-center justify-between gap-2.5 px-3 transition-opacity duration-150"
+                        :class="Boolean(highlightedPolicyId) && !itemMatchesPolicy(comp, highlightedPolicyId) && 'opacity-40'"
+                      >
+                        <div
+                          class="flex min-w-0 items-center gap-2"
+                          :class="!comp.allowed && 'opacity-45'"
+                        >
+                          <UBadge
+                            :label="comp.kind"
+                            color="neutral"
+                            variant="outline"
+                            size="xs"
+                            class="w-14 shrink-0 justify-center font-mono"
+                          />
+                          <span
+                            class="truncate text-xs"
+                            :class="comp.allowed ? 'font-medium text-highlighted' : 'font-normal text-muted'"
+                          >
+                            <ReuseHighlight :value="comp.label" :query="menuSearch" />
+                          </span>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1.5">
+                          <ReusePolicyPillList
+                            :sources="itemPolicySources(comp)"
+                            :matched="comp.matched"
+                          />
+                          <UBadge
+                            :label="comp.allowed ? text('可见', 'Visible') : text('隐藏', 'Hidden')"
+                            :color="comp.allowed ? 'success' : 'neutral'"
+                            variant="outline"
+                            size="xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Tab 3: All APIs (Single, Multi-table, Standalone) -->
+              <template v-else-if="detailTab === 'apis'">
+                <div class="divide-y divide-default">
+                  <div
+                    v-for="api in filteredApis"
+                    :key="api.id"
+                    class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 transition-opacity duration-150 hover:bg-muted/15"
+                    :class="Boolean(highlightedPolicyId) && !itemMatchesPolicy(api, highlightedPolicyId) && 'opacity-40'"
+                  >
+                    <div class="flex min-w-0 items-center gap-2">
+                      <UBadge
+                        :label="api.method"
+                        :color="methodColor(api.method)"
+                        variant="outline"
+                        size="xs"
+                        class="w-14 shrink-0 justify-center font-mono"
+                      />
+                      <div class="min-w-0">
+                        <div class="truncate text-xs font-medium text-highlighted">
+                          <ReuseHighlight :value="api.label" :query="apiSearch" />
+                        </div>
+                        <div class="truncate font-mono text-[11px] text-dimmed">
+                          <ReuseHighlight :value="`${api.key} · ${api.pattern}`" :query="apiSearch" />
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-1.5">
+                      <UBadge
+                        v-if="api.tableLabels.length === 0"
+                        :label="text('通用接口', 'Standalone')"
+                        color="info"
+                        variant="subtle"
+                        size="xs"
+                      />
+                      <UBadge
+                        v-else-if="api.tableLabels.length > 1"
+                        :label="`${text('跨表', 'Multi')} · ${api.tableLabels.join(' · ')}`"
+                        color="warning"
+                        variant="subtle"
+                        size="xs"
+                      />
+                      <UBadge
+                        v-else
+                        :label="api.tableLabel"
+                        color="neutral"
+                        variant="subtle"
+                        size="xs"
+                      />
+                      <ReusePolicyPillList
+                        :sources="itemPolicySources(api)"
+                        :matched="api.matched"
+                      />
+                      <UBadge
+                        :label="api.allowed ? text('允许', 'Allowed') : text('拒绝', 'Denied')"
+                        :color="api.allowed ? 'success' : 'neutral'"
+                        variant="outline"
+                        size="xs"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    v-if="!filteredApis.length"
                     class="py-8 text-center text-xs text-muted"
                   >
-                    {{ text('无匹配的菜单或组件', 'No matching menus or components') }}
+                    {{ text('没有匹配的接口', 'No matching APIs') }}
                   </div>
                 </div>
+              </template>
 
+              <!-- Tab 4: Delegation Preview -->
+              <template v-else-if="detailTab === 'delegation'">
                 <div
-                  v-if="orphanComponents.length"
-                  class="space-y-1.5"
+                  v-if="preview.delegation"
+                  class="space-y-4 p-4"
                 >
-                  <div class="px-1 text-[11px] font-semibold text-muted">
-                    {{ text('全局组件', 'Global components') }}
-                  </div>
-                  <div class="divide-y divide-default overflow-hidden rounded-lg border border-default bg-default">
-                    <div
-                      v-for="comp in orphanComponents"
-                      :key="comp.id"
-                      class="flex h-10 items-center justify-between gap-2.5 px-3 transition-opacity duration-150"
-                      :class="Boolean(highlightedPolicyId) && !itemMatchesPolicy(comp, highlightedPolicyId) && 'opacity-40'"
-                    >
+                  <div class="space-y-2 rounded-lg border border-default bg-default p-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-highlighted">
+                        {{ text('可分配角色与可管理角色策略', 'Role assignment & role grant delegation') }}
+                      </span>
+                      <div class="flex flex-wrap items-center gap-1">
+                        <ReusePolicyPill
+                          v-for="src in (preview.delegation.roleSourcePolicies ?? [])"
+                          :key="`role-src-${src.id}`"
+                          :policy-id="src.id"
+                          :policy-name="src.name"
+                        />
+                      </div>
+                    </div>
+                    <div class="space-y-2 text-xs">
                       <div
-                        class="flex min-w-0 items-center gap-2"
-                        :class="!comp.allowed && 'opacity-45'"
+                        v-for="grp in [
+                          { key: 'assign', label: text('可分配给他人：', 'Assignable:'), color: 'primary' as const, items: preview.delegation.assignableRoles },
+                          { key: 'grant', label: text('可修改其策略：', 'Policy configurable:'), color: 'info' as const, items: preview.delegation.grantableRoles }
+                        ]"
+                        :key="grp.key"
+                        class="flex flex-wrap items-center gap-1.5"
                       >
+                        <span class="text-muted">{{ grp.label }}</span>
+                        <UTooltip
+                          v-for="r in grp.items"
+                          :key="`${grp.key}-${r.id}`"
+                          :text="r.policyName ? `${text('来自', 'From')}「${r.policyName}」` : ''"
+                          :disabled="!r.policyName"
+                        >
+                          <UBadge
+                            :label="r.name"
+                            :color="grp.color"
+                            variant="subtle"
+                            size="xs"
+                          />
+                        </UTooltip>
+                        <span
+                          v-if="!grp.items.length"
+                          class="text-dimmed"
+                        >{{ text('无', 'None') }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    v-for="sec in delegationCards"
+                    :key="sec.key"
+                    class="space-y-2 rounded-lg border border-default bg-default p-3.5"
+                  >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-highlighted">{{ sec.title }}</span>
+                      <div class="flex flex-wrap items-center gap-1">
+                        <ReusePolicyPill
+                          v-for="src in sec.sources"
+                          :key="`${sec.key}-src-${src.id}`"
+                          :policy-id="src.id"
+                          :policy-name="src.name"
+                        />
                         <UBadge
-                          :label="comp.kind"
-                          color="neutral"
+                          v-for="s in sec.scopeLabels"
+                          :key="s"
+                          :label="s"
+                          color="info"
                           variant="outline"
                           size="xs"
-                          class="w-14 shrink-0 justify-center font-mono"
                         />
                         <span
-                          class="truncate text-xs"
-                          :class="comp.allowed ? 'font-medium text-highlighted' : 'font-normal text-muted'"
-                        >
-                          <ReuseHighlight :value="comp.label" :query="menuSearch" />
-                        </span>
-                      </div>
-                      <div class="flex shrink-0 items-center gap-1.5">
-                        <ReusePolicyPillList
-                          :sources="itemPolicySources(comp)"
-                          :matched="comp.matched"
-                        />
-                        <UBadge
-                          :label="comp.allowed ? text('可见', 'Visible') : text('隐藏', 'Hidden')"
-                          :color="comp.allowed ? 'success' : 'neutral'"
-                          variant="outline"
-                          size="xs"
-                        />
+                          v-if="sec.countText"
+                          class="text-xs text-muted tabular-nums"
+                        >{{ sec.countText }}</span>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </div>
-            </template>
-
-            <!-- Tab 3: All APIs (Single, Multi-table, Standalone) -->
-            <template v-else-if="detailTab === 'apis'">
-              <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-default bg-default px-4 py-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <UInput
-                    v-model="apiSearch"
-                    size="xs"
-                    variant="soft"
-                    icon="i-lucide-search"
-                    class="w-44"
-                    :placeholder="text('搜索接口或所属表...', 'Filter APIs...')"
-                  >
-                    <template v-if="apiSearch" #trailing>
-                      <UButton
-                        color="neutral"
-                        variant="link"
-                        size="xs"
-                        icon="i-lucide-x"
-                        :aria-label="text('清空搜索', 'Clear search')"
-                        @click="apiSearch = ''"
-                      />
-                    </template>
-                  </UInput>
-                  <div class="inline-flex gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
-                    <UButton
-                      v-for="opt in [
-                        { value: 'all', label: text('全部', 'All') },
-                        { value: 'single', label: text('单表', 'Single') },
-                        { value: 'multi', label: text('跨表', 'Multi') },
-                        { value: 'standalone', label: text('通用', 'System') }
-                      ]"
-                      :key="opt.value"
-                      size="xs"
-                      :color="apiScopeFilter === opt.value ? 'primary' : 'neutral'"
-                      :variant="apiScopeFilter === opt.value ? 'soft' : 'ghost'"
-                      :label="opt.label"
-                      @click="apiScopeFilter = opt.value as typeof apiScopeFilter"
-                    />
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-muted">
-                  <span>{{ text('仅看允许', 'Allowed only') }}</span>
-                  <USwitch v-model="onlyAllowedApis" size="xs" />
-                </div>
-              </div>
-              <div class="divide-y divide-default">
-                <div
-                  v-for="api in filteredApis"
-                  :key="api.id"
-                  class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 transition-opacity duration-150 hover:bg-muted/15"
-                  :class="Boolean(highlightedPolicyId) && !itemMatchesPolicy(api, highlightedPolicyId) && 'opacity-40'"
-                >
-                  <div class="flex min-w-0 items-center gap-2">
-                    <UBadge
-                      :label="api.method"
-                      :color="methodColor(api.method)"
-                      variant="outline"
-                      size="xs"
-                      class="w-14 shrink-0 justify-center font-mono"
-                    />
-                    <div class="min-w-0">
-                      <div class="truncate text-xs font-medium text-highlighted">
-                        <ReuseHighlight :value="api.label" :query="apiSearch" />
-                      </div>
-                      <div class="truncate font-mono text-[11px] text-dimmed">
-                        <ReuseHighlight :value="`${api.key} · ${api.pattern}`" :query="apiSearch" />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="flex shrink-0 items-center gap-1.5">
-                    <UBadge
-                      v-if="api.tableLabels.length === 0"
-                      :label="text('通用接口', 'Standalone')"
-                      color="info"
-                      variant="subtle"
-                      size="xs"
-                    />
-                    <UBadge
-                      v-else-if="api.tableLabels.length > 1"
-                      :label="`${text('跨表', 'Multi')} · ${api.tableLabels.join(' · ')}`"
-                      color="warning"
-                      variant="subtle"
-                      size="xs"
-                    />
-                    <UBadge
-                      v-else
-                      :label="api.tableLabel"
-                      color="neutral"
-                      variant="subtle"
-                      size="xs"
-                    />
-                    <ReusePolicyPillList
-                      :sources="itemPolicySources(api)"
-                      :matched="api.matched"
-                    />
-                    <UBadge
-                      :label="api.allowed ? text('允许', 'Allowed') : text('拒绝', 'Denied')"
-                      :color="api.allowed ? 'success' : 'neutral'"
-                      variant="outline"
-                      size="xs"
-                    />
-                  </div>
-                </div>
-                <div
-                  v-if="!filteredApis.length"
-                  class="py-8 text-center text-xs text-muted"
-                >
-                  {{ text('没有匹配的接口', 'No matching APIs') }}
-                </div>
-              </div>
-            </template>
-
-            <!-- Tab 4: Delegation Preview -->
-            <template v-else-if="detailTab === 'delegation'">
-              <div
-                v-if="preview.delegation"
-                class="space-y-4 p-4"
-              >
-                <div class="space-y-2 rounded-lg border border-default bg-default p-3.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-highlighted">
-                      {{ text('可分配角色与可管理角色策略', 'Role assignment & role grant delegation') }}
-                    </span>
-                    <div class="flex flex-wrap items-center gap-1">
-                      <ReusePolicyPill
-                        v-for="src in (preview.delegation.roleSourcePolicies ?? [])"
-                        :key="`role-src-${src.id}`"
-                        :policy-id="src.id"
-                        :policy-name="src.name"
-                      />
-                    </div>
-                  </div>
-                  <div class="space-y-2 text-xs">
                     <div
-                      v-for="grp in [
-                        { key: 'assign', label: text('可分配给他人：', 'Assignable:'), color: 'primary' as const, items: preview.delegation.assignableRoles },
-                        { key: 'grant', label: text('可修改其策略：', 'Policy configurable:'), color: 'info' as const, items: preview.delegation.grantableRoles }
-                      ]"
-                      :key="grp.key"
+                      v-if="sec.items.length || sec.emptyText"
                       class="flex flex-wrap items-center gap-1.5"
                     >
-                      <span class="text-muted">{{ grp.label }}</span>
                       <UTooltip
-                        v-for="r in grp.items"
-                        :key="`${grp.key}-${r.id}`"
-                        :text="r.policyName ? `${text('来自', 'From')}「${r.policyName}」` : ''"
-                        :disabled="!r.policyName"
+                        v-for="item in sec.items"
+                        :key="item.id"
+                        :text="item.policyName ? `${text('来自', 'From')}「${item.policyName}」` : ''"
+                        :disabled="!item.policyName"
                       >
                         <UBadge
-                          :label="r.name"
-                          :color="grp.color"
+                          :label="item.label"
+                          color="neutral"
                           variant="subtle"
                           size="xs"
                         />
                       </UTooltip>
                       <span
-                        v-if="!grp.items.length"
-                        class="text-dimmed"
-                      >{{ text('无', 'None') }}</span>
+                        v-if="!sec.items.length && sec.emptyText"
+                        class="text-xs text-dimmed"
+                      >{{ sec.emptyText }}</span>
                     </div>
                   </div>
                 </div>
+              </template>
 
+              <!-- Tab 5: Deduplicated Matched Policies -->
+              <div
+                v-else
+                class="divide-y divide-default"
+              >
                 <div
-                  v-for="sec in delegationCards"
-                  :key="sec.key"
-                  class="space-y-2 rounded-lg border border-default bg-default p-3.5"
+                  v-for="entry in matchedPolicyEntries"
+                  :key="entry.policy.id"
+                  class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted/15"
                 >
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-semibold text-highlighted">{{ sec.title }}</span>
-                    <div class="flex flex-wrap items-center gap-1">
-                      <ReusePolicyPill
-                        v-for="src in sec.sources"
-                        :key="`${sec.key}-src-${src.id}`"
-                        :policy-id="src.id"
-                        :policy-name="src.name"
-                      />
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-xs font-semibold text-highlighted">{{ entry.policy.name }}</span>
                       <UBadge
-                        v-for="s in sec.scopeLabels"
-                        :key="s"
-                        :label="s"
-                        color="info"
-                        variant="outline"
-                        size="xs"
-                      />
-                      <span
-                        v-if="sec.countText"
-                        class="text-xs text-muted tabular-nums"
-                      >{{ sec.countText }}</span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="sec.items.length || sec.emptyText"
-                    class="flex flex-wrap items-center gap-1.5"
-                  >
-                    <UTooltip
-                      v-for="item in sec.items"
-                      :key="item.id"
-                      :text="item.policyName ? `${text('来自', 'From')}「${item.policyName}」` : ''"
-                      :disabled="!item.policyName"
-                    >
-                      <UBadge
-                        :label="item.label"
-                        color="neutral"
+                        v-for="b in entry.bindings"
+                        :key="b.id"
+                        :label="subjectName(b)"
+                        :color="b.subjectType === 'department' ? 'info' : 'neutral'"
                         variant="subtle"
                         size="xs"
                       />
-                    </UTooltip>
-                    <span
-                      v-if="!sec.items.length && sec.emptyText"
-                      class="text-xs text-dimmed"
-                    >{{ sec.emptyText }}</span>
+                    </div>
                   </div>
+                  <UButton
+                    v-if="capabilities.policies.edit"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    square
+                    icon="i-lucide-sliders-horizontal"
+                    :title="text('编辑策略', 'Edit policy')"
+                    :aria-label="text('编辑策略', 'Edit policy')"
+                    @click="emit('editPolicy', entry.policy)"
+                  />
+                </div>
+                <div
+                  v-if="!matchedPolicyEntries.length"
+                  class="py-8 text-center text-xs text-muted"
+                >
+                  {{ text('当前对象未命中任何生效策略', 'No active policies matched') }}
                 </div>
               </div>
-            </template>
-
-            <!-- Tab 5: Deduplicated Matched Policies -->
-            <div
-              v-else
-              class="divide-y divide-default"
-            >
-              <div
-                v-for="entry in matchedPolicyEntries"
-                :key="entry.policy.id"
-                class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted/15"
-              >
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-xs font-semibold text-highlighted">{{ entry.policy.name }}</span>
-                    <UBadge
-                      v-for="b in entry.bindings"
-                      :key="b.id"
-                      :label="subjectName(b)"
-                      :color="b.subjectType === 'department' ? 'info' : 'neutral'"
-                      variant="subtle"
-                      size="xs"
-                    />
-                  </div>
-                </div>
-                <UButton
-                  v-if="capabilities.policies.edit"
-                  size="xs"
-                  variant="ghost"
-                  color="neutral"
-                  square
-                  icon="i-lucide-arrow-up-right"
-                  :title="text('编辑策略', 'Edit policy')"
-                  :aria-label="text('编辑策略', 'Edit policy')"
-                  @click="emit('editPolicy', entry.policy)"
-                />
-              </div>
-              <div
-                v-if="!matchedPolicyEntries.length"
-                class="py-8 text-center text-xs text-muted"
-              >
-                {{ text('当前对象未命中任何生效策略', 'No active policies matched') }}
-              </div>
-            </div>
-          </ProScrollArea>
+            </ProScrollArea>
+          </template>
         </section>
       </template>
     </template>

@@ -7,6 +7,7 @@ import {
 } from '../../composables/useAccessCatalogHelpers'
 import {
   apiTouchesTable,
+  resolveEffectiveAllowedRuleSources,
   type AccessComponent,
   type AccessCondition,
   type AccessContext,
@@ -14,8 +15,11 @@ import {
   type AccessPolicy,
   type AccessPolicyRowRule,
   type AccessPolicyRule,
-  type AccessRuleLayer
+  type AccessRuleLayer,
+  type AccessSubjectAccessDetail,
+  type AccessSubjectPolicyDetail
 } from '../../../shared/access'
+import type { PendingAssignTarget } from '../../composables/useAccessManagement'
 import RowConditionBuilder from './RowConditionBuilder.vue'
 import PolicyDelegationPanel from './policy-editor/PolicyDelegationPanel.vue'
 
@@ -29,6 +33,7 @@ type CreateRowChoice = 'disabled' | CreateRowMode
 type DeleteRowChoice = 'disabled' | 'same_as_view' | 'same_as_edit' | 'custom'
 
 const open = defineModel<boolean>('open', { required: true })
+const assignTarget = defineModel<PendingAssignTarget | null>('assignTarget', { default: null })
 const draft = defineModel<{
   code: string
   name: string
@@ -40,6 +45,7 @@ const draft = defineModel<{
 
 const props = defineProps<{
   editing?: AccessPolicy
+  existingSubjectAccess?: AccessSubjectAccessDetail
   context?: AccessContext
   actionLabel: (action: string) => string
   busy: boolean
@@ -78,10 +84,16 @@ const {
   tables: computed(() => props.context?.catalogue.tables ?? []),
   apis: computed(() => props.context?.catalogue.apis ?? []),
   specialApiMatch: (title, _key, q) => title.toLowerCase().includes(q),
-  getTableNavExtra: tbl => ({ ruleCount: tableRuleCount(tbl.id) }),
+  getTableNavExtra: tbl => ({
+    ruleCount: tableRuleCount(tbl.id),
+    existingCount: tableExistingCount(tbl.id)
+  }),
   getSpecialNavExtra: id => ({
     ruleCount: (props.context?.catalogue.apis ?? [])
       .filter(a => (id === -1 ? a.tableIds.length === 0 : a.tableIds.length > 1) && hasRule('api', a.id, 'invoke'))
+      .length,
+    existingCount: (props.context?.catalogue.apis ?? [])
+      .filter(a => (id === -1 ? a.tableIds.length === 0 : a.tableIds.length > 1) && isLockedGrant('api', a.id, 'invoke'))
       .length
   })
 })
@@ -135,9 +147,103 @@ function columnActionLabel(act: typeof columnActions[number]) {
 
 const tables = computed(() => props.context?.catalogue.tables ?? [])
 
+interface ExistingGrantMeta {
+  shortLabel: string
+  detailText: string
+}
+
+function summarizePolicySources(entry: AccessSubjectPolicyDetail): string[] {
+  const sources: string[] = []
+  for (const ur of entry.viaUserRoles ?? []) sources.push(`${text('角色', 'Role')}·${ur.roleName}`)
+  for (const dr of entry.viaDeptRoles ?? []) sources.push(`${dr.deptName}→${dr.roleName}`)
+  for (const dd of entry.viaDeptDirect ?? []) sources.push(`${text('部门', 'Dept')}·${dd.deptName}`)
+  for (const vr of entry.viaRoles ?? []) sources.push(vr.viaDeptName ? `${vr.viaDeptName}→${vr.roleName}` : vr.roleName)
+  for (const va of entry.viaAncestors ?? []) sources.push(`${text('上级', 'Parent')}·${va.deptName}`)
+  if (!sources.length && entry.directBinding) {
+    sources.push(text('直接绑定', 'Direct'))
+  }
+  return sources
+}
+
+const existingRuleMap = computed(() => {
+  const effectivePolicies = (props.existingSubjectAccess?.policies ?? []).filter(entry => entry.effective && entry.policy.enabled)
+  const winning = resolveEffectiveAllowedRuleSources(effectivePolicies)
+  const result = new Map<string, ExistingGrantMeta>()
+  for (const [key, winEntries] of winning.entries()) {
+    const shortLabels: string[] = []
+    const details: string[] = []
+    for (const entry of winEntries) {
+      const sources = summarizePolicySources(entry)
+      const shortLabel = sources.length && sources[0] !== text('直接绑定', 'Direct')
+        ? `${entry.policy.name} · ${sources[0]}`
+        : entry.policy.name
+      const detailLabel = sources.length
+        ? `${text('策略', 'Policy')}「${entry.policy.name}」（${sources.join('、')}）`
+        : `${text('策略', 'Policy')}「${entry.policy.name}」`
+      if (!shortLabels.includes(shortLabel)) shortLabels.push(shortLabel)
+      if (!details.includes(detailLabel)) details.push(detailLabel)
+    }
+    result.set(key, {
+      shortLabel: shortLabels.length > 1 ? `${shortLabels[0]} +${shortLabels.length - 1}` : shortLabels[0]!,
+      detailText: details.join('；')
+    })
+  }
+  return result
+})
+
+function existingGrantInfo(resourceType: AccessRuleLayer, resourceId: number | undefined, action: string): ExistingGrantMeta | undefined {
+  return existingRuleMap.value.get(`${resourceType}:${resourceId ?? 0}:${action}`)
+}
+
+function existingGrantSource(resourceType: AccessRuleLayer, resourceId: number | undefined, action: string): string {
+  const info = existingGrantInfo(resourceType, resourceId, action)
+  return info
+    ? text(`已授权（不可在此修改）：${info.detailText}`, `Already granted (read-only): ${info.detailText}`)
+    : ''
+}
+
+function isLockedGrant(resourceType: AccessRuleLayer, resourceId: number | undefined, action: string): boolean {
+  return existingGrantInfo(resourceType, resourceId, action) !== undefined
+}
+
+function isEffectiveRule(resourceType: AccessRuleLayer, resourceId: number | undefined, action: string): boolean {
+  return hasRule(resourceType, resourceId, action) || isLockedGrant(resourceType, resourceId, action)
+}
+
+function fieldExistingMeta(fieldId: number): ExistingGrantMeta | undefined {
+  for (const act of columnActions) {
+    const meta = existingGrantInfo('column', fieldId, act)
+    if (meta) return meta
+  }
+  return undefined
+}
+
+function tableExistingCount(tableId: number): number {
+  if (!existingRuleMap.value.size) return 0
+  const tbl = tables.value.find(t => t.id === tableId)
+  if (!tbl) return 0
+  let count = 0
+  for (const act of tableActions) {
+    if (isLockedGrant('table', tbl.id, act)) count++
+  }
+  for (const f of tbl.fields) {
+    for (const ca of columnActions) {
+      if (isLockedGrant('column', f.id, ca)) count++
+    }
+  }
+  const apis = (props.context?.catalogue.apis ?? []).filter(a => apiTouchesTable(a, tableId))
+  for (const api of apis) {
+    if (isLockedGrant('api', api.id, 'invoke')) count++
+  }
+  return count
+}
+
 function detectColumnMode(tableId: number): ColumnMode {
   const tbl = tables.value.find(t => t.id === tableId)
   if (!tbl || !tbl.fields.length) return 'custom'
+  const hasLockedCols = tbl.fields.some(f => columnActions.some(ca => isLockedGrant('column', f.id, ca)))
+  const hasDraftCols = tbl.fields.some(f => columnActions.some(ca => hasRule('column', f.id, ca)))
+  if (hasLockedCols && !hasDraftCols) return 'custom'
   const writableFields = tbl.fields.filter(f => !systemReadonlyFields.has(f.key))
   const canEdit = hasRule('table', tableId, 'edit')
   const canCreate = hasRule('table', tableId, 'create')
@@ -158,6 +264,15 @@ function detectColumnMode(tableId: number): ColumnMode {
     : tbl.fields.every(f => !hasRule('column', f.id, 'create'))
   return noEdit && uniformCreate ? 'all_view' : 'custom'
 }
+
+watch(() => props.existingSubjectAccess, () => {
+  if (!open.value) return
+  const nextMap: Record<number, ColumnMode> = { ...columnModeMap.value }
+  for (const tbl of tables.value) {
+    nextMap[tbl.id] = detectColumnMode(tbl.id)
+  }
+  columnModeMap.value = nextMap
+})
 
 watch(() => open.value, (isOpen) => {
   if (!isOpen) return
@@ -221,7 +336,7 @@ const activeTableApis = computed(() => {
 })
 
 const activeTableApiCount = computed(() =>
-  activeTableApis.value.filter(a => hasRule('api', a.id, 'invoke')).length
+  activeTableApis.value.filter(a => isEffectiveRule('api', a.id, 'invoke')).length
 )
 
 const filteredOrphanComponents = computed(() => {
@@ -250,7 +365,7 @@ function setRule(
   enabled: boolean,
   tableId?: number
 ) {
-  if (!props.canSave) return
+  if (!props.canSave || isLockedGrant(resourceType, resourceId, action)) return
   const exists = hasRule(resourceType, resourceId, action)
   if (enabled && !exists) {
     draft.value.rules.push({
@@ -282,7 +397,7 @@ function tableRuleCount(tableId: number) {
 }
 
 const hasTableView = computed(() =>
-  Boolean(activeTable.value && hasRule('table', activeTable.value.id, 'view'))
+  Boolean(activeTable.value && isEffectiveRule('table', activeTable.value.id, 'view'))
 )
 
 function clearTableAccess() {
@@ -332,10 +447,10 @@ function apiLinkBadgeLabel(apiKey: string): string | undefined {
 }
 
 const canEditActiveTable = computed(() =>
-  Boolean(activeTable.value && hasRule('table', activeTable.value.id, 'edit'))
+  Boolean(activeTable.value && isEffectiveRule('table', activeTable.value.id, 'edit'))
 )
 const canCreateActiveTable = computed(() =>
-  Boolean(activeTable.value && hasRule('table', activeTable.value.id, 'create'))
+  Boolean(activeTable.value && isEffectiveRule('table', activeTable.value.id, 'create'))
 )
 
 function syncApisForTableAction(tableId: number, act: typeof tableActions[number], enabled: boolean) {
@@ -368,13 +483,13 @@ function setTableAction(act: typeof tableActions[number], enabled: boolean) {
   const prevMode = columnModeMap.value[tbl.id] ?? detectColumnMode(tbl.id)
   setRule('table', tbl.id, act, enabled, tbl.id)
   if (enabled) {
-    const hadView = hasRule('table', tbl.id, 'view')
+    const hadView = isEffectiveRule('table', tbl.id, 'view')
     setRule('table', tbl.id, 'view', true, tbl.id)
     syncApisForTableAction(tbl.id, act, true)
     if (act !== 'view' && !hadView) {
       syncApisForTableAction(tbl.id, 'view', true)
     }
-    const hasAnyCol = tbl.fields.some(f => columnActions.some(ca => hasRule('column', f.id, ca)))
+    const hasAnyCol = tbl.fields.some(f => columnActions.some(ca => isEffectiveRule('column', f.id, ca)))
     if (!hasAnyCol) {
       setColumnMode('all_view')
       if (act === 'create') {
@@ -495,10 +610,15 @@ function applicableColumnActions(key: string): (typeof columnActions[number])[] 
 
 function fieldRowState(field: { id: number, key: string }): CheckState {
   const acts = applicableColumnActions(field.key)
-  const hits = acts.filter(act => hasRule('column', field.id, act)).length
+  const hits = acts.filter(act => isEffectiveRule('column', field.id, act)).length
   if (hits === 0) return false
   if (hits === acts.length) return true
   return 'indeterminate'
+}
+
+function isFieldRowAllLocked(field: { id: number, key: string }): boolean {
+  const acts = applicableColumnActions(field.key)
+  return acts.length > 0 && acts.every(act => isLockedGrant('column', field.id, act))
 }
 
 function setFieldRow(field: { id: number, key: string }, enabled: boolean) {
@@ -517,10 +637,16 @@ function columnColState(act: typeof columnActions[number]): CheckState {
   const allFields = activeTable.value?.fields ?? []
   const targetFields = act === 'view' ? allFields : allFields.filter(f => !isReadonlyField(f.key))
   if (!targetFields.length) return false
-  const hits = targetFields.filter(f => hasRule('column', f.id, act)).length
+  const hits = targetFields.filter(f => isEffectiveRule('column', f.id, act)).length
   if (hits === 0) return false
   if (hits === targetFields.length) return true
   return 'indeterminate'
+}
+
+function isColumnColAllLocked(act: typeof columnActions[number]): boolean {
+  const allFields = activeTable.value?.fields ?? []
+  const targetFields = act === 'view' ? allFields : allFields.filter(f => !isReadonlyField(f.key))
+  return targetFields.length > 0 && targetFields.every(f => isLockedGrant('column', f.id, act))
 }
 
 function setColumnColCascade(act: typeof columnActions[number], enabled: boolean) {
@@ -542,13 +668,18 @@ function allColumnsState(): CheckState {
   for (const f of fields) {
     for (const act of applicableColumnActions(f.key)) {
       total++
-      if (hasRule('column', f.id, act)) hits++
+      if (isEffectiveRule('column', f.id, act)) hits++
     }
   }
   if (hits === 0) return false
   if (hits === total) return true
   return 'indeterminate'
 }
+
+const isAllColumnsLocked = computed(() => {
+  const fields = activeTable.value?.fields ?? []
+  return fields.length > 0 && fields.every(f => isFieldRowAllLocked(f))
+})
 
 function setAllColumns(enabled: boolean) {
   const tbl = activeTable.value
@@ -885,10 +1016,15 @@ function collectSubtreeTargets(node: AccessMenuTreeNode): MenuTarget[] {
 function menuCheckState(node: AccessMenuTreeNode): CheckState {
   const targets = collectSubtreeTargets(node)
   if (!targets.length) return false
-  const hits = targets.filter(t => hasRule(t.type, t.id, 'view')).length
+  const hits = targets.filter(t => isEffectiveRule(t.type, t.id, 'view')).length
   if (hits === 0) return false
   if (hits === targets.length) return true
   return 'indeterminate'
+}
+
+function isMenuSubtreeAllLocked(node: AccessMenuTreeNode): boolean {
+  const targets = collectSubtreeTargets(node)
+  return targets.length > 0 && targets.every(t => isLockedGrant(t.type, t.id, 'view'))
 }
 
 function toggleMenuCascade(node: AccessMenuTreeNode, enabled: boolean, ancestorIds: number[]) {
@@ -1028,8 +1164,13 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
 <template>
   <USlideover
     v-model:open="open"
-    :title="editing ? text('编辑权限策略', 'Edit policy') : text('新建权限策略', 'Create policy')"
+    :title="editing
+      ? text('编辑权限策略', 'Edit policy')
+      : assignTarget
+        ? text(`新建授权 · ${assignTarget.subjectLabel}`, `New grant · ${assignTarget.subjectLabel}`)
+        : text('新建权限策略', 'Create policy')"
     :ui="{ content: 'sm:max-w-4xl', header: 'px-5 sm:px-5', body: 'p-0 sm:p-0 overflow-hidden flex flex-col', footer: 'px-5 sm:px-5' }"
+    @update:open="val => { if (!val) assignTarget = null }"
   >
     <template #body>
       <DefineMenuCheckNode v-slot="{ item, ancestorIds }">
@@ -1052,7 +1193,9 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
             />
             <UCheckbox
               :model-value="menuCheckState(item.node)"
-              :disabled="!canSave"
+              :color="isMenuSubtreeAllLocked(item.node) ? 'neutral' : 'primary'"
+              :disabled="!canSave || isMenuSubtreeAllLocked(item.node)"
+              :class="isMenuSubtreeAllLocked(item.node) && 'opacity-60'"
               class="shrink-0"
               @update:model-value="val => toggleMenuCascade(item.node, val === true, ancestorIds)"
             />
@@ -1068,7 +1211,10 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
               :name="item.node.icon"
               class="size-3.5 shrink-0 text-muted"
             />
-            <div class="min-w-0 flex-1">
+            <div
+              class="min-w-0 flex-1"
+              :class="isLockedGrant('menu', item.node.id, 'view') && 'opacity-70'"
+            >
               <div class="truncate text-xs leading-4 font-medium text-highlighted">
                 {{ item.node.name }}
               </div>
@@ -1076,6 +1222,15 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                 {{ item.node.path || item.node.key }}
               </div>
             </div>
+            <UTooltip
+              v-if="existingGrantInfo('menu', item.node.id, 'view')"
+              :text="existingGrantSource('menu', item.node.id, 'view')"
+            >
+              <span class="inline-flex h-5 max-w-48 shrink-0 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted">
+                <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+                <span class="truncate">{{ existingGrantInfo('menu', item.node.id, 'view')!.shortLabel }}</span>
+              </span>
+            </UTooltip>
           </div>
 
           <div
@@ -1091,15 +1246,23 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
             <div
               v-for="comp in item.components"
               :key="`comp-${comp.id}`"
-              class="flex h-11 items-center gap-2.5 rounded-md px-2 hover:bg-muted/20"
+              class="flex h-11 items-center gap-2.5 rounded-md px-2"
+              :class="isLockedGrant('component', comp.id, 'view') ? 'bg-muted/20' : 'hover:bg-muted/20'"
             >
               <span class="size-5 shrink-0" />
-              <UCheckbox
-                :model-value="hasRule('component', comp.id, 'view')"
-                :disabled="!canSave"
-                class="shrink-0"
-                @update:model-value="val => setComponentWithAncestors(comp, val === true, [...ancestorIds, item.node.id])"
-              />
+              <UTooltip
+                :text="existingGrantSource('component', comp.id, 'view')"
+                :disabled="!isLockedGrant('component', comp.id, 'view')"
+              >
+                <UCheckbox
+                  :model-value="isEffectiveRule('component', comp.id, 'view')"
+                  :color="isLockedGrant('component', comp.id, 'view') ? 'neutral' : 'primary'"
+                  :disabled="!canSave || isLockedGrant('component', comp.id, 'view')"
+                  :class="isLockedGrant('component', comp.id, 'view') && 'opacity-60'"
+                  class="shrink-0"
+                  @update:model-value="val => setComponentWithAncestors(comp, val === true, [...ancestorIds, item.node.id])"
+                />
+              </UTooltip>
               <UBadge
                 :label="comp.kind"
                 color="neutral"
@@ -1111,7 +1274,10 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                 name="i-lucide-mouse-pointer-click"
                 class="size-3.5 shrink-0 text-muted"
               />
-              <div class="min-w-0 flex-1">
+              <div
+                class="min-w-0 flex-1"
+                :class="isLockedGrant('component', comp.id, 'view') && 'opacity-70'"
+              >
                 <div class="truncate text-xs leading-4 font-medium text-highlighted">
                   {{ comp.label }}
                 </div>
@@ -1119,12 +1285,57 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                   {{ comp.key }}
                 </div>
               </div>
+              <UTooltip
+                v-if="existingGrantInfo('component', comp.id, 'view')"
+                :text="existingGrantSource('component', comp.id, 'view')"
+              >
+                <span class="inline-flex h-5 max-w-44 shrink-0 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted">
+                  <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+                  <span class="truncate">{{ existingGrantInfo('component', comp.id, 'view')!.shortLabel }}</span>
+                </span>
+              </UTooltip>
             </div>
           </div>
         </div>
       </DefineMenuCheckNode>
 
       <div class="shrink-0 space-y-3 border-b border-default bg-muted/10 px-5 py-4">
+        <div
+          v-if="!editing && assignTarget"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/[0.04] px-3 py-2 text-xs"
+        >
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <UIcon
+              :name="assignTarget.subjectType === 'role' ? 'i-lucide-shield' : assignTarget.subjectType === 'department' ? 'i-lucide-building-2' : 'i-lucide-user'"
+              class="size-3.5 shrink-0 text-primary"
+            />
+            <span class="text-muted">{{ text('保存后自动授权给', 'Auto-assign on save') }}</span>
+            <span class="truncate font-semibold text-highlighted">
+              {{ assignTarget.subjectType === 'role' ? text('角色', 'Role') : assignTarget.subjectType === 'department' ? text('部门', 'Dept') : text('成员', 'Member') }} · {{ assignTarget.subjectLabel }}
+            </span>
+            <span
+              v-if="existingRuleMap.size"
+              class="inline-flex items-center gap-1 rounded bg-muted/80 px-1.5 py-0.5 text-[11px] text-muted"
+            >
+              <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+              <span>{{ text('灰色锁定项为既有策略/角色已授予权限（悬停可看来源）', 'Locked grey items come from existing grants (hover for source)') }}</span>
+            </span>
+          </div>
+          <button
+            v-if="assignTarget.subjectType === 'department'"
+            type="button"
+            class="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors"
+            :class="assignTarget.includeChildren ? 'bg-primary/10 text-primary hover:bg-primary/15' : 'bg-muted text-muted hover:text-highlighted'"
+            @click="assignTarget.includeChildren = !assignTarget.includeChildren"
+          >
+            <UIcon
+              :name="assignTarget.includeChildren ? 'i-lucide-git-branch' : 'i-lucide-minus'"
+              class="size-3 shrink-0"
+            />
+            <span>{{ assignTarget.includeChildren ? text('含子部门', 'Sub-depts') : text('仅本部门', 'Dept only') }}</span>
+          </button>
+        </div>
+
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <UFormField :label="text('策略名称', 'Policy name')" required>
             <UInput
@@ -1245,14 +1456,23 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                   :ui="{ link: 'cursor-pointer' }"
                 >
                   <template #link-trailing="{ link }">
-                    <UBadge
-                      v-if="link.ruleCount"
-                      :label="Number(link.ruleCount)"
-                      color="primary"
-                      variant="soft"
-                      size="xs"
-                      class="tabular-nums"
-                    />
+                    <div class="flex items-center gap-1">
+                      <span
+                        v-if="link.existingCount"
+                        class="inline-flex h-4 items-center gap-0.5 rounded bg-muted px-1 text-[10px] font-medium text-dimmed tabular-nums"
+                      >
+                        <UIcon name="i-lucide-lock" class="size-2.5 shrink-0" />
+                        <span>{{ link.existingCount }}</span>
+                      </span>
+                      <UBadge
+                        v-if="link.ruleCount"
+                        :label="Number(link.ruleCount)"
+                        color="primary"
+                        variant="soft"
+                        size="xs"
+                        class="tabular-nums"
+                      />
+                    </div>
                   </template>
                 </UContentNavigation>
                 <div
@@ -1315,14 +1535,22 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                 <div
                   v-for="api in (selectedTableId === -1 ? standaloneApis : multiTableApis)"
                   :key="api.id"
-                  class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/20"
+                  class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                  :class="isLockedGrant('api', api.id, 'invoke') ? 'bg-muted/20' : 'hover:bg-muted/20'"
                 >
                   <div class="flex min-w-0 items-center gap-2.5">
-                    <UCheckbox
-                      :model-value="hasRule('api', api.id, 'invoke')"
-                      :disabled="!canSave"
-                      @update:model-value="val => setRule('api', api.id, 'invoke', val === true)"
-                    />
+                    <UTooltip
+                      :text="existingGrantSource('api', api.id, 'invoke')"
+                      :disabled="!isLockedGrant('api', api.id, 'invoke')"
+                    >
+                      <UCheckbox
+                        :model-value="isEffectiveRule('api', api.id, 'invoke')"
+                        :color="isLockedGrant('api', api.id, 'invoke') ? 'neutral' : 'primary'"
+                        :disabled="!canSave || isLockedGrant('api', api.id, 'invoke')"
+                        :class="isLockedGrant('api', api.id, 'invoke') && 'opacity-60'"
+                        @update:model-value="val => setRule('api', api.id, 'invoke', val === true)"
+                      />
+                    </UTooltip>
                     <UBadge
                       :label="api.method"
                       :color="methodColor(api.method)"
@@ -1330,7 +1558,10 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                       size="xs"
                       class="w-14 shrink-0 justify-center font-mono"
                     />
-                    <div class="min-w-0">
+                    <div
+                      class="min-w-0"
+                      :class="isLockedGrant('api', api.id, 'invoke') && 'opacity-70'"
+                    >
                       <div class="truncate text-xs font-medium text-highlighted">
                         {{ api.label }}
                       </div>
@@ -1340,6 +1571,15 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                     </div>
                   </div>
                   <div class="flex shrink-0 flex-wrap items-center gap-1">
+                    <UTooltip
+                      v-if="existingGrantInfo('api', api.id, 'invoke')"
+                      :text="existingGrantSource('api', api.id, 'invoke')"
+                    >
+                      <span class="inline-flex h-5 max-w-44 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted">
+                        <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+                        <span class="truncate">{{ existingGrantInfo('api', api.id, 'invoke')!.shortLabel }}</span>
+                      </span>
+                    </UTooltip>
                     <UBadge
                       v-if="api.tableIds.length === 0"
                       :label="text('通用接口', 'Standalone')"
@@ -1394,23 +1634,36 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                       </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-5">
-                      <label
+                      <UTooltip
                         v-for="act in [
                           { key: 'view', label: text('可查看', 'View') },
                           { key: 'edit', label: text('可编辑', 'Edit') },
                           { key: 'export', label: text('可导出', 'Export') }
                         ]"
                         :key="act.key"
-                        class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-toned"
+                        :text="existingGrantSource('table', activeTable.id, act.key)"
+                        :disabled="!isLockedGrant('table', activeTable.id, act.key)"
                       >
-                        <USwitch
-                          :model-value="hasRule('table', activeTable.id, act.key)"
-                          size="xs"
-                          :disabled="!canSave"
-                          @update:model-value="val => setTableAction(act.key, Boolean(val))"
-                        />
-                        <span>{{ act.label }}</span>
-                      </label>
+                        <label
+                          class="inline-flex items-center gap-1.5 text-xs"
+                          :class="isLockedGrant('table', activeTable.id, act.key) ? 'cursor-not-allowed text-dimmed' : 'cursor-pointer text-toned'"
+                        >
+                          <USwitch
+                            :model-value="isEffectiveRule('table', activeTable.id, act.key)"
+                            :color="isLockedGrant('table', activeTable.id, act.key) ? 'neutral' : 'primary'"
+                            size="xs"
+                            :disabled="!canSave || isLockedGrant('table', activeTable.id, act.key)"
+                            :class="isLockedGrant('table', activeTable.id, act.key) && 'opacity-60'"
+                            @update:model-value="val => setTableAction(act.key, Boolean(val))"
+                          />
+                          <span>{{ act.label }}</span>
+                          <UIcon
+                            v-if="isLockedGrant('table', activeTable.id, act.key)"
+                            name="i-lucide-lock"
+                            class="size-3 shrink-0 text-dimmed"
+                          />
+                        </label>
+                      </UTooltip>
                     </div>
                   </div>
                 </div>
@@ -1450,6 +1703,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                         >
                           <UButton
                             size="xs"
+                            class="rounded-sm"
                             :color="activeColumnMode === modeOpt.mode ? 'primary' : 'neutral'"
                             :variant="activeColumnMode === modeOpt.mode ? 'soft' : 'ghost'"
                             :disabled="modeOpt.disabled"
@@ -1471,7 +1725,9 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                               <div class="flex items-center gap-2">
                                 <UCheckbox
                                   :model-value="allColumnsState()"
-                                  :disabled="!canSave"
+                                  :color="isAllColumnsLocked ? 'neutral' : 'primary'"
+                                  :disabled="!canSave || isAllColumnsLocked"
+                                  :class="isAllColumnsLocked && 'opacity-60'"
                                   @update:model-value="val => setAllColumns(val === true)"
                                 />
                                 <span>{{ text('字段', 'Column') }} ({{ activeTable.fields.length }})</span>
@@ -1491,7 +1747,9 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                                 </span>
                                 <UCheckbox
                                   :model-value="columnColState(act)"
-                                  :disabled="!canSave || (act === 'edit' && !canEditActiveTable) || (act === 'create' && !canCreateActiveTable)"
+                                  :color="isColumnColAllLocked(act) ? 'neutral' : 'primary'"
+                                  :disabled="!canSave || (act === 'edit' && !canEditActiveTable) || (act === 'create' && !canCreateActiveTable) || isColumnColAllLocked(act)"
+                                  :class="isColumnColAllLocked(act) && 'opacity-60'"
                                   @update:model-value="val => setColumnColCascade(act, val === true)"
                                 />
                               </div>
@@ -1508,7 +1766,9 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                               <div class="flex items-center gap-2">
                                 <UCheckbox
                                   :model-value="fieldRowState(field)"
-                                  :disabled="!canSave"
+                                  :color="isFieldRowAllLocked(field) ? 'neutral' : 'primary'"
+                                  :disabled="!canSave || isFieldRowAllLocked(field)"
+                                  :class="isFieldRowAllLocked(field) && 'opacity-60'"
                                   @update:model-value="val => setFieldRow(field, val === true)"
                                 />
                                 <div class="min-w-0">
@@ -1521,6 +1781,15 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                                       variant="subtle"
                                       size="xs"
                                     />
+                                    <UTooltip
+                                      v-if="fieldExistingMeta(field.id)"
+                                      :text="text(`部分/全部权限来自 ${fieldExistingMeta(field.id)!.detailText}`, `From ${fieldExistingMeta(field.id)!.detailText}`)"
+                                    >
+                                      <span class="inline-flex h-4 max-w-28 items-center gap-0.5 rounded bg-muted px-1 text-[10px] text-dimmed">
+                                        <UIcon name="i-lucide-lock" class="size-2.5 shrink-0" />
+                                        <span class="truncate">{{ fieldExistingMeta(field.id)!.shortLabel }}</span>
+                                      </span>
+                                    </UTooltip>
                                   </div>
                                   <div class="truncate font-mono text-[10px] text-dimmed">
                                     {{ field.key }}
@@ -1551,6 +1820,17 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                                   :text="text('需先开启行权限「新增记录」', 'Enable row Create first')"
                                 >
                                   <span class="select-none text-dimmed">—</span>
+                                </UTooltip>
+                                <UTooltip
+                                  v-else-if="isLockedGrant('column', field.id, act)"
+                                  :text="existingGrantSource('column', field.id, act)"
+                                >
+                                  <UCheckbox
+                                    :model-value="true"
+                                    color="neutral"
+                                    disabled
+                                    class="opacity-60"
+                                  />
                                 </UTooltip>
                                 <UCheckbox
                                   v-else
@@ -1618,6 +1898,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                             >
                               <UButton
                                 size="xs"
+                                class="rounded-sm"
                                 :color="rowSec.value === opt.val ? (opt.activeColor ?? 'primary') : 'neutral'"
                                 :variant="rowSec.value === opt.val ? 'soft' : 'ghost'"
                                 :disabled="!canSave || Boolean(opt.disabled)"
@@ -1628,6 +1909,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                             <UButton
                               v-else
                               size="xs"
+                              class="rounded-sm"
                               :color="rowSec.value === opt.val ? (opt.activeColor ?? 'primary') : 'neutral'"
                               :variant="rowSec.value === opt.val ? 'soft' : 'ghost'"
                               :disabled="!canSave || Boolean(opt.disabled)"
@@ -1727,14 +2009,22 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                       <div
                         v-for="api in activeTableApis"
                         :key="api.id"
-                        class="flex items-center justify-between gap-3 px-4 py-2 hover:bg-muted/20"
+                        class="flex items-center justify-between gap-3 px-4 py-2"
+                        :class="isLockedGrant('api', api.id, 'invoke') ? 'bg-muted/20' : 'hover:bg-muted/20'"
                       >
                         <div class="flex min-w-0 items-center gap-2.5">
-                          <UCheckbox
-                            :model-value="hasRule('api', api.id, 'invoke')"
-                            :disabled="!canSave"
-                            @update:model-value="val => setRule('api', api.id, 'invoke', val === true)"
-                          />
+                          <UTooltip
+                            :text="existingGrantSource('api', api.id, 'invoke')"
+                            :disabled="!isLockedGrant('api', api.id, 'invoke')"
+                          >
+                            <UCheckbox
+                              :model-value="isEffectiveRule('api', api.id, 'invoke')"
+                              :color="isLockedGrant('api', api.id, 'invoke') ? 'neutral' : 'primary'"
+                              :disabled="!canSave || isLockedGrant('api', api.id, 'invoke')"
+                              :class="isLockedGrant('api', api.id, 'invoke') && 'opacity-60'"
+                              @update:model-value="val => setRule('api', api.id, 'invoke', val === true)"
+                            />
+                          </UTooltip>
                           <UBadge
                             :label="api.method"
                             :color="methodColor(api.method)"
@@ -1742,7 +2032,10 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                             size="xs"
                             class="w-14 shrink-0 justify-center font-mono"
                           />
-                          <div class="min-w-0">
+                          <div
+                            class="min-w-0"
+                            :class="isLockedGrant('api', api.id, 'invoke') && 'opacity-70'"
+                          >
                             <div class="truncate font-mono text-xs font-medium text-highlighted">
                               {{ api.key }}
                             </div>
@@ -1751,30 +2044,41 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                             </div>
                           </div>
                         </div>
-                        <UBadge
-                          v-if="api.tableIds.length > 1"
-                          :label="`${text('跨表', 'Multi')} · ${api.tableIds.filter(id => id !== activeTable?.id).map(id => tableLabelById.get(id) ?? `#${id}`).join(' / ')}`"
-                          color="warning"
-                          variant="subtle"
-                          size="xs"
-                          class="shrink-0"
-                        />
-                        <UBadge
-                          v-else-if="apiLinkBadgeLabel(api.key)"
-                          :label="apiLinkBadgeLabel(api.key)!"
-                          color="neutral"
-                          variant="subtle"
-                          size="xs"
-                          class="shrink-0"
-                        />
-                        <UBadge
-                          v-else
-                          :label="text('独立接口', 'Standalone')"
-                          color="info"
-                          variant="subtle"
-                          size="xs"
-                          class="shrink-0"
-                        />
+                        <div class="flex shrink-0 items-center gap-1.5">
+                          <UTooltip
+                            v-if="existingGrantInfo('api', api.id, 'invoke')"
+                            :text="existingGrantSource('api', api.id, 'invoke')"
+                          >
+                            <span class="inline-flex h-5 max-w-44 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted">
+                              <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+                              <span class="truncate">{{ existingGrantInfo('api', api.id, 'invoke')!.shortLabel }}</span>
+                            </span>
+                          </UTooltip>
+                          <UBadge
+                            v-if="api.tableIds.length > 1"
+                            :label="`${text('跨表', 'Multi')} · ${api.tableIds.filter(id => id !== activeTable?.id).map(id => tableLabelById.get(id) ?? `#${id}`).join(' / ')}`"
+                            color="warning"
+                            variant="subtle"
+                            size="xs"
+                            class="shrink-0"
+                          />
+                          <UBadge
+                            v-else-if="apiLinkBadgeLabel(api.key)"
+                            :label="apiLinkBadgeLabel(api.key)!"
+                            color="neutral"
+                            variant="subtle"
+                            size="xs"
+                            class="shrink-0"
+                          />
+                          <UBadge
+                            v-else
+                            :label="text('独立接口', 'Standalone')"
+                            color="info"
+                            variant="subtle"
+                            size="xs"
+                            class="shrink-0"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1877,15 +2181,23 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                 <div
                   v-for="comp in filteredOrphanComponents"
                   :key="comp.id"
-                  class="flex h-11 items-center gap-2.5 rounded-md px-2 hover:bg-muted/20"
+                  class="flex h-11 items-center gap-2.5 rounded-md px-2"
+                  :class="isLockedGrant('component', comp.id, 'view') ? 'bg-muted/20' : 'hover:bg-muted/20'"
                 >
                   <span class="size-5 shrink-0" />
-                  <UCheckbox
-                    :model-value="hasRule('component', comp.id, 'view')"
-                    :disabled="!canSave"
-                    class="shrink-0"
-                    @update:model-value="val => setRule('component', comp.id, 'view', val === true, comp.tableId)"
-                  />
+                  <UTooltip
+                    :text="existingGrantSource('component', comp.id, 'view')"
+                    :disabled="!isLockedGrant('component', comp.id, 'view')"
+                  >
+                    <UCheckbox
+                      :model-value="isEffectiveRule('component', comp.id, 'view')"
+                      :color="isLockedGrant('component', comp.id, 'view') ? 'neutral' : 'primary'"
+                      :disabled="!canSave || isLockedGrant('component', comp.id, 'view')"
+                      :class="isLockedGrant('component', comp.id, 'view') && 'opacity-60'"
+                      class="shrink-0"
+                      @update:model-value="val => setRule('component', comp.id, 'view', val === true, comp.tableId)"
+                    />
+                  </UTooltip>
                   <UBadge
                     :label="comp.kind"
                     color="neutral"
@@ -1897,7 +2209,10 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                     name="i-lucide-mouse-pointer-click"
                     class="size-3.5 shrink-0 text-muted"
                   />
-                  <div class="min-w-0 flex-1">
+                  <div
+                    class="min-w-0 flex-1"
+                    :class="isLockedGrant('component', comp.id, 'view') && 'opacity-70'"
+                  >
                     <div class="truncate text-xs leading-4 font-medium text-highlighted">
                       {{ comp.label }}
                     </div>
@@ -1905,6 +2220,15 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                       {{ comp.key }}
                     </div>
                   </div>
+                  <UTooltip
+                    v-if="existingGrantInfo('component', comp.id, 'view')"
+                    :text="existingGrantSource('component', comp.id, 'view')"
+                  >
+                    <span class="inline-flex h-5 max-w-44 shrink-0 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted">
+                      <UIcon name="i-lucide-lock" class="size-2.5 shrink-0 text-dimmed" />
+                      <span class="truncate">{{ existingGrantInfo('component', comp.id, 'view')!.shortLabel }}</span>
+                    </span>
+                  </UTooltip>
                 </div>
               </div>
             </div>
@@ -1918,6 +2242,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
           :rules="draft.rules"
           :has-rule="hasRule"
           :set-rule="setRule"
+          :existing-grant-info="existingGrantInfo"
         />
       </div>
     </template>
@@ -1946,7 +2271,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
             :disabled="!canSave || !draft.name.trim() || !draft.code.trim()"
             @click="emit('save')"
           >
-            {{ text('保存策略', 'Save policy') }}
+            {{ !editing && assignTarget ? text('保存并授权', 'Save & assign') : text('保存策略', 'Save policy') }}
           </UButton>
         </div>
       </div>

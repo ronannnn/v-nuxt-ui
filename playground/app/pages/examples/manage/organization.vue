@@ -30,6 +30,7 @@ const context = shallowRef<AccessContext>()
 const selectedDeptId = ref<number>(0)
 const expandedIds = ref<number[]>([1, 2, 3])
 const deptSearch = ref('')
+const deptSearchInput = useTemplateRef('deptSearchInput')
 const deptDrawerOpen = ref(false)
 const orgSplitter = useTemplateRef<{ panelsRef?: Array<{ resize: (size: number) => void }> }>('orgSplitter')
 const desktopUserTable = useTemplateRef<{ refresh: () => Promise<void> }>('desktopUserTable')
@@ -42,6 +43,12 @@ onActivated(() => {
 
 onDeactivated(() => {
   splitterActive.value = false
+})
+
+defineShortcuts({
+  '/': () => {
+    deptSearchInput.value?.inputRef?.focus()
+  }
 })
 
 const deptModalOpen = ref(false)
@@ -604,17 +611,35 @@ async function removeDepartment(dept: AccessDepartment) {
         </div>
 
         <div
-          class="flex min-h-0 flex-1 flex-col bg-muted/15"
+          class="flex min-h-0 flex-1 flex-col bg-muted/25 dark:bg-muted/15"
           :class="!inDrawer && 'border-e border-default'"
         >
-          <div class="flex shrink-0 items-center gap-1.5 px-2 pt-2 pb-1">
+          <div class="flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2">
             <UInput
+              ref="deptSearchInput"
               v-model="deptSearch"
-              size="xs"
-              icon="i-lucide-search"
+              variant="soft"
               class="min-w-0 flex-1"
               :placeholder="text('搜索部门名称或编码...', 'Search departments...')"
-            />
+            >
+              <template #trailing>
+                <UButton
+                  v-if="deptSearch"
+                  color="neutral"
+                  variant="link"
+                  size="xs"
+                  icon="i-lucide-x"
+                  :aria-label="text('清空搜索', 'Clear search')"
+                  @click="deptSearch = ''"
+                />
+                <UKbd
+                  v-else
+                  value="/"
+                  variant="subtle"
+                  class="bg-transparent text-muted ring-muted"
+                />
+              </template>
+            </UInput>
             <template v-if="inDrawer">
               <UButton
                 size="xs"

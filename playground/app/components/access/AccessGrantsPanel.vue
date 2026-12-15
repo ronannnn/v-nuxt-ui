@@ -29,24 +29,12 @@ interface DeptTreeNode extends AccessDepartment {
   depth: number
 }
 
-interface ReturnContext {
-  tab: GrantTab
-  id: number
-  typeLabel: string
-  label: string
-}
-
 type GrantTab = 'role' | 'department' | 'member'
-type DeptPolicyFilter = 'all' | 'effective' | 'direct' | 'inherited' | 'unbound'
-type MemberPolicyFilter = 'all' | 'effective' | 'role' | 'department' | 'direct' | 'unbound'
 
-const outerSplitItems: SplitterItem[] = [
-  { id: 'access-subjects', slot: 'subjects', defaultSize: 23, minSize: 17, maxSize: 35 },
-  { id: 'access-workspace', slot: 'workspace', defaultSize: 77, minSize: 65 }
-]
-const workspaceSplitItems: SplitterItem[] = [
-  { id: 'access-policies', slot: 'policies', defaultSize: 40, minSize: 28, maxSize: 56 },
-  { id: 'access-preview', slot: 'preview', defaultSize: 60, minSize: 44 }
+const grantSplitItems: SplitterItem[] = [
+  { id: 'access-subjects', slot: 'subjects', defaultSize: 20, minSize: 16, maxSize: 30 },
+  { id: 'access-policies', slot: 'policies', defaultSize: 32, minSize: 24, maxSize: 46 },
+  { id: 'access-preview', slot: 'preview', defaultSize: 48, minSize: 36 }
 ]
 
 interface AccessSubjectPolicyRow {
@@ -56,6 +44,7 @@ interface AccessSubjectPolicyRow {
   description: string
   enabled: boolean
   bindingStatus: 'direct' | 'inherited' | 'unbound'
+  sourceChannel: 'direct' | 'role' | 'department' | 'unbound'
   ruleCount: number
   summaryTags: { label: string, color: 'neutral' | 'error' | 'info' }[]
   policy: AccessPolicy
@@ -93,8 +82,8 @@ const emit = defineEmits<{
   setDepartmentPolicyIncludeChildren: [payload: { binding: AccessPolicyBinding, includeChildren: boolean }]
   toggleUserRole: [payload: { userId: number, roleId: number, checked: boolean }]
   setDepartmentRoles: [payload: { departmentId: number, roles: { roleId: number, includeChildren: boolean }[] }]
+  createPolicyForSubject: [preset: { subjectType: AccessSubjectType, subjectId: number, includeChildren?: boolean }]
   openException: [preset: { subjectType: AccessSubjectType, subjectId: number, resourceType?: AccessRuleLayer }]
-  impersonate: [payload: { userId: number, resourceKey: string }]
 }>()
 
 const activeTab = defineModel<GrantTab>('activeTab', { required: true })
@@ -102,15 +91,41 @@ const selectedRoleId = defineModel<number>('selectedRoleId', { required: true })
 const selectedDepartmentId = defineModel<number>('selectedDepartmentId', { required: true })
 const selectedUserId = defineModel<number>('selectedUserId', { required: true })
 
+interface DeptTreeMeta {
+  directMembers: number
+  subtreeMembers: number
+  directPolicyCount: number
+  directRoleCount: number
+  directTotal: number
+  broadcastsSubtree: boolean
+  inheritedCount: number
+}
+
+const railRowBaseClass = 'group relative flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary'
+const railRowActiveClass = 'bg-muted/85 text-highlighted dark:bg-white/[0.09]'
+const railRowIdleClass = 'text-toned hover:bg-muted/45 hover:text-highlighted dark:hover:bg-white/[0.04]'
+
+const memberAvatarTones = [
+  'bg-sky-500/[0.11] text-sky-700 dark:bg-sky-400/[0.14] dark:text-sky-300',
+  'bg-violet-500/[0.11] text-violet-700 dark:bg-violet-400/[0.14] dark:text-violet-300',
+  'bg-emerald-500/[0.11] text-emerald-700 dark:bg-emerald-400/[0.14] dark:text-emerald-300',
+  'bg-amber-500/[0.12] text-amber-700 dark:bg-amber-400/[0.14] dark:text-amber-300',
+  'bg-rose-500/[0.11] text-rose-700 dark:bg-rose-400/[0.14] dark:text-rose-300',
+  'bg-slate-500/[0.12] text-slate-700 dark:bg-slate-400/[0.15] dark:text-slate-300'
+] as const
+
+function memberAvatarClass(id: number): string {
+  return memberAvatarTones[Math.abs(id) % memberAvatarTones.length]!
+}
+
 const cardBaseClass = 'group min-h-11 rounded-lg border px-3 py-2 transition-[background-color,border-color,color] duration-200 ease-out'
-const cardSelectedClass = 'border-primary/45 bg-primary/[0.06] text-highlighted'
-const cardInheritedClass = 'border-info/40 bg-info/[0.05] text-highlighted'
-const cardIdleClass = 'border-default/80 bg-default text-toned'
+const cardSelectedClass = 'border-primary/35 bg-primary/[0.035] text-highlighted'
+const cardInheritedClass = 'border-default/80 bg-muted/25 text-highlighted'
+const cardIdleClass = 'border-default/60 bg-default text-muted'
 
 const { text } = useLibraryLocale()
 
-const outerSplitter = useTemplateRef<{ panelsRef: Array<{ resize: (size: number) => void }> }>('outerSplitter')
-const bodySplitter = useTemplateRef<{ panelsRef: Array<{ resize: (size: number) => void }> }>('bodySplitter')
+const grantsSplitter = useTemplateRef<{ panelsRef: Array<{ resize: (size: number) => void }> }>('grantsSplitter')
 const subjectListRef = useTemplateRef<{ refresh: (reload?: boolean) => Promise<void> }>('subjectListRef')
 const policyListRef = useTemplateRef<{ refresh: (reload?: boolean) => Promise<void> }>('policyListRef')
 const splitterActive = ref(true)
@@ -123,21 +138,16 @@ onDeactivated(() => {
   splitterActive.value = false
 })
 
-function resetOuterSplit() {
-  outerSplitter.value?.panelsRef[0]?.resize(22)
-}
-
-function resetBodySplit() {
-  bodySplitter.value?.panelsRef[0]?.resize(40)
+function resetGrantSplit() {
+  grantsSplitter.value?.panelsRef[0]?.resize(20)
+  grantsSplitter.value?.panelsRef[1]?.resize(32)
+  grantsSplitter.value?.panelsRef[2]?.resize(48)
 }
 
 const subjectDetail = shallowRef<AccessSubjectAccessDetail>()
 const detailLoading = ref(false)
 const detailError = ref('')
 let detailGen = 0
-
-const deptPolicyFilter = ref<DeptPolicyFilter>('all')
-const memberPolicyFilter = ref<MemberPolicyFilter>('all')
 
 const addRoleSearch = ref('')
 const debouncedAddRoleSearch = refDebounced(addRoleSearch, 200)
@@ -170,7 +180,6 @@ const subjectNavItems = computed<NavigationMenuItem[]>(() => [
     icon: 'i-lucide-shield',
     active: activeTab.value === 'role',
     onSelect: () => {
-      returnContext.value = null
       activeTab.value = 'role'
     }
   },
@@ -179,7 +188,6 @@ const subjectNavItems = computed<NavigationMenuItem[]>(() => [
     icon: 'i-lucide-building-2',
     active: activeTab.value === 'department',
     onSelect: () => {
-      returnContext.value = null
       activeTab.value = 'department'
     }
   },
@@ -188,25 +196,21 @@ const subjectNavItems = computed<NavigationMenuItem[]>(() => [
     icon: 'i-lucide-user',
     active: activeTab.value === 'member',
     onSelect: () => {
-      returnContext.value = null
       activeTab.value = 'member'
     }
   }
 ])
 
-const returnContext = ref<ReturnContext | null>(null)
 const deptTreeSearch = ref('')
+const deptTreeSearchInput = useTemplateRef<HTMLInputElement>('deptTreeSearchInput')
+const subjectSearch = ref('')
+const debouncedSubjectSearch = refDebounced(subjectSearch, 180)
+const subjectSearchInput = useTemplateRef<HTMLInputElement>('subjectSearchInput')
+const subjectTotal = ref(0)
+const deptOnlyGranted = ref(false)
 const expandedDeptIds = ref<number[]>([])
 const hoveredPolicyId = ref<number | null>(null)
 const selectedPreviewPolicyId = ref<number | null>(null)
-
-const deptParentMap = computed(() => {
-  const map = new Map<number, number>()
-  for (const d of props.context.departments) {
-    if (d.parentId) map.set(d.id, d.parentId)
-  }
-  return map
-})
 
 const deptTree = computed<DeptTreeNode[]>(() => {
   const map = new Map<number, DeptTreeNode>()
@@ -258,14 +262,21 @@ watch(() => props.context.departments, () => {
 
 const visibleDeptNodes = computed(() => {
   const q = deptTreeSearch.value.trim().toLowerCase()
-  const source = q
-    ? filterAccessTree(deptTree.value, n => n.name.toLowerCase().includes(q) || n.code.toLowerCase().includes(q))
+  const onlyGranted = deptOnlyGranted.value
+  const source = (q || onlyGranted)
+    ? filterAccessTree(deptTree.value, (n) => {
+        const matchesQuery = !q || n.name.toLowerCase().includes(q) || n.code.toLowerCase().includes(q)
+        if (!matchesQuery) return false
+        if (!onlyGranted) return true
+        const meta = deptMetaMap.value.get(n.id)
+        return Boolean(meta && (meta.directTotal > 0 || meta.inheritedCount > 0))
+      })
     : deptTree.value
   const out: DeptTreeNode[] = []
   const walk = (nodes: DeptTreeNode[]) => {
     for (const n of nodes) {
       out.push(n)
-      if (n.children.length && (q || expandedDeptIds.value.includes(n.id))) {
+      if (n.children.length && (q || onlyGranted || expandedDeptIds.value.includes(n.id))) {
         walk(n.children)
       }
     }
@@ -290,18 +301,6 @@ watch([activeTab, () => activeSubjectId], () => {
   selectedPreviewPolicyId.value = null
 })
 
-function expandDeptAncestors(deptId: number) {
-  const toExpand = new Set(expandedDeptIds.value)
-  let current = deptParentMap.value.get(deptId)
-  const visited = new Set<number>()
-  while (current && !visited.has(current)) {
-    visited.add(current)
-    toExpand.add(current)
-    current = deptParentMap.value.get(current)
-  }
-  expandedDeptIds.value = [...toExpand]
-}
-
 const memberCountByDept = computed(() => {
   const counts = new Map<number, number>()
   for (const u of props.context.users) {
@@ -310,16 +309,69 @@ const memberCountByDept = computed(() => {
   return counts
 })
 
-const directGrantedDeptIds = computed(() => {
-  const set = new Set<number>()
+const deptMetaMap = computed(() => {
+  const bindingsByDept = new Map<number, AccessPolicyBinding[]>()
   for (const b of props.context.bindings) {
-    if (b.subjectType === 'department' && b.enabled) set.add(b.subjectId)
+    if (b.subjectType === 'department' && b.enabled) {
+      const list = bindingsByDept.get(b.subjectId) ?? []
+      list.push(b)
+      bindingsByDept.set(b.subjectId, list)
+    }
   }
+  const rolesByDept = new Map<number, typeof props.context.departmentRoles>()
   for (const dr of props.context.departmentRoles) {
-    set.add(dr.departmentId)
+    const list = rolesByDept.get(dr.departmentId) ?? []
+    list.push(dr)
+    rolesByDept.set(dr.departmentId, list)
   }
-  return set
+
+  const meta = new Map<number, DeptTreeMeta>()
+
+  const walk = (
+    nodes: DeptTreeNode[],
+    inheritedPolicies: number,
+    inheritedRoles: number
+  ): number => {
+    let branchTotalMembers = 0
+    for (const node of nodes) {
+      const directBindings = bindingsByDept.get(node.id) ?? []
+      const directRoles = rolesByDept.get(node.id) ?? []
+      const cascadePolicies = directBindings.filter(b => b.includeChildren).length
+      const cascadeRoles = directRoles.filter(r => r.includeChildren).length
+
+      const childMembers = walk(
+        node.children,
+        inheritedPolicies + cascadePolicies,
+        inheritedRoles + cascadeRoles
+      )
+      const directMembers = memberCountByDept.value.get(node.id) ?? 0
+      const subtreeMembers = directMembers + childMembers
+      branchTotalMembers += subtreeMembers
+
+      meta.set(node.id, {
+        directMembers,
+        subtreeMembers,
+        directPolicyCount: directBindings.length,
+        directRoleCount: directRoles.length,
+        directTotal: directBindings.length + directRoles.length,
+        broadcastsSubtree: cascadePolicies > 0 || cascadeRoles > 0,
+        inheritedCount: inheritedPolicies + inheritedRoles
+      })
+    }
+    return branchTotalMembers
+  }
+
+  walk(deptTree.value, 0, 0)
+  return meta
 })
+
+function directGrantTooltip(m: DeptTreeMeta): string {
+  const parts: string[] = []
+  if (m.directRoleCount) parts.push(text(`${m.directRoleCount} 个共享角色`, `${m.directRoleCount} role(s)`))
+  if (m.directPolicyCount) parts.push(text(`${m.directPolicyCount} 条直授策略`, `${m.directPolicyCount} policy(ies)`))
+  const suffix = m.broadcastsSubtree ? text('（含下发子部门）', ' (cascades)') : ''
+  return `${text('直接授权', 'Direct')}: ${parts.join(' · ')}${suffix}`
+}
 
 function splitDeptHighlight(value: string): Array<{ text: string, match: boolean }> {
   const q = deptTreeSearch.value.trim()
@@ -339,57 +391,9 @@ function splitDeptHighlight(value: string): Array<{ text: string, match: boolean
   return out
 }
 
-const memberSourceCounts = computed(() => {
-  const policies = activeDetail.value?.policies ?? []
-  let role = 0
-  let department = 0
-  let direct = 0
-  for (const entry of policies) {
-    if (entry.viaUserRoles?.length) role += 1
-    if (entry.viaDeptRoles?.length || entry.viaDeptDirect?.length) department += 1
-    if (entry.directBinding) direct += 1
-  }
-  return {
-    all: props.context.policies.length,
-    effective: policies.length,
-    role,
-    department,
-    direct,
-    unbound: Math.max(0, props.context.policies.length - policies.length)
-  }
-})
-
-const deptSourceCounts = computed(() => {
-  const policies = activeDetail.value?.policies ?? []
-  let direct = 0
-  let inherited = 0
-  for (const entry of policies) {
-    if (entry.directBinding) direct += 1
-    if (entry.viaRoles?.length || entry.viaAncestors?.length) inherited += 1
-  }
-  return {
-    all: props.context.policies.length,
-    effective: policies.length,
-    direct,
-    inherited,
-    unbound: Math.max(0, props.context.policies.length - policies.length)
-  }
-})
-
-const memberFilterTabs = computed(() => [
-  { value: 'all' as const, label: text('全部', 'All'), count: memberSourceCounts.value.all },
-  { value: 'role' as const, label: text('来自角色', 'From roles'), count: memberSourceCounts.value.role },
-  { value: 'department' as const, label: text('来自部门', 'From dept'), count: memberSourceCounts.value.department },
-  { value: 'direct' as const, label: text('成员直授', 'Direct'), count: memberSourceCounts.value.direct },
-  { value: 'unbound' as const, label: text('未绑定', 'Unbound'), count: memberSourceCounts.value.unbound }
-])
-
-const deptFilterTabs = computed(() => [
-  { value: 'all' as const, label: text('全部', 'All'), count: deptSourceCounts.value.all },
-  { value: 'direct' as const, label: text('本部门直授', 'Direct'), count: deptSourceCounts.value.direct },
-  { value: 'inherited' as const, label: text('继承生效', 'Inherited'), count: deptSourceCounts.value.inherited },
-  { value: 'unbound' as const, label: text('未绑定', 'Unbound'), count: deptSourceCounts.value.unbound }
-])
+const assignedRoleTotal = computed(() =>
+  (activeDetail.value?.directRoles?.length ?? 0) + (activeDetail.value?.inheritedRoles?.length ?? 0)
+)
 
 const subjectSearchFields = computed(() => {
   if (activeTab.value === 'role') return ['label']
@@ -428,6 +432,17 @@ const activeTargetLabel = computed(() => {
   return activeDetail.value.user?.nickname ?? ''
 })
 
+const memberDeptInfo = computed(() => {
+  const user = activeDetail.value?.user
+  if (!user?.departmentId) return null
+  const dept = props.context.departments.find(d => d.id === user.departmentId)
+  return {
+    id: user.departmentId,
+    name: dept?.name || user.department || `#${user.departmentId}`,
+    breadcrumb: user.breadcrumb || ''
+  }
+})
+
 const emptyPermission: ResourcePermission = {
   resource: 'subjects',
   controlled: false,
@@ -442,13 +457,18 @@ const subjectSource = computed<QuerySource<AccessSubjectQueryItem>>(() => {
     query: async (req: QueryRequest) => {
       const page = req.page?.mode === 'cursor' ? 1 : (req.page?.number ?? 1)
       const pageSize = req.page?.size ?? 15
+      const q = subjectSearch.value.trim()
+        ? debouncedSubjectSearch.value.trim() || subjectSearch.value.trim()
+        : undefined
       const res = await props.querySubjects({
         subjectType: type,
+        q,
         filter: req.filter,
         sort: req.sort,
         page,
         pageSize
       })
+      subjectTotal.value = res.total
       return {
         items: res.items,
         total: req.includeTotal ? res.total : undefined,
@@ -519,11 +539,17 @@ watch(() => props.grantVersion, () => {
   void subjectListRef.value?.refresh()
 })
 
+watch(debouncedSubjectSearch, () => {
+  if (activeTab.value !== 'department') {
+    void subjectListRef.value?.refresh()
+  }
+})
+
 watch(activeTab, () => {
+  subjectSearch.value = ''
+  subjectTotal.value = 0
   addRoleSearch.value = ''
   selectedAddRoleId.value = undefined
-  deptPolicyFilter.value = 'all'
-  memberPolicyFilter.value = 'all'
 })
 
 const directRoleIds = computed(() =>
@@ -625,6 +651,7 @@ const policyFieldLabels = computed<Record<string, string>>(() => ({
   name: text('策略名称', 'Policy name'),
   code: text('策略编码', 'Code'),
   bindingStatus: text('绑定状态', 'Binding'),
+  sourceChannel: text('授权来源', 'Source'),
   description: text('说明', 'Description'),
   enabled: text('状态', 'Status'),
   ruleCount: text('规则数', 'Rules')
@@ -636,6 +663,12 @@ const policyFilterChoices = computed(() => ({
     { label: text('继承生效', 'Inherited'), value: 'inherited' },
     { label: text('未绑定', 'Unbound'), value: 'unbound' }
   ],
+  sourceChannel: [
+    { label: text('直接授权', 'Direct'), value: 'direct' },
+    { label: text('来自角色', 'From role'), value: 'role' },
+    { label: text('来自部门', 'From dept'), value: 'department' },
+    { label: text('未绑定', 'Unbound'), value: 'unbound' }
+  ],
   enabled: [
     { label: text('启用', 'Enabled'), value: true },
     { label: text('停用', 'Disabled'), value: false }
@@ -645,9 +678,6 @@ const policyFilterChoices = computed(() => ({
 const policyListSource: QuerySource<AccessSubjectPolicyRow> = {
   query: async (req) => {
     const detail = activeDetail.value
-    const tab = activeTab.value
-    const dFilter = deptPolicyFilter.value
-    const mFilter = memberPolicyFilter.value
     const detailByPolicyId = new Map((detail?.policies ?? []).map(entry => [entry.policy.id, entry]))
 
     const rows: AccessSubjectPolicyRow[] = props.context.policies
@@ -658,6 +688,13 @@ const policyListSource: QuerySource<AccessSubjectPolicyRow> = {
           : entry
             ? 'inherited'
             : 'unbound'
+        const sourceChannel: AccessSubjectPolicyRow['sourceChannel'] = entry?.directBinding
+          ? 'direct'
+          : (entry?.viaUserRoles?.length || entry?.viaRoles?.some(vr => !vr.viaDeptId))
+              ? 'role'
+              : entry
+                ? 'department'
+                : 'unbound'
         const tableCount = new Set([
           ...policy.rules.filter(r => r.resourceType === 'table' && r.resourceId).map(r => r.resourceId!),
           ...policy.rowRules.map(rr => rr.tableId)
@@ -678,26 +715,12 @@ const policyListSource: QuerySource<AccessSubjectPolicyRow> = {
           description: policy.description,
           enabled: policy.enabled,
           bindingStatus,
+          sourceChannel,
           ruleCount: policy.rules.length + policy.rowRules.length,
           summaryTags,
           policy,
           entry
         }
-      })
-      .filter((row) => {
-        if (tab === 'department') {
-          if (dFilter === 'effective') return Boolean(row.entry)
-          if (dFilter === 'direct') return row.bindingStatus === 'direct'
-          if (dFilter === 'inherited') return Boolean(row.entry?.viaRoles?.length || row.entry?.viaAncestors?.length)
-          if (dFilter === 'unbound') return row.bindingStatus === 'unbound'
-        } else if (tab === 'member') {
-          if (mFilter === 'effective') return Boolean(row.entry)
-          if (mFilter === 'direct') return row.bindingStatus === 'direct'
-          if (mFilter === 'role') return Boolean(row.entry?.viaUserRoles?.length)
-          if (mFilter === 'department') return Boolean(row.entry?.viaDeptRoles?.length || row.entry?.viaDeptDirect?.length)
-          if (mFilter === 'unbound') return row.bindingStatus === 'unbound'
-        }
-        return true
       })
 
     const list = req.filter ? rows.filter(r => matchesFilter(r, req.filter)) : [...rows]
@@ -729,6 +752,7 @@ const policyListSource: QuerySource<AccessSubjectPolicyRow> = {
     makeField('name', 'string', ['contains', 'eq', 'ne']),
     makeField('code', 'string', ['contains', 'eq', 'ne']),
     makeField('bindingStatus', 'string', ['eq', 'ne', 'in']),
+    makeField('sourceChannel', 'string', ['eq', 'ne', 'in']),
     makeField('description', 'string', ['contains'], false),
     makeField('enabled', 'boolean', ['eq']),
     makeField('ruleCount', 'integer', ['eq', 'gt', 'gte', 'lt', 'lte'])
@@ -736,7 +760,7 @@ const policyListSource: QuerySource<AccessSubjectPolicyRow> = {
   permissions: async () => emptyPermission
 }
 
-watch([activeDetail, () => props.context.policies, deptPolicyFilter, memberPolicyFilter], () => {
+watch([activeDetail, () => props.context.policies], () => {
   void policyListRef.value?.refresh()
 })
 
@@ -750,67 +774,18 @@ function onTogglePolicyCard(row: AccessSubjectPolicyRow) {
   })
 }
 
-function captureReturnContext() {
-  if (!activeSubjectId.value || !activeTargetLabel.value) return
-  returnContext.value = {
-    tab: activeTab.value,
-    id: activeSubjectId.value,
-    typeLabel: activeTab.value === 'member'
-      ? text('成员', 'Member')
-      : activeTab.value === 'department'
-        ? text('部门', 'Dept')
-        : text('角色', 'Role'),
-    label: activeTargetLabel.value
-  }
-}
-
-function returnToOrigin() {
-  const ctx = returnContext.value
-  if (!ctx) return
-  returnContext.value = null
-  if (ctx.tab === 'member') selectedUserId.value = ctx.id
-  else if (ctx.tab === 'department') {
-    expandDeptAncestors(ctx.id)
-    selectedDepartmentId.value = ctx.id
-  } else {
-    selectedRoleId.value = ctx.id
-  }
-  activeTab.value = ctx.tab
-}
-
-function jumpToRole(roleId: number) {
-  if (activeTab.value !== 'role') captureReturnContext()
-  selectedRoleId.value = roleId
-  activeTab.value = 'role'
-}
-
-function jumpToDepartment(deptId: number) {
-  if (activeTab.value !== 'department') captureReturnContext()
-  expandDeptAncestors(deptId)
-  selectedDepartmentId.value = deptId
-  activeTab.value = 'department'
-}
-
-const activeFilterTabs = computed(() => activeTab.value === 'member' ? memberFilterTabs.value : deptFilterTabs.value)
-const activePolicyFilterVal = computed({
-  get: () => (activeTab.value === 'member' ? memberPolicyFilter.value : deptPolicyFilter.value),
-  set: (v: string) => {
-    if (activeTab.value === 'member') memberPolicyFilter.value = v as typeof memberPolicyFilter.value
-    else deptPolicyFilter.value = v as typeof deptPolicyFilter.value
-  }
-})
-
-function provenanceButtons(entry: AccessSubjectPolicyDetail) {
+function provenanceTags(entry: AccessSubjectPolicyDetail) {
   return [
-    ...(entry.viaUserRoles ?? []).map(ur => ({ key: `ur-${ur.roleId}`, color: 'primary' as const, variant: 'outline' as const, icon: 'i-lucide-shield', label: `${text('角色', 'Role')} · ${ur.roleName}`, click: () => jumpToRole(ur.roleId) })),
-    ...(entry.viaDeptRoles ?? []).map(dr => ({ key: `dr-${dr.roleId}-${dr.deptId}`, color: 'info' as const, variant: 'outline' as const, icon: 'i-lucide-building-2', label: `${dr.deptName} → ${dr.roleName}`, click: () => jumpToDepartment(dr.deptId) })),
-    ...(entry.viaDeptDirect ?? []).map(dd => ({ key: `dd-${dd.deptId}`, color: 'info' as const, variant: 'subtle' as const, icon: 'i-lucide-building-2', label: `${text('部门', 'Dept')} · ${dd.deptName}`, click: () => jumpToDepartment(dd.deptId) })),
-    ...(entry.viaRoles ?? []).map(vr => ({ key: `vr-${vr.roleId}-${vr.viaDeptId ?? 0}`, color: 'info' as const, variant: 'outline' as const, icon: undefined, label: vr.viaDeptName ? `${vr.viaDeptName} → ${vr.roleName}` : vr.roleName, click: () => vr.viaDeptId ? jumpToDepartment(vr.viaDeptId) : jumpToRole(vr.roleId) })),
-    ...(entry.viaAncestors ?? []).map(va => ({ key: `va-${va.deptId}`, color: 'info' as const, variant: 'subtle' as const, icon: undefined, label: va.deptName, click: () => jumpToDepartment(va.deptId) }))
+    ...(entry.viaUserRoles ?? []).map(ur => ({ key: `ur-${ur.roleId}`, icon: 'i-lucide-shield', label: `${text('直绑角色', 'Direct role')} · ${ur.roleName}` })),
+    ...(entry.viaDeptRoles ?? []).map(dr => ({ key: `dr-${dr.roleId}-${dr.deptId}`, icon: 'i-lucide-building-2', label: `${dr.deptName} → ${dr.roleName}` })),
+    ...(entry.viaDeptDirect ?? []).map(dd => ({ key: `dd-${dd.deptId}`, icon: 'i-lucide-building-2', label: `${dd.viaAncestor ? text('上级下发', 'Inherited') : text('所属部门', 'Dept')} · ${dd.deptName}` })),
+    ...(entry.viaRoles ?? []).map(vr => ({ key: `vr-${vr.roleId}-${vr.viaDeptId ?? 0}`, icon: vr.viaDeptId ? 'i-lucide-building-2' : 'i-lucide-shield', label: vr.viaDeptName ? `${text('上级角色', 'Inherited role')} · ${vr.viaDeptName} → ${vr.roleName}` : `${text('共享角色', 'Shared role')} · ${vr.roleName}` })),
+    ...(entry.viaAncestors ?? []).map(va => ({ key: `va-${va.deptId}`, icon: 'i-lucide-building-2', label: `${text('上级下发', 'Inherited')} · ${va.deptName}` }))
   ]
 }
+
 const [DefineSubjectsPane, ReuseSubjectsPane] = createReusableTemplate()
-const [DefineWorkspaceHeader, ReuseWorkspaceHeader] = createReusableTemplate()
+const [DefineCompactSubjectBar, ReuseCompactSubjectBar] = createReusableTemplate()
 const [DefinePoliciesPane, ReusePoliciesPane] = createReusableTemplate()
 const [DefinePreviewPane, ReusePreviewPane] = createReusableTemplate()
 
@@ -822,31 +797,21 @@ const compactPane = ref<'policies' | 'preview'>('policies')
 watch(activeSubjectId, () => {
   subjectsDrawerOpen.value = false
 })
+
+defineShortcuts({
+  '/': () => {
+    if (activeTab.value === 'department') {
+      deptTreeSearchInput.value?.focus()
+    } else {
+      subjectSearchInput.value?.focus()
+    }
+  }
+})
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-default">
-    <ProPageToolbar :items="subjectNavItems" padded="compact">
-      <template v-if="returnContext" #right>
-        <UButton
-          size="xs"
-          color="primary"
-          variant="soft"
-          icon="i-lucide-arrow-left"
-          :label="text(`返回${returnContext.typeLabel}「${returnContext.label}」`, `Back to ${returnContext.label}`)"
-          @click="returnToOrigin"
-        />
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          square
-          icon="i-lucide-x"
-          :aria-label="text('关闭返回提示', 'Dismiss')"
-          @click="returnContext = null"
-        />
-      </template>
-    </ProPageToolbar>
+    <ProPageToolbar :items="subjectNavItems" padded="compact" />
 
     <DefineSubjectsPane>
       <div
@@ -857,113 +822,161 @@ watch(activeSubjectId, () => {
           v-if="activeTab === 'department'"
           class="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default px-3">
-            <span class="truncate text-xs font-medium text-muted">
-              {{ text('组织架构树', 'Department tree') }}
-            </span>
-            <UTooltip :text="allDeptsExpanded ? text('全部收起', 'Collapse all') : text('全部展开', 'Expand all')">
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                square
-                :icon="allDeptsExpanded ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'"
-                :aria-label="allDeptsExpanded ? text('全部收起', 'Collapse all') : text('全部展开', 'Expand all')"
-                @click="toggleExpandAllDepts"
-              />
-            </UTooltip>
+          <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3">
+            <div class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-sm font-semibold text-highlighted">
+                {{ text('组织架构树', 'Department tree') }}
+              </span>
+              <span class="text-[11px] font-normal text-dimmed/80 tabular-nums">
+                {{ props.context.departments.length }}
+              </span>
+            </div>
+            <div class="flex shrink-0 items-center gap-0.5">
+              <UTooltip :text="deptOnlyGranted ? text('显示全部部门', 'Show all departments') : text('仅看有授权或继承的部门', 'Show granted departments only')">
+                <UButton
+                  size="xs"
+                  :color="deptOnlyGranted ? 'primary' : 'neutral'"
+                  :variant="deptOnlyGranted ? 'soft' : 'ghost'"
+                  square
+                  icon="i-lucide-shield-check"
+                  :aria-label="text('仅看已授权部门', 'Filter granted departments')"
+                  @click="deptOnlyGranted = !deptOnlyGranted"
+                />
+              </UTooltip>
+              <UTooltip :text="allDeptsExpanded ? text('全部收起', 'Collapse all') : text('全部展开', 'Expand all')">
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  square
+                  :icon="allDeptsExpanded ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'"
+                  :aria-label="allDeptsExpanded ? text('全部收起', 'Collapse all') : text('全部展开', 'Expand all')"
+                  @click="toggleExpandAllDepts"
+                />
+              </UTooltip>
+            </div>
           </div>
 
-          <div class="shrink-0 px-3 pt-2.5 pb-1.5">
-            <UInput
-              v-model="deptTreeSearch"
-              size="xs"
-              variant="soft"
-              icon="i-lucide-search"
-              class="w-full"
-              :placeholder="text('搜索部门名称或编码...', 'Search departments...')"
-            >
-              <template
-                v-if="deptTreeSearch"
-                #trailing
+          <div class="shrink-0 bg-default px-2.5 pt-2.5 pb-1.5">
+            <div class="flex h-8 items-center gap-2 rounded-lg bg-muted/45 px-2.5 transition-colors focus-within:bg-muted/70 focus-within:ring-1 focus-within:ring-default dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06] dark:focus-within:ring-white/[0.12]">
+              <UIcon
+                name="i-lucide-search"
+                class="size-3.5 shrink-0 text-dimmed/80"
+              />
+              <input
+                ref="deptTreeSearchInput"
+                v-model="deptTreeSearch"
+                type="text"
+                class="h-full min-w-0 flex-1 bg-transparent text-xs text-highlighted outline-none placeholder:text-dimmed/80"
+                :aria-label="text('搜索部门名称或编码', 'Filter departments')"
+                :placeholder="text('搜索部门名称或编码...', 'Filter departments...')"
               >
-                <UButton
-                  color="neutral"
-                  variant="link"
-                  size="xs"
-                  icon="i-lucide-x"
-                  :aria-label="text('清空筛选', 'Clear filter')"
-                  @click="deptTreeSearch = ''"
+              <button
+                v-if="deptTreeSearch"
+                type="button"
+                class="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-dimmed transition-colors hover:text-highlighted"
+                :aria-label="text('清空筛选', 'Clear filter')"
+                @click="deptTreeSearch = ''"
+              >
+                <UIcon
+                  name="i-lucide-x"
+                  class="size-3"
                 />
-              </template>
-            </UInput>
+              </button>
+              <kbd
+                v-else
+                class="shrink-0 rounded bg-default/80 px-1 py-0.5 font-mono text-[10px] leading-none text-dimmed/75 ring-1 ring-default/60 dark:bg-white/[0.05] dark:ring-white/[0.08]"
+              >
+                /
+              </kbd>
+            </div>
           </div>
 
           <ProScrollArea
-            class="min-h-0 flex-1"
+            class="min-h-0 flex-1 bg-default"
             :enable-horizontal="false"
           >
             <nav
-              class="space-y-0.5 px-2 pb-3"
+              class="space-y-0.5 px-2 pt-1 pb-3"
               :aria-label="text('部门授权树', 'Department authorization tree')"
             >
               <div
                 v-for="dept in visibleDeptNodes"
                 :key="dept.id"
-                class="group flex h-8 items-center rounded-md pe-2 transition-colors"
-                :class="selectedDepartmentId === dept.id ? 'bg-primary/10 font-medium text-primary' : 'text-toned hover:bg-elevated/70'"
+                class="pe-2.5"
+                :class="[railRowBaseClass, 'h-9 px-0', selectedDepartmentId === dept.id ? railRowActiveClass : railRowIdleClass]"
                 :style="{ paddingInlineStart: `${dept.depth * 14 + 6}px` }"
               >
+                <span
+                  v-for="level in dept.depth"
+                  :key="level"
+                  aria-hidden="true"
+                  class="pointer-events-none absolute inset-y-0 w-px bg-border/45 dark:bg-white/[0.06]"
+                  :style="{ insetInlineStart: `${(level - 1) * 14 + 14}px` }"
+                />
                 <button
-                  v-if="dept.children.length && !deptTreeSearch.trim()"
+                  v-if="dept.children.length && !deptTreeSearch.trim() && !deptOnlyGranted"
                   type="button"
-                  class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-dimmed hover:text-highlighted"
+                  class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-dimmed/70 transition-colors hover:text-highlighted"
                   :aria-label="expandedDeptIds.includes(dept.id) ? text('收起子部门', 'Collapse children') : text('展开子部门', 'Expand children')"
                   @click.stop="toggleDeptExpand(dept.id)"
                 >
                   <UIcon
                     :name="expandedDeptIds.includes(dept.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                    class="size-3.5"
+                    class="size-3"
                   />
                 </button>
                 <span
                   v-else
-                  class="size-5 shrink-0"
+                  class="size-4 shrink-0"
                 />
                 <button
                   type="button"
-                  class="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 text-left text-xs"
+                  class="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left text-[13px] tracking-[-0.005em]"
                   @click="selectedDepartmentId = dept.id"
                 >
-                  <span class="flex min-w-0 items-center gap-1.5">
-                    <UIcon
-                      name="i-lucide-building-2"
-                      class="size-3.5 shrink-0"
-                      :class="selectedDepartmentId === dept.id ? 'text-primary' : 'text-dimmed'"
-                    />
-                    <span class="truncate">
-                      <template
-                        v-for="(part, idx) in splitDeptHighlight(dept.name)"
-                        :key="idx"
-                      >
-                        <mark
-                          v-if="part.match"
-                          class="rounded-xs bg-warning/30 px-0.5 text-highlighted"
-                        >{{ part.text }}</mark>
-                        <template v-else>
-                          {{ part.text }}
-                        </template>
+                  <span
+                    class="truncate"
+                    :class="selectedDepartmentId === dept.id ? 'font-medium text-highlighted' : dept.depth === 0 ? 'font-medium text-highlighted/90' : ''"
+                  >
+                    <template
+                      v-for="(part, idx) in splitDeptHighlight(dept.name)"
+                      :key="idx"
+                    >
+                      <mark
+                        v-if="part.match"
+                        class="rounded-xs bg-warning/25 px-0.5 text-highlighted"
+                      >{{ part.text }}</mark>
+                      <template v-else>
+                        {{ part.text }}
                       </template>
-                    </span>
+                    </template>
                   </span>
-                  <span class="flex shrink-0 items-center gap-1.5">
+                  <span
+                    v-if="deptMetaMap.get(dept.id)?.directTotal || deptMetaMap.get(dept.id)?.directMembers || deptMetaMap.get(dept.id)?.subtreeMembers"
+                    class="flex shrink-0 items-center gap-1.5"
+                  >
+                    <UTooltip
+                      v-if="deptMetaMap.get(dept.id)?.directTotal"
+                      :text="directGrantTooltip(deptMetaMap.get(dept.id)!)"
+                    >
+                      <span class="inline-flex size-3 items-center justify-center">
+                        <span class="size-1.5 rounded-full bg-primary/85" />
+                      </span>
+                    </UTooltip>
+                    <UTooltip
+                      v-if="!(deptMetaMap.get(dept.id)?.directMembers) && deptMetaMap.get(dept.id)?.subtreeMembers"
+                      :text="text(`本部门 0 人 · 下属共 ${deptMetaMap.get(dept.id)?.subtreeMembers} 人`, `0 direct · ${deptMetaMap.get(dept.id)?.subtreeMembers} in subtree`)"
+                    >
+                      <span class="shrink-0 text-right text-[11px] text-dimmed/75 tabular-nums">
+                        {{ deptMetaMap.get(dept.id)?.subtreeMembers }}
+                      </span>
+                    </UTooltip>
                     <span
-                      v-if="directGrantedDeptIds.has(dept.id)"
-                      class="size-1.5 rounded-full bg-info"
-                      :title="text('已配置部门权限', 'Has department grants')"
-                    />
-                    <span class="text-[11px] text-dimmed tabular-nums">
-                      {{ memberCountByDept.get(dept.id) ?? 0 }} {{ text('人', '') }}
+                      v-else-if="deptMetaMap.get(dept.id)?.directMembers"
+                      class="shrink-0 text-right text-[11px] text-dimmed/80 tabular-nums"
+                    >
+                      {{ deptMetaMap.get(dept.id)?.directMembers }}
                     </span>
                   </span>
                 </button>
@@ -991,16 +1004,64 @@ watch(activeSubjectId, () => {
           :filter-choices="subjectFilterChoices"
           :default-page-size="15"
           :page-size-options="[10, 15, 30]"
+          surface-class="bg-default"
+          list-class="gap-0.5 px-2 pt-1 pb-3"
           hide-search
+          hide-pagination-when-single-page
           icon-only-controls
           compact-pagination
           auto-select-first
           fill
         >
           <template #title>
-            <span class="truncate text-xs font-medium text-muted">
-              {{ subjectListTitle }}
-            </span>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-sm font-semibold text-highlighted">
+                {{ subjectListTitle }}
+              </span>
+              <span
+                v-if="subjectTotal > 0"
+                class="text-[11px] font-normal text-dimmed/80 tabular-nums"
+              >
+                {{ subjectTotal }}
+              </span>
+            </div>
+          </template>
+
+          <template #subheader>
+            <div class="shrink-0 bg-default px-2.5 pt-2.5 pb-1.5">
+              <div class="flex h-8 items-center gap-2 rounded-lg bg-muted/45 px-2.5 transition-colors focus-within:bg-muted/70 focus-within:ring-1 focus-within:ring-default dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06] dark:focus-within:ring-white/[0.12]">
+                <UIcon
+                  name="i-lucide-search"
+                  class="size-3.5 shrink-0 text-dimmed/80"
+                />
+                <input
+                  ref="subjectSearchInput"
+                  v-model="subjectSearch"
+                  type="text"
+                  class="h-full min-w-0 flex-1 bg-transparent text-xs text-highlighted outline-none placeholder:text-dimmed/80"
+                  :aria-label="activeTab === 'role' ? text('搜索角色名称', 'Filter roles') : text('搜索成员姓名或账号', 'Filter members')"
+                  :placeholder="activeTab === 'role' ? text('搜索角色名称...', 'Filter roles...') : text('搜索成员姓名或账号...', 'Filter members...')"
+                >
+                <button
+                  v-if="subjectSearch"
+                  type="button"
+                  class="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-dimmed transition-colors hover:text-highlighted"
+                  :aria-label="text('清空筛选', 'Clear filter')"
+                  @click="subjectSearch = ''"
+                >
+                  <UIcon
+                    name="i-lucide-x"
+                    class="size-3"
+                  />
+                </button>
+                <kbd
+                  v-else
+                  class="shrink-0 rounded bg-default/80 px-1 py-0.5 font-mono text-[10px] leading-none text-dimmed/75 ring-1 ring-default/60 dark:bg-white/[0.05] dark:ring-white/[0.08]"
+                >
+                  /
+                </kbd>
+              </div>
+            </div>
           </template>
 
           <template #toolbar-actions>
@@ -1020,130 +1081,134 @@ watch(activeSubjectId, () => {
           <template #card="{ item, active, select, onKeydown }">
             <div
               tabindex="0"
-              class="flex cursor-pointer items-center justify-between gap-2.5 focus-visible:outline-2 focus-visible:outline-primary"
-              :class="[cardBaseClass, active ? cardSelectedClass : cardIdleClass]"
+              :class="[
+                railRowBaseClass,
+                item.type === 'user' ? 'gap-2.5 py-2' : 'h-9',
+                active ? railRowActiveClass : railRowIdleClass
+              ]"
               @click="select"
               @keydown="onKeydown"
             >
-              <div class="flex min-w-0 flex-1 items-center gap-2.5">
+              <template v-if="item.type === 'user'">
                 <span
-                  v-if="item.type === 'user'"
-                  class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-colors duration-200 ease-out"
-                  :class="active ? 'bg-primary text-inverted' : 'bg-muted/70 text-muted group-hover:bg-elevated'"
+                  class="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ring-1 ring-inset ring-black/[0.04] dark:ring-white/[0.08]"
+                  :class="memberAvatarClass(item.id)"
                 >
                   {{ item.label.slice(0, 1) }}
                 </span>
-                <span
-                  v-else
-                  class="inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors duration-200 ease-out"
-                  :class="active ? 'bg-primary/15 text-primary' : 'bg-muted/60 text-muted group-hover:bg-elevated'"
-                >
-                  <UIcon
-                    :name="item.type === 'role' ? 'i-lucide-shield' : 'i-lucide-building-2'"
-                    class="size-3.5"
-                  />
-                </span>
-                <span
-                  class="truncate text-xs transition-colors duration-200 ease-out"
-                  :class="active ? 'font-semibold text-highlighted' : 'font-medium text-highlighted'"
-                >
-                  {{ item.label }}
-                </span>
-                <UBadge
-                  v-if="item.status && item.status !== 'active'"
-                  :label="text('停用', 'Off')"
-                  color="neutral"
-                  variant="subtle"
-                  size="xs"
-                />
-                <UTooltip
-                  v-if="item.canGrant === false"
-                  :text="text('无该对象授权委派权', 'Read-only (outside delegation scope)')"
-                >
-                  <UIcon
-                    name="i-lucide-lock"
-                    class="size-3 shrink-0 text-dimmed"
-                  />
-                </UTooltip>
-              </div>
 
-              <div
-                class="relative flex h-6 min-w-12 shrink-0 items-center justify-end"
-                @click.stop
-              >
-                <span
-                  v-if="item.type === 'role'"
-                  class="text-[11px] text-muted tabular-nums transition-opacity duration-150 ease-out"
-                  :class="canManageRoles && 'group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0'"
-                >
-                  {{ item.metaLabel ?? '0' }} {{ text('人', '') }}
-                </span>
-                <span
-                  v-else-if="item.type === 'department'"
-                  class="text-[11px] text-muted tabular-nums"
-                >
-                  {{ item.memberCount ?? 0 }} {{ text('人', '') }}
-                </span>
-                <span
-                  v-else
-                  class="max-w-20 truncate text-[11px] text-muted transition-opacity duration-150 ease-out"
-                  :class="capabilities.preview.impersonate && 'group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0'"
-                >
-                  {{ item.description || item.subtitle }}
-                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-1.5">
+                      <span
+                        class="truncate text-[13px] leading-snug tracking-[-0.005em]"
+                        :class="[
+                          active ? 'font-medium text-highlighted' : 'text-highlighted/90',
+                          item.status && item.status !== 'active' && 'line-through opacity-55'
+                        ]"
+                      >
+                        {{ item.label }}
+                      </span>
+                      <UTooltip
+                        v-if="item.canGrant === false"
+                        :text="text('无该对象授权委派权', 'Read-only (outside delegation scope)')"
+                      >
+                        <UIcon
+                          name="i-lucide-lock"
+                          class="size-3 shrink-0 text-dimmed"
+                        />
+                      </UTooltip>
+                    </div>
+                    <span
+                      v-if="item.description"
+                      class="max-w-20 shrink-0 truncate text-[11px] text-dimmed/80"
+                    >
+                      {{ item.description }}
+                    </span>
+                  </div>
+                  <span
+                    v-if="item.subtitle"
+                    class="block truncate font-mono text-[11px] leading-tight text-dimmed/70"
+                  >
+                    {{ item.subtitle }}
+                  </span>
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span
+                    class="truncate text-[13px] tracking-[-0.005em]"
+                    :class="[
+                      active ? 'font-medium text-highlighted' : '',
+                      item.status && item.status !== 'active' && 'line-through opacity-55'
+                    ]"
+                  >
+                    {{ item.label }}
+                  </span>
+                  <UTooltip
+                    v-if="item.canGrant === false"
+                    :text="text('无该对象授权委派权', 'Read-only (outside delegation scope)')"
+                  >
+                    <UIcon
+                      name="i-lucide-lock"
+                      class="size-3 shrink-0 text-dimmed"
+                    />
+                  </UTooltip>
+                </div>
 
                 <div
-                  v-if="item.type === 'role' && canManageRoles"
-                  class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  v-if="Number(item.metaLabel ?? 0) > 0 || canManageRoles"
+                  class="relative flex h-6 min-w-10 shrink-0 items-center justify-end"
+                  @click.stop
                 >
-                  <UButton
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    square
-                    icon="i-lucide-pencil"
-                    :title="text('编辑角色', 'Edit role')"
-                    :aria-label="text('编辑角色', 'Edit role')"
-                    @click="emit('openRoleModal', { id: item.id, name: item.label, status: item.status ?? 'active', description: item.description })"
-                  />
-                  <UButton
-                    v-if="item.id !== 1"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    square
-                    icon="i-lucide-trash-2"
-                    class="transition-colors duration-200 ease-out hover:text-error"
-                    :title="text('删除角色', 'Delete role')"
-                    :aria-label="text('删除角色', 'Delete role')"
-                    @click="emit('deleteRole', item.id)"
-                  />
+                  <span
+                    v-if="Number(item.metaLabel ?? 0) > 0"
+                    class="text-[11px] text-dimmed/80 tabular-nums transition-opacity duration-150"
+                    :class="canManageRoles && 'group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0'"
+                  >
+                    {{ item.metaLabel }}
+                  </span>
+
+                  <div
+                    v-if="canManageRoles"
+                    class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  >
+                    <UButton
+                      size="xs"
+                      variant="ghost"
+                      color="neutral"
+                      square
+                      icon="i-lucide-pencil"
+                      :title="text('编辑角色', 'Edit role')"
+                      :aria-label="text('编辑角色', 'Edit role')"
+                      @click="emit('openRoleModal', { id: item.id, name: item.label, status: item.status ?? 'active', description: item.description })"
+                    />
+                    <UButton
+                      v-if="item.id !== 1"
+                      size="xs"
+                      variant="ghost"
+                      color="neutral"
+                      square
+                      icon="i-lucide-trash-2"
+                      class="transition-colors duration-150 hover:text-error"
+                      :title="text('删除角色', 'Delete role')"
+                      :aria-label="text('删除角色', 'Delete role')"
+                      @click="emit('deleteRole', item.id)"
+                    />
+                  </div>
                 </div>
-                <UButton
-                  v-else-if="item.type === 'user' && capabilities.preview.impersonate"
-                  size="xs"
-                  variant="ghost"
-                  color="primary"
-                  square
-                  icon="i-lucide-user-round-check"
-                  class="pointer-events-none absolute inset-y-0 end-0 opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
-                  :title="text('以此视角体验', 'Impersonate')"
-                  :aria-label="text('以此视角体验', 'Impersonate')"
-                  @click="emit('impersonate', { userId: item.id, resourceKey: context.catalogue.tables[0]?.key ?? 'users' })"
-                />
-              </div>
+              </template>
             </div>
           </template>
         </ProResourceList>
       </div>
     </DefineSubjectsPane>
 
-    <DefineWorkspaceHeader>
-      <!-- Subject Hero Banner (Parent of both Policies & Live Preview) -->
-      <div class="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-default bg-default px-4">
-        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+    <DefineCompactSubjectBar>
+      <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-3">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
           <UButton
-            v-if="isCompact"
             size="xs"
             color="neutral"
             variant="soft"
@@ -1152,320 +1217,12 @@ watch(activeSubjectId, () => {
             :aria-label="text('选择授权对象', 'Select subject')"
             @click="subjectsDrawerOpen = true"
           />
-          <div
-            v-if="activeDetail"
-            class="flex min-w-0 flex-1 items-center gap-2.5"
-          >
-            <span
-              v-if="activeTab === 'member' && activeDetail.user"
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
-            >
-              {{ activeDetail.user.nickname.slice(0, 1) }}
-            </span>
-            <UIcon
-              v-else
-              :name="activeTab === 'role' ? 'i-lucide-shield' : 'i-lucide-building-2'"
-              class="size-4 shrink-0 text-primary"
-            />
-            <span class="truncate text-sm font-semibold text-highlighted">
-              {{ activeTargetLabel }}
-            </span>
-            <button
-              v-if="activeTab === 'member' && activeDetail.user?.breadcrumb && activeDetail.user.departmentId"
-              type="button"
-              class="hidden min-w-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-elevated hover:text-highlighted sm:inline-flex"
-              :title="text('点击调整该部门权限', 'Click to edit department permissions')"
-              @click="jumpToDepartment(activeDetail.user.departmentId)"
-            >
-              <UIcon name="i-lucide-building-2" class="size-3.5 shrink-0 text-info" />
-              <span class="truncate">{{ activeDetail.user.breadcrumb }}</span>
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 shrink-0 text-dimmed" />
-            </button>
-            <UBadge
-              v-if="activeTab === 'role' && activeDetail.role && activeDetail.role.status !== 'active'"
-              :label="text('停用', 'Inactive')"
-              color="neutral"
-              variant="subtle"
-              size="xs"
-            />
-            <UBadge
-              v-else-if="activeTab === 'member' && activeDetail.user && activeDetail.user.status !== 'active'"
-              :label="text('停用', 'Inactive')"
-              color="neutral"
-              variant="subtle"
-              size="xs"
-            />
-          </div>
-          <div
-            v-else
-            class="text-xs text-muted"
-          >
-            {{ text('请选择左侧对象', 'Select a subject') }}
-          </div>
-        </div>
-
-        <div class="flex shrink-0 items-center gap-1.5">
-          <UBadge
-            v-if="activeDetail && !canGrantActiveSubject"
-            :label="text('只读视角', 'Read-only')"
-            color="neutral"
-            variant="subtle"
-            size="xs"
-            icon="i-lucide-lock"
-          />
-          <UButton
-            v-if="activeTab === 'member' && capabilities.preview.impersonate && activeSubjectId"
-            size="xs"
-            variant="ghost"
-            color="primary"
-            icon="i-lucide-user-round-check"
-            :label="text('以此视角体验', 'Impersonate')"
-            @click="emit('impersonate', { userId: activeSubjectId, resourceKey: context.catalogue.tables[0]?.key ?? 'users' })"
-          />
-          <UButton
-            v-if="capabilities.policies.edit && canGrantActiveSubject && activeSubjectId"
-            size="xs"
-            variant="soft"
-            color="primary"
-            icon="i-lucide-plus"
-            :label="text('例外授权', 'Exception')"
-            @click="emit('openException', { subjectType: currentSubjectType, subjectId: activeSubjectId })"
-          />
-        </div>
-      </div>
-
-      <!-- Member 3-Source Provenance Breakdown -->
-      <div
-        v-if="activeDetail && activeTab === 'member'"
-        class="grid shrink-0 grid-cols-1 divide-y divide-default border-b border-default bg-muted/15 md:grid-cols-3 md:divide-x md:divide-y-0"
-      >
-        <!-- Source 1: Roles -->
-        <div class="flex min-w-0 flex-col gap-1.5 px-3.5 py-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-highlighted hover:text-primary"
-              @click="memberPolicyFilter = memberPolicyFilter === 'role' ? 'all' : 'role'"
-            >
-              <UIcon name="i-lucide-shield" class="size-3.5 text-primary" />
-              <span>{{ text('来自角色', 'From roles') }}</span>
-              <UBadge
-                :label="String(memberSourceCounts.role)"
-                :color="memberPolicyFilter === 'role' ? 'primary' : 'neutral'"
-                variant="subtle"
-                size="xs"
-                class="tabular-nums"
-              />
-            </button>
-            <USelectMenu
-              v-if="canGrantActiveSubject && addRoleSelectItems.length"
-              v-model="selectedAddRoleId"
-              v-model:search-term="addRoleSearch"
-              :items="addRoleSelectItems"
-              :loading="loadingAddRoles"
-              ignore-filter
-              value-key="value"
-              size="xs"
-              icon="i-lucide-plus"
-              class="w-28 shrink-0"
-              :placeholder="text('添加角色', 'Add role')"
-              @update:model-value="onPickAddRole"
-            />
-          </div>
-          <div class="flex flex-wrap items-center gap-1">
-            <div
-              v-for="role in (activeDetail.directRoles ?? [])"
-              :key="role.roleId"
-              class="inline-flex items-center gap-1 rounded border border-primary/30 bg-default px-1.5 py-0.5 text-xs"
-            >
-              <button
-                type="button"
-                class="inline-flex cursor-pointer items-center gap-1 font-medium text-highlighted hover:text-primary"
-                :title="text('跳转修改该角色权限', 'Edit role permissions')"
-                @click="jumpToRole(role.roleId)"
-              >
-                <span>{{ role.roleName }}</span>
-                <UIcon name="i-lucide-arrow-up-right" class="size-3 text-dimmed" />
-              </button>
-              <button
-                v-if="canGrantActiveSubject && context.assignableRoles.includes(role.roleId)"
-                type="button"
-                class="inline-flex cursor-pointer items-center text-muted hover:text-error"
-                :disabled="busy"
-                :aria-label="text(`移除角色 ${role.roleName}`, `Remove ${role.roleName}`)"
-                @click="activeSubjectId && emit('toggleUserRole', { userId: activeSubjectId, roleId: role.roleId, checked: false })"
-              >
-                <UIcon name="i-lucide-x" class="size-3" />
-              </button>
-            </div>
-            <span
-              v-if="!activeDetail.directRoles?.length"
-              class="text-[11px] text-dimmed"
-            >
-              {{ text('未分配直绑角色', 'No direct roles') }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Source 2: Department & Inherited Dept Roles -->
-        <div class="flex min-w-0 flex-col gap-1.5 px-3.5 py-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-highlighted hover:text-info"
-              @click="memberPolicyFilter = memberPolicyFilter === 'department' ? 'all' : 'department'"
-            >
-              <UIcon name="i-lucide-building-2" class="size-3.5 text-info" />
-              <span>{{ text('来自部门', 'From dept') }}</span>
-              <UBadge
-                :label="String(memberSourceCounts.department)"
-                :color="memberPolicyFilter === 'department' ? 'info' : 'neutral'"
-                variant="subtle"
-                size="xs"
-                class="tabular-nums"
-              />
-            </button>
-          </div>
-          <div class="flex flex-wrap items-center gap-1">
-            <UButton
-              v-if="activeDetail.user?.departmentId"
-              size="xs"
-              color="info"
-              variant="outline"
-              icon="i-lucide-building-2"
-              trailing-icon="i-lucide-arrow-up-right"
-              :label="activeDetail.user.department || activeDetail.user.breadcrumb"
-              @click="jumpToDepartment(activeDetail.user.departmentId)"
-            />
-            <UButton
-              v-for="ir in (activeDetail.inheritedRoles ?? [])"
-              :key="`${ir.sourceDeptId}-${ir.roleId}`"
-              size="xs"
-              color="info"
-              variant="subtle"
-              icon="i-lucide-shield"
-              trailing-icon="i-lucide-arrow-up-right"
-              :label="`${ir.sourceDeptName} → ${ir.roleName}`"
-              @click="jumpToDepartment(ir.sourceDeptId)"
-            />
-            <span
-              v-if="!activeDetail.user?.departmentId && !activeDetail.inheritedRoles?.length"
-              class="text-[11px] text-dimmed"
-            >
-              {{ text('无所属部门继承', 'No department inheritance') }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Source 3: Direct Member Policies -->
-        <div class="flex min-w-0 flex-col gap-1.5 px-3.5 py-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-highlighted hover:text-success"
-              @click="memberPolicyFilter = memberPolicyFilter === 'direct' ? 'all' : 'direct'"
-            >
-              <UIcon name="i-lucide-user-check" class="size-3.5 text-success" />
-              <span>{{ text('成员直授', 'Direct grants') }}</span>
-              <UBadge
-                :label="String(memberSourceCounts.direct)"
-                :color="memberPolicyFilter === 'direct' ? 'success' : 'neutral'"
-                variant="subtle"
-                size="xs"
-                class="tabular-nums"
-              />
-            </button>
-            <UButton
-              v-if="capabilities.policies.edit && canGrantActiveSubject && activeSubjectId"
-              size="xs"
-              variant="ghost"
-              color="primary"
-              icon="i-lucide-plus"
-              :label="text('例外规则', 'Exception')"
-              @click="emit('openException', { subjectType: currentSubjectType, subjectId: activeSubjectId })"
-            />
-          </div>
-          <p class="text-[11px] leading-4 text-muted">
-            {{ text('下方勾选仅作用于当前成员；角色或部门标签可点击直达修改源。', 'Check policies below for member-only overrides; click source tags to edit roles/depts.') }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Department Role Strip -->
-      <div
-        v-else-if="activeDetail && activeTab === 'department'"
-        class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-default bg-muted/15 px-4 py-2"
-      >
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-medium text-muted">
-            {{ text('部门共享角色', 'Dept roles') }}:
-          </span>
-          <div
-            v-for="role in (activeDetail.directRoles ?? [])"
-            :key="role.roleId"
-            class="inline-flex items-center gap-1.5 rounded-md border border-primary/35 bg-default px-2 py-0.5 text-xs"
-          >
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center gap-1 font-medium text-highlighted hover:text-primary"
-              @click="jumpToRole(role.roleId)"
-            >
-              <span>{{ role.roleName }}</span>
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 text-dimmed" />
-            </button>
-            <span class="text-default">|</span>
-            <span class="text-[11px] text-muted">{{ text('含子部门', 'Sub') }}</span>
-            <USwitch
-              :model-value="Boolean(role.includeChildren)"
-              size="xs"
-              :disabled="!canGrantActiveSubject || busy"
-              @update:model-value="val => toggleDepartmentRoleSubtree(role.roleId, Boolean(val))"
-            />
-            <button
-              v-if="canGrantActiveSubject && context.assignableRoles.includes(role.roleId)"
-              type="button"
-              class="inline-flex cursor-pointer items-center text-muted hover:text-error"
-              :disabled="busy"
-              @click="removeDepartmentRole(role.roleId)"
-            >
-              <UIcon name="i-lucide-x" class="size-3" />
-            </button>
-          </div>
-          <UButton
-            v-for="ir in (activeDetail.inheritedRoles ?? [])"
-            :key="`${ir.sourceDeptId}-${ir.roleId}`"
-            size="xs"
-            color="info"
-            variant="subtle"
-            icon="i-lucide-building-2"
-            trailing-icon="i-lucide-arrow-up-right"
-            :label="`${ir.roleName} · ${ir.sourceDeptName}${ir.viaAncestor ? ` (${text('上级', 'Parent')})` : ''}`"
-            @click="jumpToDepartment(ir.sourceDeptId)"
-          />
-          <span
-            v-if="!activeDetail.directRoles?.length && !activeDetail.inheritedRoles?.length"
-            class="text-[11px] text-dimmed"
-          >
-            {{ text('暂未分配角色', 'No roles') }}
+          <span class="truncate text-sm font-semibold text-highlighted">
+            {{ activeTargetLabel || text('请选择授权对象', 'Select a subject') }}
           </span>
         </div>
-
-        <USelectMenu
-          v-if="canGrantActiveSubject && addRoleSelectItems.length"
-          v-model="selectedAddRoleId"
-          v-model:search-term="addRoleSearch"
-          :items="addRoleSelectItems"
-          :loading="loadingAddRoles"
-          ignore-filter
-          value-key="value"
-          size="xs"
-          icon="i-lucide-plus"
-          class="w-36 shrink-0"
-          :placeholder="text('添加角色...', 'Add role...')"
-          @update:model-value="onPickAddRole"
-        />
       </div>
-    </DefineWorkspaceHeader>
+    </DefineCompactSubjectBar>
 
     <DefinePoliciesPane>
       <div
@@ -1497,194 +1254,354 @@ watch(activeSubjectId, () => {
           />
         </div>
 
-        <template v-else-if="activeDetail">
-          <div
-            v-if="activeTab !== 'role'"
-            class="flex shrink-0 flex-wrap items-center gap-1 border-b border-default bg-default px-3 py-1.5"
-          >
-            <UButton
-              v-for="opt in activeFilterTabs"
-              :key="opt.value"
-              size="xs"
-              :color="activePolicyFilterVal === opt.value ? 'primary' : 'neutral'"
-              :variant="activePolicyFilterVal === opt.value ? 'soft' : 'ghost'"
-              :label="`${opt.label} (${opt.count})`"
-              class="tabular-nums"
-              @click="activePolicyFilterVal = opt.value"
-            />
-          </div>
-
-          <ProResourceList
-            ref="policyListRef"
-            :title="text('授权策略', 'Access policies')"
-            :source="policyListSource"
-            :settings-key="`access-subject-policies:${activeTab}`"
-            :search-fields="['name', 'code', 'description']"
-            :field-labels="policyFieldLabels"
-            :filter-choices="policyFilterChoices"
-            :selectable="false"
-            :default-page-size="15"
-            :page-size-options="[10, 15, 30]"
-            hide-search
-            icon-only-controls
-            compact-pagination
-            :empty-title="text('暂无匹配的权限策略', 'No matching policies')"
-            :empty-description="text('可调整右上角筛选条件查看全部策略', 'Adjust filters above to view policies')"
-            fill
-          >
-            <template #title>
-              <span class="shrink-0 text-xs font-semibold text-highlighted">
+        <ProResourceList
+          v-else-if="activeDetail"
+          ref="policyListRef"
+          :title="text('授权策略', 'Access policies')"
+          :source="policyListSource"
+          :settings-key="`access-subject-policies:${activeTab}`"
+          :search-fields="['name', 'code', 'description']"
+          :field-labels="policyFieldLabels"
+          :filter-choices="policyFilterChoices"
+          :selectable="false"
+          :default-page-size="15"
+          :page-size-options="[10, 15, 30]"
+          hide-search
+          icon-only-controls
+          compact-pagination
+          :empty-title="text('暂无匹配的权限策略', 'No matching policies')"
+          :empty-description="text('可调整右上角筛选条件查看全部策略', 'Adjust filters above to view policies')"
+          fill
+        >
+          <template #title>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-sm font-semibold text-highlighted">
                 {{ text('授权策略', 'Access policies') }}
               </span>
-            </template>
-
-            <template #toolbar-actions>
-              <UButton
-                v-if="capabilities.policies.edit && canGrantActiveSubject && activeSubjectId"
-                size="xs"
-                variant="ghost"
-                color="primary"
-                square
-                icon="i-lucide-plus"
-                :title="text('新增例外授权', 'Add exception')"
-                :aria-label="text('新增例外授权', 'Add exception')"
-                @click="emit('openException', { subjectType: currentSubjectType, subjectId: activeSubjectId })"
-              />
-            </template>
-
-            <template #card="{ item }">
-              <div
-                :class="[
-                  cardBaseClass,
-                  canGrantActiveSubject && !busy && activeSubjectId && 'cursor-pointer',
-                  item.bindingStatus === 'direct'
-                    ? cardSelectedClass
-                    : item.bindingStatus === 'inherited'
-                      ? cardInheritedClass
-                      : cardIdleClass,
-                  selectedPreviewPolicyId === item.id && 'ring-1 ring-primary/50'
-                ]"
-                @click="onTogglePolicyCard(item)"
-                @mouseenter="item.bindingStatus !== 'unbound' && (hoveredPolicyId = item.id)"
-                @mouseleave="hoveredPolicyId === item.id && (hoveredPolicyId = null)"
+              <UTooltip
+                v-if="!canGrantActiveSubject"
+                :text="text('无该对象授权委派权（只读）', 'Read-only (outside delegation scope)')"
               >
-                <div class="flex min-h-6.5 items-center justify-between gap-2.5">
-                  <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                <UIcon name="i-lucide-lock" class="size-3.5 shrink-0 text-dimmed" />
+              </UTooltip>
+            </div>
+          </template>
+
+          <template #toolbar-actions>
+            <UPopover
+              v-if="activeTab !== 'role' && activeDetail"
+              :content="{ align: 'end', sideOffset: 6 }"
+            >
+              <UButton
+                size="xs"
+                :variant="assignedRoleTotal > 0 ? 'soft' : 'ghost'"
+                :color="assignedRoleTotal > 0 ? 'primary' : 'neutral'"
+                icon="i-lucide-shield"
+                :label="assignedRoleTotal > 0 ? text(`角色 ${assignedRoleTotal}`, `Roles ${assignedRoleTotal}`) : text('分配角色', 'Roles')"
+              />
+              <template #content>
+                <div class="w-80 space-y-3 p-3 text-xs">
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold text-highlighted">
+                        {{ activeTab === 'department' ? text('部门共享角色', 'Department shared roles') : text('成员直绑角色', 'Member roles') }}
+                      </span>
+                      <USelectMenu
+                        v-if="canGrantActiveSubject && addRoleSelectItems.length"
+                        v-model="selectedAddRoleId"
+                        v-model:search-term="addRoleSearch"
+                        :items="addRoleSelectItems"
+                        :loading="loadingAddRoles"
+                        ignore-filter
+                        value-key="value"
+                        size="xs"
+                        icon="i-lucide-plus"
+                        class="w-32 shrink-0"
+                        :placeholder="text('添加角色...', 'Add role...')"
+                        @update:model-value="onPickAddRole"
+                      />
+                    </div>
+
+                    <div
+                      v-if="activeDetail.directRoles?.length"
+                      class="space-y-1.5"
+                    >
+                      <div
+                        v-for="role in activeDetail.directRoles"
+                        :key="role.roleId"
+                        class="flex items-center justify-between gap-1.5 rounded-md border border-default bg-default px-2 py-1"
+                      >
+                        <div class="inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium text-highlighted">
+                          <UIcon name="i-lucide-shield" class="size-3.5 shrink-0 text-primary" />
+                          <span class="truncate">{{ role.roleName }}</span>
+                        </div>
+
+                        <div class="flex shrink-0 items-center gap-1">
+                          <UTooltip
+                            v-if="activeTab === 'department'"
+                            :text="role.includeChildren ? text('已下发全部子部门，点击切换为仅本部门', 'Applied to sub-departments; click to toggle') : text('仅限本部门共享，点击下发子部门', 'Department only; click to cascade')"
+                          >
+                            <button
+                              type="button"
+                              :disabled="!canGrantActiveSubject || busy"
+                              class="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                              :class="role.includeChildren ? 'bg-primary/10 text-primary hover:bg-primary/15' : 'text-muted hover:bg-muted/60 hover:text-highlighted'"
+                              @click="toggleDepartmentRoleSubtree(role.roleId, !role.includeChildren)"
+                            >
+                              <UIcon
+                                :name="role.includeChildren ? 'i-lucide-git-branch' : 'i-lucide-minus'"
+                                class="size-3 shrink-0"
+                              />
+                              <span>{{ role.includeChildren ? text('含子部门', 'Sub-depts') : text('仅本部门', 'Dept only') }}</span>
+                            </button>
+                          </UTooltip>
+                          <button
+                            v-if="canGrantActiveSubject && context.assignableRoles.includes(role.roleId)"
+                            type="button"
+                            class="inline-flex size-5 cursor-pointer items-center justify-center rounded text-dimmed hover:bg-error/10 hover:text-error"
+                            :disabled="busy"
+                            :aria-label="text(`移除角色 ${role.roleName}`, `Remove ${role.roleName}`)"
+                            @click="activeTab === 'member'
+                              ? (activeSubjectId && emit('toggleUserRole', { userId: activeSubjectId, roleId: role.roleId, checked: false }))
+                              : removeDepartmentRole(role.roleId)"
+                          >
+                            <UIcon name="i-lucide-x" class="size-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <p
+                      v-else
+                      class="text-[11px] text-dimmed"
+                    >
+                      {{ activeTab === 'department' ? text('暂未分配共享角色', 'No shared roles') : text('暂未分配直绑角色', 'No direct roles') }}
+                    </p>
+                  </div>
+
+                  <div
+                    v-if="activeDetail.inheritedRoles?.length"
+                    class="space-y-1.5 border-t border-default pt-2.5"
+                  >
+                    <div class="font-semibold text-muted">
+                      {{ activeTab === 'department' ? text('上级继承角色', 'Inherited from parent dept') : text('部门继承角色', 'Inherited via department') }}
+                    </div>
+                    <div class="space-y-1">
+                      <div
+                        v-for="ir in activeDetail.inheritedRoles"
+                        :key="`${ir.sourceDeptId}-${ir.roleId}`"
+                        class="flex items-center justify-between gap-1.5 rounded-md border border-dashed border-default bg-muted/20 px-2 py-1"
+                      >
+                        <div class="inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium text-highlighted">
+                          <UIcon name="i-lucide-shield" class="size-3.5 shrink-0 text-muted" />
+                          <span class="truncate">{{ ir.roleName }}</span>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-[11px] text-toned">
+                          <UIcon name="i-lucide-building-2" class="size-3 shrink-0 text-info" />
+                          <span>{{ ir.sourceDeptName }}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="activeTab === 'member' && memberDeptInfo"
+                    class="space-y-1.5 border-t border-default pt-2.5"
+                  >
+                    <div class="font-semibold text-muted">
+                      {{ text('所属部门', 'Department') }}
+                    </div>
+                    <div class="flex w-full items-center gap-2 rounded-md border border-default bg-muted/20 px-2.5 py-1.5 text-left">
+                      <UIcon name="i-lucide-building-2" class="size-4 shrink-0 text-info" />
+                      <div class="min-w-0">
+                        <div class="truncate font-medium text-highlighted">
+                          {{ memberDeptInfo.name }}
+                        </div>
+                        <div
+                          v-if="memberDeptInfo.breadcrumb && memberDeptInfo.breadcrumb !== memberDeptInfo.name"
+                          class="truncate text-[11px] text-dimmed"
+                        >
+                          {{ memberDeptInfo.breadcrumb }}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </UPopover>
+
+            <UTooltip
+              v-if="(capabilities.policies.create || capabilities.policies.edit) && canGrantActiveSubject && activeSubjectId"
+              :text="text('新建专属策略并自动授权给当前对象', 'Create a policy and assign to this subject')"
+            >
+              <UButton
+                size="xs"
+                variant="soft"
+                color="primary"
+                icon="i-lucide-plus"
+                :label="text('新建策略', 'New policy')"
+                @click="emit('createPolicyForSubject', { subjectType: currentSubjectType, subjectId: activeSubjectId, includeChildren: currentSubjectType === 'department' })"
+              />
+            </UTooltip>
+          </template>
+
+          <template #card="{ item }">
+            <div
+              :class="[
+                cardBaseClass,
+                canGrantActiveSubject && !busy && activeSubjectId && 'cursor-pointer',
+                item.bindingStatus === 'direct'
+                  ? cardSelectedClass
+                  : item.bindingStatus === 'inherited'
+                    ? cardInheritedClass
+                    : cardIdleClass,
+                selectedPreviewPolicyId === item.id && 'ring-1 ring-primary/50'
+              ]"
+              @click="onTogglePolicyCard(item)"
+              @mouseenter="item.bindingStatus !== 'unbound' && (hoveredPolicyId = item.id)"
+              @mouseleave="hoveredPolicyId === item.id && (hoveredPolicyId = null)"
+            >
+              <div class="flex min-h-6.5 items-center justify-between gap-2.5">
+                <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                  <UTooltip
+                    :text="
+                      item.bindingStatus === 'direct'
+                        ? text('已直接绑定，点击取消直授', 'Directly bound; click to unbind')
+                        : item.bindingStatus === 'inherited'
+                          ? text('已通过关联角色或上级部门间接生效，点击可追加直授', 'Effective via role or ancestor department; click to also bind directly')
+                          : text('未绑定，点击直接授权', 'Not bound; click to bind directly')
+                    "
+                  >
                     <UIcon
-                      :name="item.bindingStatus === 'direct' ? 'i-lucide-check-circle-2' : item.bindingStatus === 'inherited' ? 'i-lucide-shield-check' : 'i-lucide-circle'"
+                      :name="item.bindingStatus === 'unbound' ? 'i-lucide-circle' : 'i-lucide-check-circle-2'"
                       class="size-4 shrink-0 transition-colors duration-200 ease-out"
-                      :class="item.bindingStatus === 'direct' ? 'text-primary' : item.bindingStatus === 'inherited' ? 'text-info' : 'text-dimmed group-hover:text-muted'"
+                      :class="item.bindingStatus === 'direct' ? 'text-primary' : item.bindingStatus === 'inherited' ? 'text-muted/65' : 'text-dimmed group-hover:text-muted'"
                     />
-                    <span
-                      v-if="item.bindingStatus !== 'unbound'"
-                      class="size-1.5 shrink-0 rounded-full"
-                      :class="accessPolicyDotClass(item.id)"
-                    />
-                    <span class="truncate text-xs font-medium text-highlighted transition-colors duration-200 ease-out">{{ item.name }}</span>
+                  </UTooltip>
+                  <span
+                    v-if="item.bindingStatus !== 'unbound'"
+                    class="size-1.5 shrink-0 rounded-full"
+                    :class="accessPolicyDotClass(item.id)"
+                  />
+                  <span
+                    class="truncate text-xs transition-colors duration-200 ease-out"
+                    :class="item.bindingStatus === 'direct'
+                      ? 'font-semibold text-highlighted'
+                      : item.bindingStatus === 'inherited'
+                        ? 'font-medium text-highlighted'
+                        : 'font-normal text-toned'"
+                  >{{ item.name }}</span>
+                  <UBadge
+                    v-if="!item.enabled"
+                    :label="text('停用', 'Off')"
+                    color="neutral"
+                    variant="subtle"
+                    size="xs"
+                  />
+                </div>
+
+                <div
+                  v-if="item.summaryTags.length || capabilities.preview.view || capabilities.policies.edit"
+                  class="relative flex h-6 min-w-13 shrink-0 items-center justify-end"
+                  @click.stop
+                >
+                  <div
+                    v-if="item.summaryTags.length"
+                    class="hidden items-center gap-1 transition-opacity duration-150 ease-out sm:flex"
+                    :class="(capabilities.preview.view || capabilities.policies.edit) && 'group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0'"
+                  >
                     <UBadge
-                      v-if="!item.enabled"
-                      :label="text('停用', 'Off')"
-                      color="neutral"
+                      v-for="tag in item.summaryTags"
+                      :key="tag.label"
+                      :label="tag.label"
+                      :color="tag.color"
                       variant="subtle"
                       size="xs"
                     />
                   </div>
 
                   <div
-                    class="flex h-6 shrink-0 items-center gap-1.5"
-                    @click.stop
+                    v-if="capabilities.preview.view || capabilities.policies.edit"
+                    class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                   >
-                    <div
-                      v-if="activeTab === 'department' && item.entry?.directBinding"
-                      class="flex items-center gap-1 rounded-md border border-default bg-default px-1.5 py-0.5 transition-colors duration-200 ease-out"
-                    >
-                      <span class="text-[11px] text-muted">{{ text('含子部门', 'Sub') }}</span>
-                      <USwitch
-                        :model-value="Boolean(item.entry.directBinding.includeChildren)"
-                        size="xs"
-                        :disabled="!canGrantActiveSubject || busy"
-                        @update:model-value="val => emit('setDepartmentPolicyIncludeChildren', { binding: item.entry!.directBinding!, includeChildren: Boolean(val) })"
-                      />
-                    </div>
-
-                    <div
-                      v-if="item.summaryTags.length || capabilities.preview.view || capabilities.policies.edit"
-                      class="relative flex h-6 min-w-13 items-center justify-end"
-                    >
-                      <div
-                        v-if="item.summaryTags.length"
-                        class="hidden items-center gap-1 transition-opacity duration-150 ease-out sm:flex"
-                        :class="(capabilities.preview.view || capabilities.policies.edit) && 'group-hover:pointer-events-none group-hover:opacity-0 group-focus-within:pointer-events-none group-focus-within:opacity-0'"
-                      >
-                        <UBadge
-                          v-for="tag in item.summaryTags"
-                          :key="tag.label"
-                          :label="tag.label"
-                          :color="tag.color"
-                          variant="subtle"
-                          size="xs"
-                        />
-                      </div>
-
-                      <div
-                        v-if="capabilities.preview.view || capabilities.policies.edit"
-                        class="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
-                      >
-                        <UButton
-                          v-if="capabilities.preview.view"
-                          size="xs"
-                          variant="ghost"
-                          color="neutral"
-                          square
-                          icon="i-lucide-scan-eye"
-                          :title="text('预览策略内容', 'Preview policy')"
-                          :aria-label="text('预览策略内容', 'Preview policy')"
-                          @click="emit('previewPolicy', item.policy)"
-                        />
-                        <UButton
-                          v-if="capabilities.policies.edit"
-                          size="xs"
-                          variant="ghost"
-                          color="neutral"
-                          square
-                          icon="i-lucide-sliders-horizontal"
-                          :title="text('编辑策略内容', 'Edit policy')"
-                          :aria-label="text('编辑策略内容', 'Edit policy')"
-                          @click="emit('editPolicy', item.policy)"
-                        />
-                      </div>
-                    </div>
+                    <UButton
+                      v-if="capabilities.preview.view"
+                      size="xs"
+                      variant="ghost"
+                      color="neutral"
+                      square
+                      icon="i-lucide-scan-eye"
+                      :title="text('预览策略内容', 'Preview policy')"
+                      :aria-label="text('预览策略内容', 'Preview policy')"
+                      @click="emit('previewPolicy', item.policy)"
+                    />
+                    <UButton
+                      v-if="capabilities.policies.edit"
+                      size="xs"
+                      variant="ghost"
+                      color="neutral"
+                      square
+                      icon="i-lucide-sliders-horizontal"
+                      :title="text('编辑策略内容', 'Edit policy')"
+                      :aria-label="text('编辑策略内容', 'Edit policy')"
+                      @click="emit('editPolicy', item.policy)"
+                    />
                   </div>
                 </div>
-
-                <div
-                  v-if="activeTab !== 'role' && item.entry && (item.entry.directBinding || (item.entry.viaUserRoles?.length ?? 0) + (item.entry.viaDeptRoles?.length ?? 0) + (item.entry.viaDeptDirect?.length ?? 0) + (item.entry.viaRoles?.length ?? 0) + (item.entry.viaAncestors?.length ?? 0) > 0)"
-                  class="flex flex-wrap items-center gap-1 ps-6.5 pt-1.5"
-                  @click.stop
-                >
-                  <UBadge
-                    v-if="item.entry.directBinding"
-                    :label="activeTab === 'member' ? text('成员直授', 'Member direct') : text('部门直授', 'Dept direct')"
-                    color="success"
-                    variant="subtle"
-                    size="xs"
-                    icon="i-lucide-user-check"
-                  />
-                  <UButton
-                    v-for="btn in provenanceButtons(item.entry)"
-                    :key="btn.key"
-                    size="xs"
-                    :color="btn.color"
-                    :variant="btn.variant"
-                    :icon="btn.icon"
-                    :label="btn.label"
-                    @click="btn.click()"
-                  />
-                </div>
               </div>
-            </template>
-          </ProResourceList>
-        </template>
+
+              <div
+                v-if="activeTab !== 'role' && item.entry && (item.entry.directBinding || (item.entry.viaUserRoles?.length ?? 0) + (item.entry.viaDeptRoles?.length ?? 0) + (item.entry.viaDeptDirect?.length ?? 0) + (item.entry.viaRoles?.length ?? 0) + (item.entry.viaAncestors?.length ?? 0) > 0)"
+                class="mt-1.5 flex flex-wrap items-center justify-between gap-2 ps-6.5"
+                @click.stop
+              >
+                <div class="flex min-w-0 flex-wrap items-center gap-1">
+                  <span
+                    v-if="item.entry.directBinding"
+                    class="inline-flex h-5 items-center gap-1 rounded bg-primary/10 px-1.5 text-[11px] font-medium text-primary"
+                  >
+                    <UIcon name="i-lucide-check" class="size-3 shrink-0" />
+                    <span>{{ activeTab === 'member' ? text('成员直授', 'Member direct') : text('部门直授', 'Dept direct') }}</span>
+                  </span>
+                  <span
+                    v-for="tag in provenanceTags(item.entry)"
+                    :key="tag.key"
+                    class="inline-flex h-5 items-center gap-1 rounded bg-muted/75 px-1.5 text-[11px] font-medium text-toned"
+                  >
+                    <UIcon
+                      v-if="tag.icon"
+                      :name="tag.icon"
+                      class="size-3 shrink-0 text-muted"
+                    />
+                    <span>{{ tag.label }}</span>
+                  </span>
+                </div>
+
+                <UTooltip
+                  v-if="activeTab === 'department' && item.entry.directBinding"
+                  :text="item.entry.directBinding.includeChildren
+                    ? text('已下发全部子部门，点击切换为仅本部门', 'Applied to sub-departments; click to restrict')
+                    : text('仅作用于本部门，点击同步下发子部门', 'Current department only; click to cascade')"
+                >
+                  <button
+                    type="button"
+                    :disabled="!canGrantActiveSubject || busy"
+                    class="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    :class="item.entry.directBinding.includeChildren
+                      ? 'bg-primary/10 text-primary hover:bg-primary/15'
+                      : 'text-muted hover:bg-muted/70 hover:text-highlighted'"
+                    @click="emit('setDepartmentPolicyIncludeChildren', { binding: item.entry.directBinding, includeChildren: !item.entry.directBinding.includeChildren })"
+                  >
+                    <UIcon
+                      :name="item.entry.directBinding.includeChildren ? 'i-lucide-git-branch' : 'i-lucide-minus'"
+                      class="size-3 shrink-0"
+                    />
+                    <span>{{ item.entry.directBinding.includeChildren ? text('含子部门', 'Sub-depts') : text('仅本部门', 'Dept only') }}</span>
+                  </button>
+                </UTooltip>
+              </div>
+            </div>
+          </template>
+        </ProResourceList>
 
         <div
           v-else
@@ -1704,27 +1621,38 @@ watch(activeSubjectId, () => {
         :target-id="activeSubjectId"
         :refresh-key="grantVersion"
         :highlighted-policy-id="hoveredPolicyId"
+        :subject-detail="activeDetail"
         :context="context"
         :capabilities="capabilities"
         :action-label="actionLabel"
         :subject-name="subjectName"
         :fetch-preview="fetchPreview"
+        :show-title="!isCompact"
         flush
-        @impersonate="payload => emit('impersonate', payload)"
         @edit-policy="policy => emit('editPolicy', policy)"
       />
       <div
         v-else
-        class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden bg-default"
       >
-        <UIcon name="i-lucide-scan-eye" class="size-6 text-dimmed" />
-        <span>{{ text('选择左侧对象查看有效权限', 'Select a subject on the left to inspect permissions') }}</span>
+        <div
+          v-if="!isCompact"
+          class="flex h-11 shrink-0 items-center border-b border-default bg-default px-3"
+        >
+          <span class="truncate text-sm font-semibold text-highlighted">
+            {{ text('权限预览', 'Permission preview') }}
+          </span>
+        </div>
+        <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted">
+          <UIcon name="i-lucide-scan-eye" class="size-6 text-dimmed" />
+          <span>{{ text('选择左侧对象查看有效权限', 'Select a subject on the left to inspect permissions') }}</span>
+        </div>
       </div>
     </DefinePreviewPane>
 
     <template v-if="isCompact">
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-default">
-        <ReuseWorkspaceHeader />
+        <ReuseCompactSubjectBar />
         <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default bg-default px-4 py-1.5">
           <UTabs
             v-model="compactPane"
@@ -1760,9 +1688,9 @@ watch(activeSubjectId, () => {
 
     <USplitter
       v-else
-      id="access-grants-outer-split"
-      ref="outerSplitter"
-      :items="outerSplitItems"
+      id="access-grants-split"
+      ref="grantsSplitter"
+      :items="grantSplitItems"
       :disabled="!splitterActive"
       :hit-area-margins="{ fine: 12, coarse: 20 }"
       class="min-h-0 flex-1"
@@ -1775,7 +1703,7 @@ watch(activeSubjectId, () => {
         <span
           class="absolute inset-y-0 -start-2 w-4 cursor-col-resize"
           :title="text('拖拽调整宽度，双击恢复默认', 'Drag to resize. Double-click to reset.')"
-          @dblclick="resetOuterSplit"
+          @dblclick="resetGrantSplit"
         />
       </template>
 
@@ -1783,39 +1711,12 @@ watch(activeSubjectId, () => {
         <ReuseSubjectsPane />
       </template>
 
-      <template #workspace>
-        <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-default">
-          <ReuseWorkspaceHeader />
+      <template #policies>
+        <ReusePoliciesPane />
+      </template>
 
-          <USplitter
-            id="access-grants-body-split"
-            ref="bodySplitter"
-            :items="workspaceSplitItems"
-            :disabled="!splitterActive"
-            :hit-area-margins="{ fine: 12, coarse: 20 }"
-            class="min-h-0 flex-1"
-            :ui="{
-              panel: 'flex min-h-0 min-w-0 flex-col overflow-hidden',
-              handle: 'w-0 z-30 outline-none focus-visible:outline-none after:absolute after:inset-y-0 after:-start-px after:w-px after:bg-accented after:opacity-0 hover:after:opacity-100 data-[state=drag]:after:opacity-100'
-            }"
-          >
-            <template #resize-handle>
-              <span
-                class="absolute inset-y-0 -start-2 w-4 cursor-col-resize"
-                :title="text('拖拽调整宽度，双击恢复默认', 'Drag to resize. Double-click to reset.')"
-                @dblclick="resetBodySplit"
-              />
-            </template>
-
-            <template #policies>
-              <ReusePoliciesPane />
-            </template>
-
-            <template #preview>
-              <ReusePreviewPane />
-            </template>
-          </USplitter>
-        </div>
+      <template #preview>
+        <ReusePreviewPane />
       </template>
     </USplitter>
   </div>

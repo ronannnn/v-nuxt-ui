@@ -335,7 +335,7 @@ const ticketHistory = computed(() => {
               { value: 'low', label: text('常规', 'Low') }
             ]
           }"
-          surface-class="border-0 bg-default"
+          surface-class="border-0 bg-muted/20 dark:bg-muted/15"
           list-class="!grid-cols-1 !gap-0 !p-0 divide-y divide-default/70"
           :compact-pagination="true"
           :auto-select-first="true"

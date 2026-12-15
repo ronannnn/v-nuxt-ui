@@ -23,6 +23,8 @@ const {
   error,
   editorOpen,
   editing,
+  pendingAssignTarget,
+  pendingSubjectAccess,
   ruleEditorOpen,
   editingRule,
   bindingEditorOpen,
@@ -153,14 +155,16 @@ const isBindingReadonly = computed(() => editingBinding.value ? !capabilities.va
       @set-department-policy-include-children="p => a.setDepartmentPolicyIncludeChildren(p.binding, p.includeChildren)"
       @toggle-user-role="p => a.toggleUserDirectRole(p.userId, p.roleId, p.checked)"
       @set-department-roles="p => a.setDepartmentSharedRoles(p.departmentId, p.roles)"
+      @create-policy-for-subject="preset => a.openNewPolicyForSubject(preset)"
       @open-exception="preset => a.openExceptionBinding(preset)"
-      @impersonate="payload => a.impersonate(payload)"
     />
 
     <PolicyEditorSlideover
       v-model:open="editorOpen"
+      v-model:assign-target="pendingAssignTarget"
       v-model:draft="draft"
       :editing="editing"
+      :existing-subject-access="!editing && pendingAssignTarget ? pendingSubjectAccess : undefined"
       :context="context"
       :action-label="a.actionLabel"
       :can-save="!isEditorReadonly"
@@ -216,14 +220,14 @@ const isBindingReadonly = computed(() => editingBinding.value ? !capabilities.va
             <UInput v-model="roleDraft.name" class="w-full" />
           </UFormField>
           <UFormField :label="text('状态', 'Status')">
-            <div class="grid grid-cols-2 gap-1.5 rounded-md border border-default p-1">
+            <div class="grid grid-cols-2 gap-0.5 rounded-md border border-default bg-muted/20 p-0.5">
               <UButton
                 size="xs"
                 :color="roleDraft.status === 'active' ? 'success' : 'neutral'"
                 :variant="roleDraft.status === 'active' ? 'solid' : 'ghost'"
                 icon="i-lucide-check-circle-2"
                 :label="text('启用', 'Active')"
-                class="justify-center"
+                class="justify-center rounded-sm"
                 @click="roleDraft.status = 'active'"
               />
               <UButton
@@ -232,7 +236,7 @@ const isBindingReadonly = computed(() => editingBinding.value ? !capabilities.va
                 :variant="roleDraft.status === 'inactive' ? 'solid' : 'ghost'"
                 icon="i-lucide-ban"
                 :label="text('停用', 'Inactive')"
-                class="justify-center"
+                class="justify-center rounded-sm"
                 @click="roleDraft.status = 'inactive'"
               />
             </div>

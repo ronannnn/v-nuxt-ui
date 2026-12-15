@@ -4,7 +4,15 @@ import FilterValue from '#v/components/table/query/filter/FilterValue.vue'
 import { useTableAppearance } from '#v/composables/table/useTableAppearance'
 import type { FieldMetadata, Filter, QueryMetadata } from '#v/infra/contracts'
 import { filterAccessTree, highlightParts, toggleIdInList } from '../../composables/useAccessCatalogHelpers'
-import type { AccessCondition, AccessConditionValueExpr, AccessContext, AccessDepartment, AccessFieldSemantic } from '../../../shared/access'
+import {
+  conditionsToFilterState,
+  filterStateToConditions,
+  type AccessCondition,
+  type AccessConditionValueExpr,
+  type AccessContext,
+  type AccessDepartment,
+  type AccessFieldSemantic
+} from '../../../shared/access'
 
 type AccessTableField = AccessContext['catalogue']['tables'][number]['fields'][number]
 
@@ -187,20 +195,6 @@ const fieldLabels = computed<Record<string, string>>(() =>
   Object.fromEntries(props.fields.map(f => [f.key, f.label]))
 )
 
-function toFilterOp(op: AccessCondition['operator']): string {
-  if (op === 'like') return 'contains'
-  if (op === 'start_like') return 'starts_with'
-  if (op === 'end_like') return 'ends_with'
-  return op
-}
-
-function toAccessOp(op: string): AccessCondition['operator'] {
-  if (op === 'contains') return 'like'
-  if (op === 'starts_with') return 'start_like'
-  if (op === 'ends_with') return 'end_like'
-  return op as AccessCondition['operator']
-}
-
 function isCtxExpr(val: unknown): val is AccessConditionValueExpr {
   return typeof val === 'string' && val.startsWith('ctx.')
 }
@@ -218,116 +212,6 @@ function ctxValueOf(rule: Filter): AccessConditionValueExpr {
   return 'ctx.userId'
 }
 
-function conditionToFilter(c: AccessCondition): Filter {
-  const op = toFilterOp(c.operator)
-  if (op.startsWith('is_')) return { field: c.fieldKey, op: op as 'is_null' | 'is_not_null' }
-  if (c.valueSource === 'ctx') {
-    const expr = c.valueExpr ?? 'ctx.userId'
-    if (op === 'in' || op === 'not_in') return { field: c.fieldKey, op, value: [expr] } as Filter
-    return { field: c.fieldKey, op, value: expr } as Filter
-  }
-  const raw = c.valueLiteral ?? ''
-  if (op === 'in' || op === 'not_in') {
-    const parts = raw ? raw.split(',').map(v => v.trim()).filter(Boolean) : []
-    return { field: c.fieldKey, op, value: parts } as Filter
-  }
-  const field = props.fields.find(f => f.key === c.fieldKey)
-  if (field && numericTypes.has(field.type)) {
-    const num = raw.trim() ? Number(raw) : null
-    return { field: c.fieldKey, op, value: Number.isFinite(num) ? num : null } as Filter
-  }
-  return { field: c.fieldKey, op, value: raw } as Filter
-}
-
-function conditionsToState(list: AccessCondition[]): { filters: Filter[], logic: 'and' | 'or' } {
-  const enabled = list.filter(c => c.enabled)
-  if (!enabled.length) return { filters: [], logic: 'and' }
-  const groups = new Map<number, AccessCondition[]>()
-  for (const c of enabled) {
-    const g = groups.get(c.groupNo) ?? []
-    g.push(c)
-    groups.set(c.groupNo, g)
-  }
-  const sorted = [...groups.entries()].sort((a, b) => a[0] - b[0])
-  if (sorted.length === 1) {
-    const [, items] = sorted[0]!
-    return {
-      filters: items.map(conditionToFilter),
-      logic: items[0]?.joinType ?? 'and'
-    }
-  }
-  return {
-    filters: sorted.map(([, items]) => {
-      const jt = items[0]?.joinType ?? 'and'
-      const mapped = items.map(conditionToFilter)
-      return jt === 'or' ? { or: mapped } : { and: mapped }
-    }),
-    logic: 'or'
-  }
-}
-
-function filterLeafToCondition(rule: Filter, groupNo: number, joinType: 'and' | 'or'): AccessCondition | null {
-  if (!('field' in rule)) return null
-  const op = toAccessOp(rule.op)
-  if (op.startsWith('is_')) {
-    return {
-      groupNo,
-      joinType,
-      fieldKey: rule.field,
-      operator: op,
-      valueSource: 'literal',
-      valueLiteral: '',
-      enabled: true
-    }
-  }
-  if (isCtxValue(rule)) {
-    return {
-      groupNo,
-      joinType,
-      fieldKey: rule.field,
-      operator: op,
-      valueSource: 'ctx',
-      valueExpr: ctxValueOf(rule),
-      enabled: true
-    }
-  }
-  const literal = Array.isArray(rule.value)
-    ? rule.value.map(v => String(v)).join(',')
-    : rule.value == null
-      ? ''
-      : String(rule.value)
-  return {
-    groupNo,
-    joinType,
-    fieldKey: rule.field,
-    operator: op,
-    valueSource: 'literal',
-    valueLiteral: literal,
-    enabled: true
-  }
-}
-
-function stateToConditions(nextFilters: Filter[], nextLogic: 'and' | 'or'): AccessCondition[] {
-  const out: AccessCondition[] = []
-  let groupCursor = 1
-  const flatLeaves: AccessCondition[] = []
-  for (const item of nextFilters) {
-    if ('field' in item) {
-      const cond = filterLeafToCondition(item, 1, nextLogic)
-      if (cond) flatLeaves.push(cond)
-    } else if ('and' in item || 'or' in item) {
-      const subJoin: 'and' | 'or' = 'or' in item ? 'or' : 'and'
-      const subList = 'or' in item ? item.or : item.and
-      groupCursor += 1
-      for (const sub of subList) {
-        const cond = filterLeafToCondition(sub, groupCursor, subJoin)
-        if (cond) out.push(cond)
-      }
-    }
-  }
-  return [...flatLeaves, ...out]
-}
-
 const filters = shallowRef<Filter[]>([])
 const logic = ref<'and' | 'or'>('and')
 let internalUpdate = false
@@ -336,7 +220,7 @@ watch(
   () => model.value,
   (next) => {
     if (internalUpdate) return
-    const state = conditionsToState(next)
+    const state = conditionsToFilterState(next, props.fields)
     filters.value = state.filters
     logic.value = state.logic
   },
@@ -345,7 +229,7 @@ watch(
 
 function commitToModel(nextFilters: Filter[], nextLogic: 'and' | 'or') {
   internalUpdate = true
-  model.value = stateToConditions(nextFilters, nextLogic)
+  model.value = filterStateToConditions(nextFilters, nextLogic)
   nextTick(() => {
     internalUpdate = false
   })
