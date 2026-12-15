@@ -78,4 +78,4 @@ export default defineNuxtConfig({
 - **单层顶栏与防滚动抖动**：`<VPageToolbar>` 下方的表格、设置台与工作台统一采用 `flex min-h-0 flex-1 flex-col overflow-hidden` 贴边铺满；外层 `<main>` 始终 `overflow-hidden`，纵向滚动统一由页面内 `<VScrollArea class="min-h-0 flex-1" :enable-horizontal="false">` 承接。需要垂直居中的容器为 `viewport-class` 传入 `[&>div]:!flex [&>div]:min-h-full [&>div]:flex-col`。
 - **大型表单防溢出**：超过 15 个字段的单据优先使用顶部紧凑锚点 + 全宽输入网格（外层 `<VScrollArea :enable-horizontal="false">`），避免双层左栏挤占填写宽度。
 - **响应式 `<USplitter>` 与 `<KeepAlive>` 缓存**：Reka UI `<USplitter>` 会注入内联 `display: flex`，`hidden lg:flex` 必须挂在外层包装 `<div>` 上；同一多页签路由目录下同名页面（如 `index.vue`、`[id].vue`）须声明唯一 `defineOptions({ name })`。
-- **克制微交互与数值对齐**：动态数字与表格金额统一使用 `tabular-nums`；可点击卡片 Hover 仅用 `cursor-pointer`，悬停操作按钮使用 `transition-opacity duration-150 ease-out`；就地即时状态更新不弹 Toast，需要提示时统一采用 `bottom-right` 轻量语义浮层。
+- **克制微交互、同心圆角与图谱规范**：动态数字与表格金额统一使用 `tabular-nums`；可点击卡片 Hover 仅用 `cursor-pointer`，悬停操作按钮使用 `transition-opacity duration-150 ease-out`；带 `p-0.5` 边框的分段按钮组统一使用同心圆角（外 `rounded-md` 配内 `rounded-sm`）；全局状态变更统一在 `bottom-right` 发出轻量语义 Toast 确认，不叠加冗杂跨页签跳转箭头；定制交互图谱直接复用 `VFlowEditor`（关闭 `no-flow-node-border` 时按 `#node` 自定义卡片，`FlowEdge` 通过 `var(--ui-...)` 语义 CSS 变量着色）。
