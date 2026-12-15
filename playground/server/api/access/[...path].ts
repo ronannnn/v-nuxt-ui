@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  EDITABLE_POLICY_FIELDS,
   accessActor,
   accessBindings,
   accessCatalogue,
@@ -7,14 +8,17 @@ import {
   accessDepartments,
   accessPolicies,
   accessSubjectPreview,
+  accessTable,
   accessUsers,
   apiAllowed,
+  assertNoSelfLockout,
   authorizeWrite,
   columnAllowed,
   componentAllowed,
   currentMenuTree,
   departmentGrantAllowed,
   getSubjectAccessDetail,
+  isPolicyAdmin,
   nextAccessBindingId,
   nextAccessPolicyId,
   nextAccessPolicyRowRuleId,
@@ -34,28 +38,9 @@ import {
   tableAllowed,
   userGrantAllowed
 } from '../../utils/access'
-import { accessDecision, type AccessActor, type AccessPolicy, type AccessPolicyBinding, type AccessPolicyRowRule, type AccessPolicyRule } from '../../../shared/access'
+import { SYSTEM_READONLY_FIELDS, accessRowFilter, canDelegatePolicy, type AccessActor, type AccessPolicy, type AccessPolicyBinding, type AccessPolicyRowRule, type AccessPolicyRule } from '../../../shared/access'
 import { adminResources } from '../../../shared/resources'
-import { matchesFilter } from '../../../../src/runtime/infra/local'
-import { workspaceRows, workspaceSuccess, workspaceFailure, auditWorkspace, queryWorkspace } from '../../utils/workspace'
-
-function assertNoSelfLockout(actor: AccessActor, nextPolicies: AccessPolicy[], nextBindings: AccessPolicyBinding[]) {
-  if (!tableAllowed(actor, 'policies', 'edit') || !tableAllowed(actor, 'policies', 'view')) return
-  const policiesTable = accessCatalogue.tables.find(t => t.key === 'policies')!
-  const queryApi = accessCatalogue.apis.find(a => a.key === 'policies.query')!
-  const editApi = accessCatalogue.apis.find(a => a.key === 'policies.edit')!
-  const policiesMenu = accessCatalogue.menus.find(m => m.path === '/examples/manage/policies')!
-  const accessMenu = accessCatalogue.menus.find(m => m.key === 'access')!
-  const stillAllowed = accessDecision(nextPolicies, nextBindings, actor, 'table', policiesTable.id, 'view').allowed
-    && accessDecision(nextPolicies, nextBindings, actor, 'table', policiesTable.id, 'edit').allowed
-    && accessDecision(nextPolicies, nextBindings, actor, 'api', queryApi.id, 'invoke').allowed
-    && accessDecision(nextPolicies, nextBindings, actor, 'api', editApi.id, 'invoke').allowed
-    && accessDecision(nextPolicies, nextBindings, actor, 'menu', accessMenu.id, 'view').allowed
-    && accessDecision(nextPolicies, nextBindings, actor, 'menu', policiesMenu.id, 'view').allowed
-  if (!stillAllowed) {
-    workspaceFailure(403, 'permission.denied', '安全保护：不能停用、删除或解绑当前管理员赖以管理权限中心的策略')
-  }
-}
+import { matches, paginateAndSort, removeWhere, workspaceRows, workspaceSuccess, workspaceFailure, auditWorkspace, queryWorkspace } from '../../utils/workspace'
 
 const conditionSchema = z.object({
   groupNo: z.number().int().min(1),
@@ -161,10 +146,28 @@ function validatePolicyPack(input: z.infer<typeof policySchema>): { rules: Acces
         ? ['view', 'create', 'edit']
         : ['view', 'create', 'edit', 'delete', 'export', 'inspect_permissions']
       if (!actions.includes(rule.action)) workspaceFailure(422, 'validation.failed', '不支持的权限动作')
-      if (rule.resourceType === 'column' && !table!.fields.some(f => f.id === rule.resourceId)) workspaceFailure(422, 'validation.failed', '列不属于所选表')
+      if (rule.resourceType === 'table' && rule.action === 'inspect_permissions' && table!.key !== 'policies') {
+        workspaceFailure(422, 'validation.failed', '仅策略表支持 inspect_permissions 动作')
+      }
+      if (rule.resourceType === 'column') {
+        const col = table!.fields.find(f => f.id === rule.resourceId)
+        if (!col) workspaceFailure(422, 'validation.failed', '列不属于所选表')
+        if (['create', 'edit'].includes(rule.action) && SYSTEM_READONLY_FIELDS.has(col!.key)) {
+          workspaceFailure(422, 'validation.failed', '系统只读字段不支持新增或编辑权限')
+        }
+      }
     }
     return rule
   })
+
+  const dedupedRules: AccessPolicyRule[] = []
+  const seenRuleKeys = new Set<string>()
+  for (const r of rules) {
+    const dedupKey = `${r.resourceType}|${r.resourceId ?? ''}|${r.tableId ?? ''}|${r.action}|${r.effect}|${r.priority}|${r.enabled}`
+    if (seenRuleKeys.has(dedupKey)) continue
+    seenRuleKeys.add(dedupKey)
+    dedupedRules.push(r)
+  }
 
   const rowRules: AccessPolicyRowRule[] = input.rowRules.map((raw) => {
     const table = accessCatalogue.tables.find(t => t.id === raw.tableId)
@@ -172,39 +175,47 @@ function validatePolicyPack(input: z.infer<typeof policySchema>): { rules: Acces
     if (!['view', 'create', 'edit', 'delete'].includes(raw.action)) workspaceFailure(422, 'validation.failed', '不支持的行规则动作')
     if (!raw.conditions.some(c => c.enabled)) workspaceFailure(422, 'validation.failed', '行权限至少需要一条有效条件')
     for (const c of raw.conditions) {
-      if (!table!.fields.some(f => f.key === c.fieldKey)) workspaceFailure(422, 'validation.failed', '无效的行条件字段')
-      const field = table!.fields.find(f => f.key === c.fieldKey)!
-      if (['number', 'integer', 'unsigned', 'decimal'].includes(field.type) && c.valueSource === 'literal' && !c.operator.startsWith('is_')) {
-        const values = ['in', 'not_in'].includes(c.operator) ? (c.valueLiteral ?? '').split(',') : [c.valueLiteral ?? '']
-        if (values.some(v => !v.trim() || !Number.isFinite(Number(v)))) workspaceFailure(422, 'validation.failed', '数值列条件必须填写有效数字')
+      const field = table!.fields.find(f => f.key === c.fieldKey)
+      if (!field) workspaceFailure(422, 'validation.failed', '无效的行条件字段')
+      if (c.valueSource === 'ctx') {
+        if (!c.valueExpr) workspaceFailure(422, 'validation.failed', '动态上下文条件必须选择上下文变量')
+        if (['ctx.departmentTreeIds', 'ctx.managedDepartmentIds'].includes(c.valueExpr!) && !['in', 'not_in'].includes(c.operator)) {
+          workspaceFailure(422, 'validation.failed', '部门集合上下文变量仅支持包含(in)或不包含(not_in)操作符')
+        }
+      } else if (!c.operator.startsWith('is_')) {
+        if (!(c.valueLiteral ?? '').trim()) workspaceFailure(422, 'validation.failed', '行条件固定值不能为空')
+        if (['number', 'integer', 'unsigned', 'decimal'].includes(field!.type)) {
+          const values = ['in', 'not_in'].includes(c.operator) ? (c.valueLiteral ?? '').split(',') : [c.valueLiteral ?? '']
+          if (values.some(v => !v.trim() || !Number.isFinite(Number(v)))) workspaceFailure(422, 'validation.failed', '数值列条件必须填写有效数字')
+        }
       }
     }
     return { ...raw, id: raw.id ?? nextAccessPolicyRowRuleId() }
   })
 
-  return { rules, rowRules }
+  return { rules: dedupedRules, rowRules }
 }
 
 const requireInspect = (actor: AccessActor) =>
   requireAccess(tableAllowed(actor, 'policies', 'inspect_permissions') && apiAllowed(actor, 'policies.effective'), '需要 inspect_permissions 权限')
 
-function queryCataloguePage<T extends Record<string, any>>(rows: T[], body: any) {
-  const filtered = rows.filter(row => matchesFilter(row, body?.filter))
-  const number = Math.max(1, body?.page?.number ?? 1)
-  const size = Math.min(500, Math.max(1, body?.page?.size ?? 20))
-  const start = (number - 1) * size
-  const items = filtered.slice(start, start + size)
-  return workspaceSuccess({
-    items,
-    total: filtered.length,
-    pageInfo: { hasMore: start + items.length < filtered.length, size, number }
-  })
-}
-
-function removeWhere<T>(list: T[], predicate: (item: T) => boolean) {
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (predicate(list[i]!)) list.splice(i, 1)
+async function handleKeyPermissions(
+  event: any,
+  path: string,
+  prefix: string,
+  checker: (key: string) => boolean,
+  missingLabel: string
+) {
+  if (path === prefix && event.method === 'POST') {
+    const input = z.object({ keys: z.array(z.string().min(1)).min(1).max(200) }).parse(await readBody(event))
+    return workspaceSuccess({ permissions: Object.fromEntries(input.keys.map(key => [key, checker(key)])) })
   }
+  if (path.startsWith(`${prefix}/`) && event.method === 'GET') {
+    const key = decodeURIComponent(path.slice(prefix.length + 1))
+    if (!key) workspaceFailure(400, 'request.invalid', missingLabel)
+    return workspaceSuccess({ resource: key, allowed: checker(key) })
+  }
+  return null
 }
 
 export default defineEventHandler(async (event) => {
@@ -214,6 +225,7 @@ export default defineEventHandler(async (event) => {
     if (path === 'context' && event.method === 'GET') {
       const canReadUsers = tableAllowed(actor, 'users', 'view') && apiAllowed(actor, 'users.query')
       const canReadRoles = tableAllowed(actor, 'roles', 'view') && apiAllowed(actor, 'roles.query')
+      const canReadDepts = tableAllowed(actor, 'departments', 'view') && apiAllowed(actor, 'departments.query')
       const resolvedById = new Map(accessUsers().map(u => [u.id, u]))
       const userFields = ['id', 'version', 'nickname', 'username', 'status', 'departmentId']
       if (columnAllowed(actor, 'users', 'roles', 'view')) userFields.push('roles')
@@ -228,12 +240,15 @@ export default defineEventHandler(async (event) => {
       const roles = canReadRoles
         ? queryWorkspace('roles', scopedQuery(actor, 'roles', { fields: ['id', 'name', 'status'], page: { size: 500 } })).items
         : []
+      const deptScope = canReadDepts ? accessRowFilter(accessPolicies, accessBindings, actor, accessTable('departments'), 'view') : undefined
+      const departments = canReadDepts
+        ? accessDepartments().filter(d => !deptScope || matches(d, deptScope))
+        : []
       const policyPermission = resourceAccess(actor, 'policies')
-      const editablePolicyFields = ['code', 'name', 'enabled', 'description', 'rules', 'rowRules']
       const policyActions = {
         ...policyPermission.actions,
-        create: Boolean(policyPermission.actions.create && editablePolicyFields.every(field => policyPermission.columns[field]?.create)),
-        edit: Boolean(policyPermission.actions.edit && editablePolicyFields.every(field => policyPermission.columns[field]?.edit)),
+        create: Boolean(policyPermission.actions.create && EDITABLE_POLICY_FIELDS.every(field => policyPermission.columns[field]?.create)),
+        edit: Boolean(policyPermission.actions.edit && EDITABLE_POLICY_FIELDS.every(field => policyPermission.columns[field]?.edit)),
         delete: Boolean(policyPermission.actions.delete),
         export: Boolean(policyPermission.actions.export)
       }
@@ -246,6 +261,7 @@ export default defineEventHandler(async (event) => {
         || grantableDepartments.length > 0
         || workspaceRows('users').some(user => userGrantAllowed(actor, user.id))
       )
+      const canViewPolicies = Boolean(policyPermission.actions.view || canGrantAnySubject)
       const bindingsView = (canReadUsers && columnAllowed(actor, 'users', 'roles', 'view') && canReadRoles) || canGrantAnySubject
       const bindingsEdit = Boolean(
         policyActions.edit
@@ -268,10 +284,10 @@ export default defineEventHandler(async (event) => {
         catalogue: accessCatalogue,
         users,
         roles,
-        departments: accessDepartments(),
-        departmentRoles: accessDepartmentRoles,
-        policies: accessPolicies,
-        bindings: accessBindings,
+        departments,
+        departmentRoles: bindingsView ? accessDepartmentRoles : [],
+        policies: canViewPolicies ? accessPolicies : [],
+        bindings: bindingsView ? accessBindings : [],
         capabilities,
         canManage: policyActions.edit,
         policyActions,
@@ -283,46 +299,21 @@ export default defineEventHandler(async (event) => {
         canInspect: previewView
       })
     }
-    if (path === 'api-permissions' && event.method === 'POST') {
-      const input = z.object({ keys: z.array(z.string().min(1)).min(1).max(200) }).parse(await readBody(event))
-      const permissions = Object.fromEntries(input.keys.map(key => [key, apiAllowed(actor, key)]))
-      return workspaceSuccess({ permissions })
-    }
-    if (path.startsWith('api-permissions/') && event.method === 'GET') {
-      const key = decodeURIComponent(path.slice('api-permissions/'.length))
-      if (!key) workspaceFailure(400, 'request.invalid', 'Missing API permission key')
-      return workspaceSuccess({ resource: key, allowed: apiAllowed(actor, key) })
-    }
-    if (path === 'component-permissions' && event.method === 'POST') {
-      const input = z.object({ keys: z.array(z.string().min(1)).min(1).max(200) }).parse(await readBody(event))
-      const permissions = Object.fromEntries(input.keys.map(key => [key, componentAllowed(actor, key)]))
-      return workspaceSuccess({ permissions })
-    }
-    if (path.startsWith('component-permissions/') && event.method === 'GET') {
-      const key = decodeURIComponent(path.slice('component-permissions/'.length))
-      if (!key) workspaceFailure(400, 'request.invalid', 'Missing component permission key')
-      return workspaceSuccess({ resource: key, allowed: componentAllowed(actor, key) })
-    }
+    const keyPermRes = await handleKeyPermissions(event, path, 'api-permissions', key => apiAllowed(actor, key), 'Missing API permission key')
+      ?? await handleKeyPermissions(event, path, 'component-permissions', key => componentAllowed(actor, key), 'Missing component permission key')
+    if (keyPermRes) return keyPermRes
     if (path === 'role-permissions' && event.method === 'POST') {
       const input = z.object({ roleIds: z.array(z.number().int().positive()).max(200) }).parse(await readBody(event))
-      const permissions = Object.fromEntries(input.roleIds.map(id => [String(id), roleAssignmentAllowed(actor, id)]))
-      return workspaceSuccess({ permissions })
+      return workspaceSuccess({ permissions: Object.fromEntries(input.roleIds.map(id => [String(id), roleAssignmentAllowed(actor, id)])) })
     }
-    if (path === 'apis/query' && event.method === 'POST') {
-      requireAccess(tableAllowed(actor, 'policies', 'view') || apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
+    if ((path === 'apis/query' || path === 'components/query') && event.method === 'POST') {
+      requireAccess(tableAllowed(actor, 'policies', 'view') && apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
       const body = (await readBody(event)) ?? {}
-      return queryCataloguePage(
-        accessCatalogue.apis.map(api => ({ id: api.id, version: 1, key: api.key, method: api.method, pattern: api.pattern, enabled: true })),
-        body
-      )
-    }
-    if (path === 'components/query' && event.method === 'POST') {
-      requireAccess(tableAllowed(actor, 'policies', 'view') || apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
-      const body = (await readBody(event)) ?? {}
-      return queryCataloguePage(
-        accessCatalogue.components.map(comp => ({ id: comp.id, version: 1, key: comp.key, kind: comp.kind ?? 'button', label: comp.label, menuKey: comp.menuKey ?? null, enabled: true })),
-        body
-      )
+      const rows: Record<string, unknown>[] = path === 'apis/query'
+        ? accessCatalogue.apis.map(api => ({ id: api.id, version: 1, key: api.key, method: api.method, pattern: api.pattern, enabled: true }))
+        : accessCatalogue.components.map(comp => ({ id: comp.id, version: 1, key: comp.key, kind: comp.kind ?? 'button', label: comp.label, menuKey: comp.menuKey ?? null, enabled: true }))
+      const res = paginateAndSort(rows, { filter: body.filter, page: body.page?.number, pageSize: body.page?.size, maxPageSize: 500 })
+      return workspaceSuccess({ items: res.items, total: res.total, pageInfo: { hasMore: res.hasMore, size: res.pageSize, number: res.page } })
     }
     if (path === 'policies/inspect-subject' && event.method === 'POST') {
       requireInspect(actor)
@@ -348,6 +339,7 @@ export default defineEventHandler(async (event) => {
       return workspaceSuccess(currentMenuTree(actor))
     }
     if (path === 'menu-resources/tree' && event.method === 'GET') {
+      requireAccess(tableAllowed(actor, 'policies', 'view') && apiAllowed(actor, 'policies.query'), '需要策略管理查看权限')
       return workspaceSuccess(accessCatalogue.menuTree)
     }
     if (path === 'reset-demo' && event.method === 'POST') {
@@ -387,6 +379,17 @@ export default defineEventHandler(async (event) => {
         subjectType: z.enum(['role', 'department', 'user']),
         subjectId: z.number().int().positive()
       }).parse(await readBody(event))
+      const canManageView = tableAllowed(actor, 'policies', 'view') && apiAllowed(actor, 'policies.query')
+      const hasSubjectApi = apiAllowed(actor, 'grants.subject-access')
+      const canDelegate = subjectGrantAllowed(actor, input.subjectType, input.subjectId)
+      requireAccess(canManageView || hasSubjectApi || canDelegate, '无权查看该授权对象的权限详情')
+      if (input.subjectType === 'user' && !canManageView) {
+        requireAccess(tableAllowed(actor, 'users', 'view') && apiAllowed(actor, 'users.query'), '需要成员读取权限')
+        const targetUser = workspaceRows('users').find(u => u.id === input.subjectId)
+        if (!targetUser) workspaceFailure(404, 'resource.not_found', `用户 #${input.subjectId} 不存在`)
+        const userScope = accessRowFilter(accessPolicies, accessBindings, actor, accessTable('users'), 'view')
+        requireAccess(!userScope || matches(targetUser!, userScope), '该成员不在可见行范围内')
+      }
       return workspaceSuccess(getSubjectAccessDetail(input.subjectType, input.subjectId, actor))
     }
     if (path === 'preview' && event.method === 'POST') {
@@ -411,7 +414,7 @@ export default defineEventHandler(async (event) => {
       }
       const nextPolicies = accessPolicies.filter(p => !input.ids.includes(p.id))
       const nextBindings = accessBindings.filter(b => !input.ids.includes(b.policyId))
-      assertNoSelfLockout(actor, nextPolicies, nextBindings)
+      assertNoSelfLockout(actor, { policies: nextPolicies, bindings: nextBindings })
       removeWhere(accessPolicies, p => input.ids.includes(p.id))
       removeWhere(accessBindings, b => input.ids.includes(b.policyId))
       auditWorkspace('policy.batch-delete', 'policies')
@@ -438,7 +441,7 @@ export default defineEventHandler(async (event) => {
       }
       if (old) {
         const nextPolicies = accessPolicies.map(p => (p.id === saved.id ? saved : p))
-        assertNoSelfLockout(actor, nextPolicies, accessBindings)
+        assertNoSelfLockout(actor, { policies: nextPolicies })
         accessPolicies.splice(accessPolicies.indexOf(old), 1, saved)
       } else {
         accessPolicies.push(saved)
@@ -454,7 +457,7 @@ export default defineEventHandler(async (event) => {
       authorizeWrite(actor, 'policies', { id }, 'delete')
       const nextPolicies = accessPolicies.filter(p => p.id !== id)
       const nextBindings = accessBindings.filter(b => b.policyId !== id)
-      assertNoSelfLockout(actor, nextPolicies, nextBindings)
+      assertNoSelfLockout(actor, { policies: nextPolicies, bindings: nextBindings })
       accessPolicies.splice(index, 1)
       removeWhere(accessBindings, b => b.policyId === id)
       auditWorkspace('policy.delete', 'policies')
@@ -472,20 +475,32 @@ export default defineEventHandler(async (event) => {
         requireAccess(subjectGrantAllowed(actor, b!.subjectType, b!.subjectId), '无权解除该授权对象的策略绑定')
       }
       const nextBindings = accessBindings.filter(b => !input.ids.includes(b.id))
-      assertNoSelfLockout(actor, accessPolicies, nextBindings)
+      assertNoSelfLockout(actor, { bindings: nextBindings })
       removeWhere(accessBindings, b => input.ids.includes(b.id))
       auditWorkspace('policy-binding.batch-delete', 'policy-bindings')
       return workspaceSuccess()
     }
     if (path === 'bindings' && ['POST', 'PUT'].includes(event.method)) {
       const input = bindingSchema.parse(await readBody(event))
-      if (!accessPolicies.some(p => p.id === input.policyId)) workspaceFailure(422, 'validation.failed', '关联的策略包不存在')
+      const targetPolicy = accessPolicies.find(p => p.id === input.policyId)
+      if (!targetPolicy) workspaceFailure(422, 'validation.failed', '关联的策略包不存在')
       const subjectResource = input.subjectType === 'user' ? 'users' : input.subjectType === 'department' ? 'departments' : 'roles'
       if (!workspaceRows(subjectResource).some(s => s.id === input.subjectId)) workspaceFailure(422, 'validation.failed', '授权对象不存在')
-      requireAccess(subjectGrantAllowed(actor, input.subjectType, input.subjectId), '无权对该授权对象配置策略')
       const old = input.id ? accessBindings.find(b => b.id === input.id) : undefined
       if (event.method === 'PUT' && (!old || old.version !== input.version)) workspaceFailure(409, 'resource.version_conflict', '策略分配已更新，请刷新后重试')
       if (event.method === 'POST' && input.id) workspaceFailure(400, 'request.invalid', '新增策略分配不能携带 ID')
+      if (old) requireAccess(subjectGrantAllowed(actor, old.subjectType, old.subjectId), '无权修改原授权对象的策略绑定')
+      requireAccess(subjectGrantAllowed(actor, input.subjectType, input.subjectId), '无权对该授权对象配置策略')
+      const duplicate = accessBindings.find(b =>
+        b.policyId === input.policyId
+        && b.subjectType === input.subjectType
+        && b.subjectId === input.subjectId
+        && b.id !== old?.id
+      )
+      if (duplicate) workspaceFailure(409, 'resource.conflict', '该对象已绑定此策略，请直接编辑现有绑定')
+      if (!isPolicyAdmin(actor) && !canDelegatePolicy(accessPolicies, accessBindings, actor, targetPolicy!, accessDepartments(), workspaceRows('users'))) {
+        workspaceFailure(403, 'permission.denied', '委派授权不能授予超出本人现有权限范围的策略')
+      }
       const saved: AccessPolicyBinding = {
         id: old?.id ?? nextAccessBindingId(),
         version: (old?.version ?? 0) + 1,
@@ -498,7 +513,7 @@ export default defineEventHandler(async (event) => {
       }
       if (old) {
         const nextBindings = accessBindings.map(b => (b.id === saved.id ? saved : b))
-        assertNoSelfLockout(actor, accessPolicies, nextBindings)
+        assertNoSelfLockout(actor, { bindings: nextBindings })
         accessBindings.splice(accessBindings.indexOf(old), 1, saved)
       } else {
         accessBindings.push(saved)
@@ -513,13 +528,16 @@ export default defineEventHandler(async (event) => {
       const target = accessBindings[index]!
       requireAccess(subjectGrantAllowed(actor, target.subjectType, target.subjectId), '无权解除该授权对象的策略绑定')
       const nextBindings = accessBindings.filter(b => b.id !== id)
-      assertNoSelfLockout(actor, accessPolicies, nextBindings)
+      assertNoSelfLockout(actor, { bindings: nextBindings })
       accessBindings.splice(index, 1)
       auditWorkspace('policy-binding.delete', 'policy-bindings')
       return workspaceSuccess()
     }
     if (/^users\/\d+\/roles$/.test(path) && event.method === 'PUT') {
       const id = Number(path.split('/')[1])
+      if (id === actor.id && !isPolicyAdmin(actor)) {
+        workspaceFailure(403, 'permission.denied', '委派授权禁止修改本人角色')
+      }
       const canEditUsersTable = apiAllowed(actor, 'users.edit') && tableAllowed(actor, 'users', 'edit') && columnAllowed(actor, 'users', 'roles', 'edit')
       requireAccess(canEditUsersTable || userGrantAllowed(actor, id), '需要用户编辑及角色列编辑权限或成员委派授权')
       const input = z.object({ id: z.number().int().positive(), version: z.number().int().positive(), roles: z.array(z.object({ id: z.number().int().positive() })).max(20) }).strict().parse(await readBody(event))
@@ -529,8 +547,9 @@ export default defineEventHandler(async (event) => {
       const roles = [...new Set(input.roles.map(r => r.id))]
       if (canEditUsersTable) authorizeWrite(actor, 'users', { id, version: input.version, roles }, 'edit')
       for (const roleId of new Set([...(user!.roles ?? []), ...roles])) requireAccess(roleAssignmentAllowed(actor, roleId), `无权分配或移除角色 #${roleId}`)
-      if (roles.some(id => !workspaceRows('roles').some(r => r.id === id && r.status === 'active'))) workspaceFailure(422, 'validation.failed', '角色不存在或已停用')
-      if (id === actor.id && !roles.includes(1)) workspaceFailure(403, 'permission.denied', 'Mock 权限管理会话需保留管理员角色')
+      if (roles.some(roleId => !workspaceRows('roles').some(r => r.id === roleId && r.status === 'active'))) workspaceFailure(422, 'validation.failed', '角色不存在或已停用')
+      const simulatedUsers = workspaceRows('users').map(u => (u.id === id ? { ...u, roles } : u))
+      assertNoSelfLockout(actor, { users: simulatedUsers })
       user!.roles = roles
       user!.version++
       user!.updatedAt = new Date().toISOString()
@@ -555,6 +574,11 @@ export default defineEventHandler(async (event) => {
         if (input.roles.some(r => !workspaceRows('roles').some(role => role.id === r.roleId && role.status === 'active'))) {
           workspaceFailure(422, 'validation.failed', '角色不存在或已停用')
         }
+        const simulatedDeptRoles = [
+          ...accessDepartmentRoles.filter(r => r.departmentId !== deptId),
+          ...input.roles.map(r => ({ departmentId: deptId, roleId: r.roleId, includeChildren: Boolean(r.includeChildren) }))
+        ]
+        assertNoSelfLockout(actor, { departmentRoles: simulatedDeptRoles })
         const saved = replaceDepartmentRoles(deptId, input.roles)
         auditWorkspace('department.roles.replace', 'departments')
         return workspaceSuccess({ departmentId: deptId, roles: saved.map(({ roleId, includeChildren }) => ({ roleId, includeChildren })) })

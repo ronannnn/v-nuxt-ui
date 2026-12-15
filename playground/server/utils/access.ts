@@ -25,17 +25,22 @@ import type {
   AccessSubjectType
 } from '../../shared/access'
 import {
+  SYSTEM_READONLY_FIELDS,
   accessDecision,
   accessRowFilter,
   apiTouchesTable,
   buildMenuTree,
+  collectDeptAncestors,
+  collectDeptSubtree,
+  createPolicyEvaluator,
   departmentDelegationDecision,
-  resolveActorBindings,
+  effectiveWriteRowFilter,
+  formatAccessRowConditions,
   roleDelegationDecision,
   userDelegationDecision
 } from '../../shared/access'
 import type { Filter, QueryRequest, ResourcePermission, ColumnCapability, Sort } from '../../../src/runtime/infra/contracts'
-import { matches, workspaceRows, workspaceMetadata, workspaceFailure, queryWorkspace } from './workspace'
+import { matches, paginateAndSort, removeWhere, workspaceRows, workspaceMetadata, workspaceFailure, queryWorkspace } from './workspace'
 
 type AccessTable = AccessContext['catalogue']['tables'][number]
 
@@ -180,22 +185,19 @@ export const accessBindings = workspaceRows('policy-bindings') as unknown as Acc
 accessPolicies.splice(0)
 accessBindings.splice(0)
 
-let nextPolicyId = 1
-let nextRuleId = 1
-let nextRowRuleId = 1
-let nextBindingId = 1
+const seq = { policy: 1, rule: 1, rowRule: 1, binding: 1 }
 
 export function nextAccessPolicyId() {
-  return nextPolicyId++
+  return seq.policy++
 }
 export function nextAccessPolicyRuleId() {
-  return nextRuleId++
+  return seq.rule++
 }
 export function nextAccessPolicyRowRuleId() {
-  return nextRowRuleId++
+  return seq.rowRule++
 }
 export function nextAccessBindingId() {
-  return nextBindingId++
+  return seq.binding++
 }
 
 type RuleInput = Omit<AccessPolicyRule, 'id' | 'enabled' | 'priority'> & Partial<Pick<AccessPolicyRule, 'enabled' | 'priority'>>
@@ -447,48 +449,28 @@ for (const user of workspaceRows('users')) {
   if (user.id === 1) user.status = 'active'
 }
 
-function collectAncestors(deptId: number | undefined, depts: AccessDepartment[]) {
-  const byId = new Map(depts.map(d => [d.id, d]))
-  const out: number[] = []
-  const seen = new Set<number>()
-  let current = deptId
-  while (current && !seen.has(current)) {
-    seen.add(current)
-    out.push(current)
-    current = byId.get(current)?.parentId || undefined
-  }
-  return out
-}
+export const EDITABLE_POLICY_FIELDS = ['code', 'name', 'enabled', 'description', 'rules', 'rowRules']
 
-function collectSubtree(roots: number[], depts: AccessDepartment[]) {
-  const childrenMap = new Map<number, number[]>()
-  for (const d of depts) {
-    if (!d.parentId) continue
-    childrenMap.set(d.parentId, [...(childrenMap.get(d.parentId) ?? []), d.id])
+function buildActorSnapshot(
+  userId: number,
+  overrides?: {
+    users?: Record<string, any>[]
+    roles?: Record<string, any>[]
+    departmentRoles?: AccessDepartmentRole[]
   }
-  const out: number[] = []
-  const seen = new Set<number>()
-  const queue = [...roots]
-  while (queue.length) {
-    const id = queue.shift()!
-    if (seen.has(id)) continue
-    seen.add(id)
-    out.push(id)
-    for (const child of childrenMap.get(id) ?? []) queue.push(child)
-  }
-  return out
-}
-
-export function accessActor(userId: number): AccessActor {
-  const user = workspaceRows('users').find(u => u.id === userId)
+): AccessActor {
+  const users = overrides?.users ?? workspaceRows('users')
+  const user = users.find(u => u.id === userId)
   if (!user || user.status === 'inactive') workspaceFailure(403, 'permission.denied', '用户不存在或已停用')
   const depts = accessDepartments()
-  const activeRoles = new Map(workspaceRows('roles').filter(r => r.status === 'active').map(r => [r.id, r]))
+  const rolesList = overrides?.roles ?? workspaceRows('roles')
+  const activeRoles = new Map(rolesList.filter(r => r.status === 'active').map(r => [r.id, r]))
+  const deptRolesList = overrides?.departmentRoles ?? accessDepartmentRoles
   const deptId: number | undefined = user!.departmentId
-  const departmentIds = collectAncestors(deptId, depts)
-  const departmentTreeIds = deptId ? collectSubtree([deptId], depts) : []
+  const departmentIds = collectDeptAncestors(deptId, depts)
+  const departmentTreeIds = deptId ? collectDeptSubtree([deptId], depts) : []
   const managedRoots = depts.filter(d => d.leaderIds.includes(userId)).map(d => d.id)
-  const managedDepartmentIds = managedRoots.length ? collectSubtree(managedRoots, depts) : []
+  const managedDepartmentIds = managedRoots.length ? collectDeptSubtree(managedRoots, depts) : []
 
   const resolvedRoles: AccessResolvedRole[] = []
   const roleIdSet = new Set<number>()
@@ -498,7 +480,7 @@ export function accessActor(userId: number): AccessActor {
     roleIdSet.add(rid)
     resolvedRoles.push({ id: rid, name: role.name, source: 'user' })
   }
-  for (const binding of accessDepartmentRoles) {
+  for (const binding of deptRolesList) {
     if (!deptId) continue
     const matchesDept = binding.departmentId === deptId || (binding.includeChildren && departmentIds.includes(binding.departmentId))
     if (!matchesDept) continue
@@ -523,6 +505,49 @@ export function accessActor(userId: number): AccessActor {
     departmentTreeIds,
     managedDepartmentIds,
     resolvedRoles
+  }
+}
+
+export function accessActor(userId: number): AccessActor {
+  return buildActorSnapshot(userId)
+}
+
+export function assertNoSelfLockout(
+  actor: AccessActor,
+  overrides?: {
+    policies?: AccessPolicy[]
+    bindings?: AccessPolicyBinding[]
+    departmentRoles?: AccessDepartmentRole[]
+    users?: Record<string, any>[]
+    roles?: Record<string, any>[]
+  }
+) {
+  if (!(tableAllowed(actor, 'policies', 'edit') && tableAllowed(actor, 'policies', 'view'))) return
+  const nextPolicies = overrides?.policies ?? accessPolicies
+  const nextBindings = overrides?.bindings ?? accessBindings
+  let nextActor: AccessActor
+  try {
+    nextActor = buildActorSnapshot(actor.id, overrides)
+  } catch {
+    workspaceFailure(403, 'permission.denied', '安全保护：不能停用、删除或解绑当前管理员赖以管理权限中心的策略或身份')
+  }
+  const queryApi = accessCatalogue.apis.find(a => a.key === 'policies.query')!
+  const editApi = accessCatalogue.apis.find(a => a.key === 'policies.edit')!
+  const policiesMenu = accessCatalogue.menus.find(m => m.path === '/examples/manage/policies')!
+  const accessMenu = accessCatalogue.menus.find(m => m.key === 'access')!
+  const colEditAllowed = EDITABLE_POLICY_FIELDS.every((fieldKey) => {
+    const col = policiesTable.fields.find(f => f.key === fieldKey)
+    return Boolean(col && accessDecision(nextPolicies, nextBindings, nextActor, 'column', col.id, 'edit').allowed)
+  })
+  const stillAllowed = accessDecision(nextPolicies, nextBindings, nextActor, 'table', policiesTable.id, 'view').allowed
+    && accessDecision(nextPolicies, nextBindings, nextActor, 'table', policiesTable.id, 'edit').allowed
+    && colEditAllowed
+    && accessDecision(nextPolicies, nextBindings, nextActor, 'api', queryApi.id, 'invoke').allowed
+    && accessDecision(nextPolicies, nextBindings, nextActor, 'api', editApi.id, 'invoke').allowed
+    && accessDecision(nextPolicies, nextBindings, nextActor, 'menu', accessMenu.id, 'view').allowed
+    && accessDecision(nextPolicies, nextBindings, nextActor, 'menu', policiesMenu.id, 'view').allowed
+  if (!stillAllowed) {
+    workspaceFailure(403, 'permission.denied', '安全保护：不能停用、删除或解绑当前管理员赖以管理权限中心的策略或身份')
   }
 }
 
@@ -553,8 +578,6 @@ export function currentMenuTree(actor: AccessActor) {
   return buildMenuTree(accessCatalogue.menus, decisions, true)
 }
 
-const SYSTEM_READONLY_FIELDS = new Set(['id', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-
 export function tableAllowed(actor: AccessActor, resource: string, action: string) {
   return accessDecision(accessPolicies, accessBindings, actor, 'table', accessTable(resource).id, action).allowed
 }
@@ -570,39 +593,12 @@ export function requireAccess(allowed: boolean, message = '当前用户无此操
   if (!allowed) workspaceFailure(403, 'permission.denied', message)
 }
 
+export function isPolicyAdmin(actor: AccessActor): boolean {
+  return tableAllowed(actor, 'policies', 'edit') && apiAllowed(actor, 'policies.edit')
+}
+
 export function resourceAccess(actor: AccessActor, resource: string): ResourcePermission {
-  const table = accessTable(resource)
-  const actions: Record<string, boolean> = Object.fromEntries(
-    ['view', 'create', 'edit', 'delete', 'export'].map(action => [
-      action,
-      tableAllowed(actor, resource, action) && apiAllowed(actor, `${resource}.${action === 'view' ? 'query' : action}`)
-    ])
-  )
-  actions.export = Boolean(actions.export && actions.view)
-  if (resource === 'policies') actions.inspect_permissions = tableAllowed(actor, 'policies', 'inspect_permissions')
-  const activePairs = resolveActorBindings(accessPolicies, accessBindings, actor)
-  return {
-    resource,
-    controlled: true,
-    rowControlled: activePairs.some(({ policy }) => policy.rowRules.some(r => r.enabled && r.tableId === table.id)),
-    actions,
-    columns: Object.fromEntries(
-      table.fields.map((f) => {
-        const canView = Boolean(actions.view && columnAllowed(actor, resource, f.key, 'view'))
-        return [
-          f.key,
-          {
-            view: canView,
-            create: Boolean(actions.create && columnAllowed(actor, resource, f.key, 'create')),
-            edit: Boolean(actions.edit && columnAllowed(actor, resource, f.key, 'edit')),
-            filter: canView,
-            sort: canView,
-            export: canView
-          } satisfies ColumnCapability
-        ]
-      })
-    )
-  }
+  return evaluateResourceAccess(accessPolicies, accessBindings, actor, resource)
 }
 
 export function scopedMetadata(actor: AccessActor, resource: string) {
@@ -665,9 +661,12 @@ export function scopedQuery(actor: AccessActor, resource: string, query: QueryRe
 export function authorizeWrite(actor: AccessActor, resource: string, input: Record<string, any>, action: 'create' | 'edit' | 'delete', apiOperation: string = action) {
   requireAccess(apiAllowed(actor, `${resource}.${apiOperation}`), '接口写入权限拒绝')
   requireAccess(tableAllowed(actor, resource, action), '表写入权限拒绝')
-  const old = input.id ? workspaceRows(resource).find(r => r.id === input.id) : undefined
+  if (action === 'create' && input.id !== undefined && input.id !== null) {
+    workspaceFailure(400, 'request.invalid', '新增记录不能携带 ID')
+  }
+  const old = action !== 'create' && input.id ? workspaceRows(resource).find(r => r.id === input.id) : undefined
   if (action !== 'delete') for (const key of Object.keys(input).filter(k => !['id', 'version'].includes(k))) requireAccess(columnAllowed(actor, resource, key, action), '列写入权限拒绝：' + key)
-  const scope = accessRowFilter(accessPolicies, accessBindings, actor, accessTable(resource), action)
+  const scope = effectiveWriteRowFilter(accessPolicies, accessBindings, actor, accessTable(resource), action)
   if (scope) {
     if (old) requireAccess(matches(old, scope), '原记录不在可操作行范围内')
     if (action !== 'delete') {
@@ -709,9 +708,7 @@ export function accessUsers() {
 }
 
 export function replaceDepartmentRoles(departmentId: number, roles: { roleId: number, includeChildren: boolean }[]) {
-  for (let i = accessDepartmentRoles.length - 1; i >= 0; i--) {
-    if (accessDepartmentRoles[i]!.departmentId === departmentId) accessDepartmentRoles.splice(i, 1)
-  }
+  removeWhere(accessDepartmentRoles, r => r.departmentId === departmentId)
   const seen = new Set<number>()
   for (const item of roles) {
     if (seen.has(item.roleId)) continue
@@ -721,23 +718,26 @@ export function replaceDepartmentRoles(departmentId: number, roles: { roleId: nu
   return accessDepartmentRoles.filter(r => r.departmentId === departmentId)
 }
 
+const apiIdByKey = new Map(accessCatalogue.apis.map(a => [a.key, a.id]))
+
 function evaluateResourceAccess(
   policies: AccessPolicy[],
   bindings: AccessPolicyBinding[],
   actor: AccessActor,
-  resource: string
+  resource: string,
+  evaluator = createPolicyEvaluator(policies, bindings, actor)
 ): ResourcePermission {
   const table = accessTable(resource)
   const canApi = (opKey: string) => {
-    const api = accessCatalogue.apis.find(a => a.key === opKey)
-    return !!api && accessDecision(policies, bindings, actor, 'api', api.id, 'invoke').allowed
+    const id = apiIdByKey.get(opKey)
+    return id !== undefined && evaluator.decide('api', id, 'invoke').allowed
   }
-  const canTable = (act: string) => accessDecision(policies, bindings, actor, 'table', table.id, act).allowed
+  const canTable = (act: string) => evaluator.decide('table', table.id, act).allowed
   const canCol = (fieldKey: string, act: string) => {
     if ((act === 'create' || act === 'edit') && SYSTEM_READONLY_FIELDS.has(fieldKey)) return false
     if (!canTable(act)) return false
     const col = table.fields.find(c => c.key === fieldKey)
-    return !!col && accessDecision(policies, bindings, actor, 'column', col.id, act).allowed
+    return !!col && evaluator.decide('column', col.id, act).allowed
   }
   const actions: Record<string, boolean> = Object.fromEntries(
     ['view', 'create', 'edit', 'delete', 'export'].map(action => [
@@ -747,11 +747,10 @@ function evaluateResourceAccess(
   )
   actions.export = Boolean(actions.export && actions.view)
   if (resource === 'policies') actions.inspect_permissions = canTable('inspect_permissions')
-  const activePairs = resolveActorBindings(policies, bindings, actor)
   return {
     resource,
     controlled: true,
-    rowControlled: activePairs.some(({ policy }) => policy.rowRules.some(r => r.enabled && r.tableId === table.id)),
+    rowControlled: evaluator.activeBindings.some(({ policy }) => policy.rowRules.some(r => r.enabled && r.tableId === table.id)),
     actions,
     columns: Object.fromEntries(
       table.fields.map((f) => {
@@ -772,22 +771,15 @@ function evaluateResourceAccess(
   }
 }
 
-function formatRowRuleConditions(rowRule: AccessPolicyRowRule): string {
-  const enabled = rowRule.conditions.filter(c => c.enabled)
-  if (!enabled.length) return '—'
-  return enabled
-    .map(c => `${c.fieldKey} ${c.operator} ${c.valueSource === 'ctx' ? (c.valueExpr ?? 'ctx') : (c.valueLiteral ?? '')}`)
-    .join(' · ')
-}
-
 function departmentActor(deptId: number): { actor: AccessActor, dept: AccessDepartment } {
   const depts = accessDepartments()
   const dept = depts.find(d => d.id === deptId)
   if (!dept) workspaceFailure(404, 'resource.not_found', `部门 #${deptId} 不存在`)
-  const chain = collectAncestors(deptId, depts)
+  const chain = collectDeptAncestors(deptId, depts)
+  const activeRoleIds = new Set(workspaceRows('roles').filter(r => r.status === 'active').map(r => r.id))
   const roleSet = new Set<number>()
   for (const dr of accessDepartmentRoles) {
-    if (dr.departmentId === deptId || (dr.includeChildren && chain.slice(1).includes(dr.departmentId))) {
+    if (activeRoleIds.has(dr.roleId) && (dr.departmentId === deptId || (dr.includeChildren && chain.slice(1).includes(dr.departmentId)))) {
       roleSet.add(dr.roleId)
     }
   }
@@ -798,9 +790,85 @@ function departmentActor(deptId: number): { actor: AccessActor, dept: AccessDepa
       roles: [...roleSet],
       departmentId: deptId,
       departmentIds: chain,
-      departmentTreeIds: [deptId],
+      departmentTreeIds: collectDeptSubtree([deptId], depts),
       managedDepartmentIds: []
     }
+  }
+}
+
+function summarizeDelegation(
+  policies: AccessPolicy[],
+  bindings: AccessPolicyBinding[],
+  actor: AccessActor,
+  activePairs: { policy: AccessPolicy }[]
+): AccessDelegationSummary {
+  const allRoles = workspaceRows('roles')
+  const roleSourceMap = new Map<number, AccessPolicySourceRef>()
+  const deptSourceMap = new Map<number, AccessPolicySourceRef>()
+  const userSourceMap = new Map<number, AccessPolicySourceRef>()
+  const recordSource = (map: Map<number, AccessPolicySourceRef>, matched?: { policyId?: number, policyName?: string }) => {
+    if (matched?.policyId && matched?.policyName && !map.has(matched.policyId)) {
+      map.set(matched.policyId, { id: matched.policyId, name: matched.policyName })
+    }
+  }
+  const collectRoles = (act: 'assign' | 'grant') => allRoles.flatMap((r) => {
+    const dec = roleDelegationDecision(policies, bindings, actor, r.id, act)
+    if (!dec.allowed) return []
+    recordSource(roleSourceMap, dec.matched)
+    return [{ id: r.id, name: r.name, status: r.status, policyId: dec.matched?.policyId, policyName: dec.matched?.policyName }]
+  })
+  const assignableRoles = collectRoles('assign')
+  const grantableRoles = collectRoles('grant')
+  const allDepts = accessDepartments()
+  const grantableDepartments = allDepts.flatMap((d) => {
+    const dec = departmentDelegationDecision(policies, bindings, actor, d.id, collectDeptAncestors(d.id, allDepts).slice(1))
+    if (!dec.allowed) return []
+    recordSource(deptSourceMap, dec.matched)
+    return [{ id: d.id, name: d.name, code: d.code, policyId: dec.matched?.policyId, policyName: dec.matched?.policyName }]
+  })
+  const allUsers = workspaceRows('users')
+  const grantableUsers = allUsers.filter(u => userDelegationDecision(policies, bindings, actor, { id: u.id, departmentId: u.departmentId }).allowed)
+
+  const deptScopeSet = new Set<string>()
+  const userScopeSet = new Set<string>()
+  const specificUserSources = new Map<number, { policyId: number, policyName: string }>()
+  const scopeLabels: Record<string, string> = { grant_all: '全部部门', grant_managed: '本人负责部门及下级', grant_own_tree: '本部门及下级' }
+  const userScopeLabelsMap: Record<string, string> = { grant_all: '全部成员', grant_managed: '本人负责部门及下级成员', grant_own_tree: '本部门及下级成员' }
+
+  for (const { policy } of activePairs) {
+    for (const rule of policy.rules) {
+      if (!rule.enabled || rule.effect !== 'allow') continue
+      if (rule.resourceType === 'department' && !rule.resourceId && scopeLabels[rule.action]) {
+        deptScopeSet.add(scopeLabels[rule.action]!)
+        recordSource(deptSourceMap, { policyId: policy.id, policyName: policy.name })
+      } else if (rule.resourceType === 'user') {
+        if (!rule.resourceId && userScopeLabelsMap[rule.action]) {
+          userScopeSet.add(userScopeLabelsMap[rule.action]!)
+          recordSource(userSourceMap, { policyId: policy.id, policyName: policy.name })
+        } else if (rule.resourceId && rule.action === 'grant') {
+          specificUserSources.set(rule.resourceId, { policyId: policy.id, policyName: policy.name })
+          recordSource(userSourceMap, { policyId: policy.id, policyName: policy.name })
+        }
+      }
+    }
+  }
+  const specificUsers = allUsers
+    .filter(u => specificUserSources.has(u.id) && userDelegationDecision(policies, bindings, actor, { id: u.id, departmentId: u.departmentId }).allowed)
+    .map(u => ({ id: u.id, nickname: u.nickname, username: u.username, ...specificUserSources.get(u.id) }))
+
+  return {
+    assignableRoles,
+    grantableRoles,
+    grantableDepartments,
+    departmentScopeLabels: [...deptScopeSet],
+    userScopeLabels: [...userScopeSet],
+    grantableUserCount: grantableUsers.length,
+    totalUserCount: allUsers.length,
+    specificUsers,
+    roleSourcePolicies: [...roleSourceMap.values()],
+    deptSourcePolicies: [...deptSourceMap.values()],
+    userSourcePolicies: [...userSourceMap.values()],
+    hasAnyDelegation: Boolean(assignableRoles.length || grantableRoles.length || grantableDepartments.length || deptScopeSet.size || userScopeSet.size || specificUsers.length)
   }
 }
 
@@ -834,24 +902,15 @@ export function accessSubjectPreview(targetType: AccessPreviewTargetType, target
   } else {
     const policy = accessPolicies.find(p => p.id === targetId)
     if (!policy) workspaceFailure(404, 'resource.not_found', `策略 #${targetId} 不存在`)
-    const syntheticPolicy: AccessPolicy = { ...policy!, enabled: true }
-    const syntheticBinding: AccessPolicyBinding = {
-      id: 0,
-      version: 1,
-      policyId: policy!.id,
-      subjectType: 'role',
-      subjectId: 999999,
-      enabled: true,
-      description: ''
-    }
-    policies = [syntheticPolicy]
-    bindings = [syntheticBinding]
+    policies = [{ ...policy!, enabled: true }]
+    bindings = [{ id: 0, version: 1, policyId: policy!.id, subjectType: 'role', subjectId: 999999, enabled: true, description: '' }]
     actor = { id: 0, roles: [999999], departmentIds: [], departmentTreeIds: [], managedDepartmentIds: [] }
     targetLabel = policy!.name
     targetSubtitle = policy!.code
   }
 
-  const permission = evaluateResourceAccess(policies, bindings, actor, resource)
+  const evaluator = createPolicyEvaluator(policies, bindings, actor)
+  const permission = evaluateResourceAccess(policies, bindings, actor, resource, evaluator)
   if (targetType === 'user') {
     const result = permission.actions.view
       ? queryWorkspace(resource, scopedQuery(actor, resource, { includeTotal: true, page: { size: 5 } }))
@@ -860,22 +919,21 @@ export function accessSubjectPreview(targetType: AccessPreviewTargetType, target
     total = result.total
   }
 
-  const activePairs = resolveActorBindings(policies, bindings, actor)
+  const activePairs = evaluator.activeBindings
   const matchedPolicySet = new Map<number, AccessPolicy>()
   const matchedBindingSet = new Map<number, AccessPolicyBinding>()
   const matchedGrants: AccessMatchedGrant[] = []
   const rowRules: { id: number, action: string, policyId: number, policyName: string, scopeText: string }[] = []
 
+  const apiById = new Map(accessCatalogue.apis.map(a => [a.id, a]))
+  const compById = new Map(accessCatalogue.components.map(c => [c.id, c]))
   const ruleMatchesTable = (rule: AccessPolicyRule) =>
     rule.enabled && (
       rule.tableId === tableId
       || (rule.resourceType === 'table' && rule.resourceId === tableId)
-      || (rule.resourceType === 'api' && accessCatalogue.apis.some(a => a.id === rule.resourceId && apiTouchesTable(a, tableId)))
-      || (rule.resourceType === 'component' && accessCatalogue.components.some(c => c.id === rule.resourceId && (!c.tableId || c.tableId === tableId)))
-      || rule.resourceType === 'menu'
-      || rule.resourceType === 'role'
-      || rule.resourceType === 'department'
-      || rule.resourceType === 'user'
+      || (rule.resourceType === 'api' && Boolean(rule.resourceId && apiById.get(rule.resourceId) && apiTouchesTable(apiById.get(rule.resourceId)!, tableId)))
+      || (rule.resourceType === 'component' && Boolean(rule.resourceId && compById.get(rule.resourceId) && (!compById.get(rule.resourceId)!.tableId || compById.get(rule.resourceId)!.tableId === tableId)))
+      || ['menu', 'role', 'department', 'user'].includes(rule.resourceType)
     )
 
   for (const { policy, binding, viaAncestor } of activePairs) {
@@ -884,40 +942,19 @@ export function accessSubjectPreview(targetType: AccessPreviewTargetType, target
       if (!ruleMatchesTable(rule)) continue
       matchedAny = true
       matchedGrants.push({
-        policyId: policy.id,
-        policyCode: policy.code,
-        policyName: policy.name,
-        bindingId: binding.id,
-        subjectType: binding.subjectType,
-        subjectId: binding.subjectId,
-        includeChildren: binding.includeChildren,
-        viaAncestor,
-        ruleId: rule.id,
-        effect: rule.effect,
-        priority: rule.priority
+        policyId: policy.id, policyCode: policy.code, policyName: policy.name, bindingId: binding.id,
+        subjectType: binding.subjectType, subjectId: binding.subjectId, includeChildren: binding.includeChildren,
+        viaAncestor, ruleId: rule.id, effect: rule.effect, priority: rule.priority
       })
     }
     for (const rowRule of policy.rowRules) {
       if (!rowRule.enabled || rowRule.tableId !== tableId) continue
       matchedAny = true
-      rowRules.push({
-        id: rowRule.id,
-        action: rowRule.action,
-        policyId: policy.id,
-        policyName: policy.name,
-        scopeText: formatRowRuleConditions(rowRule)
-      })
+      rowRules.push({ id: rowRule.id, action: rowRule.action, policyId: policy.id, policyName: policy.name, scopeText: formatAccessRowConditions(rowRule) })
       matchedGrants.push({
-        policyId: policy.id,
-        policyCode: policy.code,
-        policyName: policy.name,
-        bindingId: binding.id,
-        subjectType: binding.subjectType,
-        subjectId: binding.subjectId,
-        includeChildren: binding.includeChildren,
-        viaAncestor,
-        rowRuleId: rowRule.id,
-        effect: 'allow'
+        policyId: policy.id, policyCode: policy.code, policyName: policy.name, bindingId: binding.id,
+        subjectType: binding.subjectType, subjectId: binding.subjectId, includeChildren: binding.includeChildren,
+        viaAncestor, rowRuleId: rowRule.id, effect: 'allow'
       })
     }
     if (matchedAny) {
@@ -926,266 +963,80 @@ export function accessSubjectPreview(targetType: AccessPreviewTargetType, target
     }
   }
 
-  const collectResourcePolicies = (
-    resourceType: AccessPolicyRule['resourceType'],
-    resourceId: number,
-    matched?: AccessMatchedGrant
-  ): AccessPolicySourceRef[] => {
-    const map = new Map<number, AccessPolicySourceRef>()
-    if (matched?.policyId && matched?.policyName) {
-      map.set(matched.policyId, { id: matched.policyId, name: matched.policyName })
-    }
-    for (const { policy } of activePairs) {
-      if (map.has(policy.id)) continue
-      if (policy.rules.some(r => r.enabled && r.resourceType === resourceType && r.resourceId === resourceId)) {
-        map.set(policy.id, { id: policy.id, name: policy.name })
-      }
-    }
-    return [...map.values()]
-  }
-
   const menuDecisions = new Map(
     accessCatalogue.menus.map((menu) => {
-      const dec = accessDecision(policies, bindings, actor, 'menu', menu.id, 'view')
-      return [menu.id, { ...dec, sourcePolicies: collectResourcePolicies('menu', menu.id, dec.matched) }]
+      const dec = evaluator.decide('menu', menu.id, 'view')
+      return [menu.id, { ...dec, sourcePolicies: evaluator.sourcePoliciesOf('menu', menu.id, dec.matched) }]
     })
   )
   const tableLabelById = new Map(accessCatalogue.tables.map(t => [t.id, t.label]))
   const allApis = accessCatalogue.apis.map((api) => {
     const tableLabels = api.tableIds.map(id => tableLabelById.get(id) ?? `#${id}`)
-    const tableLabel = tableLabels.length ? tableLabels.join(' · ') : '通用接口'
-    const dec = accessDecision(policies, bindings, actor, 'api', api.id, 'invoke')
-    return {
-      ...api,
-      tableLabels,
-      tableLabel,
-      ...dec,
-      sourcePolicies: collectResourcePolicies('api', api.id, dec.matched)
-    }
+    const dec = evaluator.decide('api', api.id, 'invoke')
+    return { ...api, tableLabels, tableLabel: tableLabels.length ? tableLabels.join(' · ') : '通用接口', ...dec, sourcePolicies: evaluator.sourcePoliciesOf('api', api.id, dec.matched) }
   })
   const allComponents = accessCatalogue.components.map((comp) => {
-    const dec = accessDecision(policies, bindings, actor, 'component', comp.id, 'view')
-    return {
-      ...comp,
-      tableLabel: comp.tableId ? (tableLabelById.get(comp.tableId) ?? `#${comp.tableId}`) : undefined,
-      ...dec,
-      sourcePolicies: collectResourcePolicies('component', comp.id, dec.matched)
-    }
+    const dec = evaluator.decide('component', comp.id, 'view')
+    return { ...comp, tableLabel: comp.tableId ? (tableLabelById.get(comp.tableId) ?? `#${comp.tableId}`) : undefined, ...dec, sourcePolicies: evaluator.sourcePoliciesOf('component', comp.id, dec.matched) }
   })
   const tableActionNames = ['view', 'create', 'edit', 'delete', 'export'] as const
   const tablesSummary = accessCatalogue.tables.map((t) => {
-    const perm = t.id === tableId ? permission : evaluateResourceAccess(policies, bindings, actor, t.key)
-    const sourcePolicyMap = new Map<number, { id: number, name: string }>()
+    const perm = t.id === tableId ? permission : evaluateResourceAccess(policies, bindings, actor, t.key, evaluator)
+    const sourcePolicyMap = new Map<number, AccessPolicySourceRef>()
     const addSourcePolicy = (matched?: { policyId?: number, policyName?: string }) => {
       if (matched?.policyId && matched?.policyName && !sourcePolicyMap.has(matched.policyId)) {
         sourcePolicyMap.set(matched.policyId, { id: matched.policyId, name: matched.policyName })
       }
     }
-    const actionSources: Record<string, ReturnType<typeof accessDecision>['matched']> = {}
+    const actionSources: Record<string, AccessMatchedGrant | undefined> = {}
     for (const act of tableActionNames) {
-      const dec = accessDecision(policies, bindings, actor, 'table', t.id, act)
+      const dec = evaluator.decide('table', t.id, act)
       actionSources[act] = dec.matched
-      if (dec.matched) addSourcePolicy(dec.matched)
+      for (const ref of evaluator.sourcePoliciesOf('table', t.id, dec.matched)) sourcePolicyMap.set(ref.id, ref)
     }
     const columns = t.fields.map((f) => {
-      const viewDec = accessDecision(policies, bindings, actor, 'column', f.id, 'view')
-      const editDec = accessDecision(policies, bindings, actor, 'column', f.id, 'edit')
-      const createDec = accessDecision(policies, bindings, actor, 'column', f.id, 'create')
-      const matched = viewDec.matched ?? editDec.matched ?? createDec.matched
-      if (matched) addSourcePolicy(matched)
+      const matched = evaluator.decide('column', f.id, 'view').matched ?? evaluator.decide('column', f.id, 'edit').matched ?? evaluator.decide('column', f.id, 'create').matched
+      for (const ref of evaluator.sourcePoliciesOf('column', f.id, matched)) sourcePolicyMap.set(ref.id, ref)
       return {
-        id: f.id,
-        key: f.key,
-        label: f.label,
-        view: Boolean(perm.columns[f.key]?.view),
-        create: Boolean(perm.columns[f.key]?.create),
-        edit: Boolean(perm.columns[f.key]?.edit),
-        policyId: matched?.policyId,
-        policyName: matched?.policyName,
-        effect: matched?.effect
+        id: f.id, key: f.key, label: f.label,
+        view: Boolean(perm.columns[f.key]?.view), create: Boolean(perm.columns[f.key]?.create), edit: Boolean(perm.columns[f.key]?.edit),
+        policyId: matched?.policyId, policyName: matched?.policyName, effect: matched?.effect
       }
     })
     const allowedColumnCount = columns.filter(c => c.view || c.create || c.edit).length
     const tableApis = allApis.filter(a => apiTouchesTable(a, t.id))
-    for (const api of tableApis) {
-      if (api.matched) addSourcePolicy(api.matched)
-    }
+    for (const api of tableApis) for (const ref of api.sourcePolicies) sourcePolicyMap.set(ref.id, ref)
     const tableComps = allComponents.filter(c => c.tableId === t.id)
-    for (const comp of tableComps) {
-      if (comp.matched) addSourcePolicy(comp.matched)
-    }
+    for (const comp of tableComps) for (const ref of comp.sourcePolicies) sourcePolicyMap.set(ref.id, ref)
     const tableRowRules = activePairs.flatMap(({ policy }) =>
-      policy.rowRules
-        .filter(rr => rr.enabled && rr.tableId === t.id)
-        .map((rr) => {
-          addSourcePolicy({ policyId: policy.id, policyName: policy.name })
-          return {
-            id: rr.id,
-            action: rr.action,
-            policyId: policy.id,
-            policyName: policy.name,
-            scopeText: formatRowRuleConditions(rr)
-          }
-        })
+      policy.rowRules.filter(rr => rr.enabled && rr.tableId === t.id).map((rr) => {
+        addSourcePolicy({ policyId: policy.id, policyName: policy.name })
+        return { id: rr.id, action: rr.action, policyId: policy.id, policyName: policy.name, scopeText: formatAccessRowConditions(rr) }
+      })
     )
-    const rowRuleCount = tableRowRules.length
-    const tableFieldIdSet = new Set(t.fields.map(f => f.id))
-    const tableApiIdSet = new Set(tableApis.map(a => a.id))
-    const tableCompIdSet = new Set(tableComps.map(c => c.id))
-    for (const { policy } of activePairs) {
-      if (sourcePolicyMap.has(policy.id)) continue
-      const hitsTable = policy.rules.some(r =>
-        r.enabled && (
-          (r.resourceType === 'table' && r.resourceId === t.id)
-          || (r.resourceType === 'column' && (r.tableId === t.id || (typeof r.resourceId === 'number' && tableFieldIdSet.has(r.resourceId))))
-          || (r.resourceType === 'api' && typeof r.resourceId === 'number' && tableApiIdSet.has(r.resourceId))
-          || (r.resourceType === 'component' && typeof r.resourceId === 'number' && tableCompIdSet.has(r.resourceId))
-        )
-      )
-      if (hitsTable) addSourcePolicy({ policyId: policy.id, policyName: policy.name })
-    }
     const allowedApiCount = tableApis.filter(a => a.allowed).length
     const allowedComponentCount = tableComps.filter(c => c.allowed).length
-    const hasAccess = Object.values(perm.actions).some(Boolean)
-      || allowedColumnCount > 0
-      || allowedApiCount > 0
-      || allowedComponentCount > 0
-      || rowRuleCount > 0
     return {
-      id: t.id,
-      key: t.key,
-      label: t.label,
-      actions: perm.actions,
-      actionSources,
-      hasAccess,
-      allowedColumnCount,
-      totalColumnCount: t.fields.length,
-      allowedApiCount,
-      totalApiCount: tableApis.length,
-      allowedComponentCount,
-      totalComponentCount: tableComps.length,
-      rowRuleCount,
+      id: t.id, key: t.key, label: t.label, actions: perm.actions, actionSources,
+      hasAccess: Object.values(perm.actions).some(Boolean) || allowedColumnCount > 0 || allowedApiCount > 0 || allowedComponentCount > 0 || tableRowRules.length > 0,
+      allowedColumnCount, totalColumnCount: t.fields.length,
+      allowedApiCount, totalApiCount: tableApis.length,
+      allowedComponentCount, totalComponentCount: tableComps.length,
+      rowRuleCount: tableRowRules.length,
       sourcePolicies: [...sourcePolicyMap.values()],
-      columns,
-      rowRules: tableRowRules,
-      apis: tableApis.map(a => ({
-        id: a.id,
-        key: a.key,
-        label: a.label,
-        method: a.method,
-        pattern: a.pattern,
-        tableIds: a.tableIds,
-        tableLabels: a.tableLabels,
-        allowed: a.allowed,
-        matched: a.matched,
-        sourcePolicies: a.sourcePolicies
-      }))
+      columns, rowRules: tableRowRules, apis: tableApis
     }
   })
-
-  const allRoles = workspaceRows('roles')
-  const roleSourceMap = new Map<number, { id: number, name: string }>()
-  const deptSourceMap = new Map<number, { id: number, name: string }>()
-  const userSourceMap = new Map<number, { id: number, name: string }>()
-  const recordSource = (map: Map<number, { id: number, name: string }>, matched?: { policyId?: number, policyName?: string }) => {
-    if (matched?.policyId && matched?.policyName && !map.has(matched.policyId)) {
-      map.set(matched.policyId, { id: matched.policyId, name: matched.policyName })
-    }
-  }
-  const assignableRoles = allRoles.flatMap((r) => {
-    const dec = roleDelegationDecision(policies, bindings, actor, r.id, 'assign')
-    if (!dec.allowed) return []
-    recordSource(roleSourceMap, dec.matched)
-    return [{ id: r.id, name: r.name, status: r.status, policyId: dec.matched?.policyId, policyName: dec.matched?.policyName }]
-  })
-  const grantableRoles = allRoles.flatMap((r) => {
-    const dec = roleDelegationDecision(policies, bindings, actor, r.id, 'grant')
-    if (!dec.allowed) return []
-    recordSource(roleSourceMap, dec.matched)
-    return [{ id: r.id, name: r.name, status: r.status, policyId: dec.matched?.policyId, policyName: dec.matched?.policyName }]
-  })
-  const allDepts = accessDepartments()
-  const grantableDepartments = allDepts.flatMap((d) => {
-    const dec = departmentDelegationDecision(policies, bindings, actor, d.id, collectAncestors(d.id, allDepts).slice(1))
-    if (!dec.allowed) return []
-    recordSource(deptSourceMap, dec.matched)
-    return [{ id: d.id, name: d.name, code: d.code, policyId: dec.matched?.policyId, policyName: dec.matched?.policyName }]
-  })
-  const allUsers = workspaceRows('users')
-  const grantableUsers = allUsers.filter(u => userDelegationDecision(policies, bindings, actor, { id: u.id, departmentId: u.departmentId }).allowed)
-
-  const deptScopeSet = new Set<string>()
-  const userScopeSet = new Set<string>()
-  const specificUserSources = new Map<number, { policyId: number, policyName: string }>()
-  for (const { policy } of activePairs) {
-    for (const rule of policy.rules) {
-      if (!rule.enabled || rule.effect !== 'allow') continue
-      if (rule.resourceType === 'department' && (!rule.resourceId || rule.resourceId === 0)) {
-        if (rule.action === 'grant_all') deptScopeSet.add('全部部门')
-        else if (rule.action === 'grant_managed') deptScopeSet.add('本人负责部门及下级')
-        else if (rule.action === 'grant_own_tree') deptScopeSet.add('本部门及下级')
-        recordSource(deptSourceMap, { policyId: policy.id, policyName: policy.name })
-      } else if (rule.resourceType === 'user') {
-        if (!rule.resourceId || rule.resourceId === 0) {
-          if (rule.action === 'grant_all') userScopeSet.add('全部成员')
-          else if (rule.action === 'grant_managed') userScopeSet.add('本人负责部门及下级成员')
-          else if (rule.action === 'grant_own_tree') userScopeSet.add('本部门及下级成员')
-          recordSource(userSourceMap, { policyId: policy.id, policyName: policy.name })
-        } else if (rule.action === 'grant') {
-          specificUserSources.set(rule.resourceId, { policyId: policy.id, policyName: policy.name })
-          recordSource(userSourceMap, { policyId: policy.id, policyName: policy.name })
-        }
-      }
-    }
-  }
-  const specificUsers = allUsers
-    .filter(u => specificUserSources.has(u.id))
-    .map((u) => {
-      const src = specificUserSources.get(u.id)
-      return { id: u.id, nickname: u.nickname, username: u.username, policyId: src?.policyId, policyName: src?.policyName }
-    })
-  const delegation: AccessDelegationSummary = {
-    assignableRoles,
-    grantableRoles,
-    grantableDepartments,
-    departmentScopeLabels: [...deptScopeSet],
-    userScopeLabels: [...userScopeSet],
-    grantableUserCount: grantableUsers.length,
-    totalUserCount: allUsers.length,
-    specificUsers,
-    roleSourcePolicies: [...roleSourceMap.values()],
-    deptSourcePolicies: [...deptSourceMap.values()],
-    userSourcePolicies: [...userSourceMap.values()],
-    hasAnyDelegation: Boolean(
-      assignableRoles.length
-      || grantableRoles.length
-      || grantableDepartments.length
-      || deptScopeSet.size
-      || userScopeSet.size
-      || specificUsers.length
-    )
-  }
 
   return {
-    targetType,
-    targetId,
-    targetLabel,
-    targetSubtitle,
-    user,
-    actor,
-    permission,
+    targetType, targetId, targetLabel, targetSubtitle, user, actor, permission,
     apis: allApis.filter(a => apiTouchesTable(a, tableId)),
     menus: accessCatalogue.menus.map(menu => ({ ...menu, ...menuDecisions.get(menu.id)! })),
     menuTree: buildMenuTree(accessCatalogue.menus, menuDecisions, false),
     components: allComponents.filter(c => !c.tableId || c.tableId === tableId),
-    tablesSummary,
-    allApis,
-    allComponents,
-    delegation,
-    items,
-    total,
-    rowRules,
-    matchedGrants,
+    tablesSummary, allApis, allComponents,
+    delegation: summarizeDelegation(policies, bindings, actor, activePairs),
+    items, total, rowRules, matchedGrants,
     matchedPolicies: [...matchedPolicySet.values()],
     matchedBindings: [...matchedBindingSet.values()]
   }
@@ -1204,88 +1055,45 @@ export function queryAccessSubjects(
   }
 ): AccessPaginatedResult<AccessSubjectQueryItem> {
   const q = (params.q ?? '').trim().toLowerCase()
-  const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
-  const start = (page - 1) * pageSize
-
-  const finish = (rows: AccessSubjectQueryItem[]): AccessPaginatedResult<AccessSubjectQueryItem> => {
-    let list = params.filter ? rows.filter(row => matches(row, params.filter)) : rows
-    if (params.sort?.length) {
-      list = [...list].sort((a, b) => {
-        for (const s of params.sort!) {
-          const av = (a as unknown as Record<string, any>)[s.field]
-          const bv = (b as unknown as Record<string, any>)[s.field]
-          if (av === bv) continue
-          const cmp = av > bv ? 1 : -1
-          return s.direction === 'desc' ? -cmp : cmp
-        }
-        return 0
-      })
-    }
-    const items = list.slice(start, start + pageSize)
-    return { items, total: list.length, page, pageSize, hasMore: start + items.length < list.length }
-  }
+  const finish = (rows: AccessSubjectQueryItem[]) => paginateAndSort(rows, { filter: params.filter, sort: params.sort, page: params.page, pageSize: params.pageSize })
+  const empty = () => paginateAndSort([] as AccessSubjectQueryItem[], { page: params.page, pageSize: params.pageSize })
 
   if (params.subjectType === 'role') {
-    const canReadRoles = tableAllowed(actor, 'roles', 'view') && apiAllowed(actor, 'roles.query')
-    if (!canReadRoles) return { items: [], total: 0, page, pageSize, hasMore: false }
+    if (!tableAllowed(actor, 'roles', 'view') || !apiAllowed(actor, 'roles.query')) return empty()
     const allUsers = workspaceRows('users')
-    const rows = queryWorkspace('roles', scopedQuery(actor, 'roles', { fields: ['id', 'name', 'status', 'description'], page: { size: 500 } }))
-      .items
+    const rows = queryWorkspace('roles', scopedQuery(actor, 'roles', { fields: ['id', 'name', 'status', 'description'], page: { size: 500 } })).items
       .filter(r => !q || String(r.name ?? '').toLowerCase().includes(q))
       .map((r): AccessSubjectQueryItem => ({
-        id: r.id,
-        type: 'role',
-        label: r.name,
+        id: r.id, type: 'role', label: r.name, status: r.status, description: r.description,
         metaLabel: String(allUsers.filter(u => Array.isArray(u.roles) && u.roles.includes(r.id)).length),
-        status: r.status,
-        description: r.description,
         canGrant: subjectGrantAllowed(actor, 'role', r.id)
       }))
     return finish(rows)
   }
 
   if (params.subjectType === 'department') {
+    if (!tableAllowed(actor, 'departments', 'view') || !apiAllowed(actor, 'departments.query')) return empty()
     const allUsers = workspaceRows('users')
-    const depts = accessDepartments()
-    const rows = depts
-      .filter(d => !q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q))
+    const deptScope = accessRowFilter(accessPolicies, accessBindings, actor, accessTable('departments'), 'view')
+    const rows = accessDepartments()
+      .filter(d => (!deptScope || matches(d, deptScope)) && (!q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q)))
       .sort((a, b) => a.sort - b.sort || a.id - b.id)
       .map((d): AccessSubjectQueryItem => ({
-        id: d.id,
-        type: 'department',
-        label: d.name,
-        subtitle: d.code,
-        metaLabel: d.code,
-        status: d.status,
-        parentId: d.parentId,
-        code: d.code,
-        owner: d.owner,
+        id: d.id, type: 'department', label: d.name, subtitle: d.code, metaLabel: d.code, status: d.status,
+        parentId: d.parentId, code: d.code, owner: d.owner,
         memberCount: allUsers.filter(u => u.departmentId === d.id).length,
         canGrant: subjectGrantAllowed(actor, 'department', d.id)
       }))
     return finish(rows)
   }
 
-  const canReadUsers = tableAllowed(actor, 'users', 'view') && apiAllowed(actor, 'users.query')
-  if (!canReadUsers) return { items: [], total: 0, page, pageSize, hasMore: false }
+  if (!tableAllowed(actor, 'users', 'view') || !apiAllowed(actor, 'users.query')) return empty()
   const deptsById = new Map(accessDepartments().map(d => [d.id, d]))
-  const rows = queryWorkspace('users', scopedQuery(actor, 'users', { fields: ['id', 'version', 'nickname', 'username', 'status', 'departmentId'], page: { size: 500 } }))
-    .items
-    .filter((u) => {
-      if (params.departmentId && u.departmentId !== params.departmentId) return false
-      if (!q) return true
-      return String(u.nickname ?? '').toLowerCase().includes(q) || String(u.username ?? '').toLowerCase().includes(q)
-    })
+  const rows = queryWorkspace('users', scopedQuery(actor, 'users', { fields: ['id', 'version', 'nickname', 'username', 'status', 'departmentId'], page: { size: 500 } })).items
+    .filter(u => (!params.departmentId || u.departmentId === params.departmentId) && (!q || String(u.nickname ?? '').toLowerCase().includes(q) || String(u.username ?? '').toLowerCase().includes(q)))
     .map((u): AccessSubjectQueryItem => ({
-      id: u.id,
-      type: 'user',
-      label: u.nickname,
-      subtitle: u.username,
-      metaLabel: u.username,
-      status: u.status,
-      departmentId: u.departmentId,
-      version: u.version,
+      id: u.id, type: 'user', label: u.nickname, subtitle: u.username, metaLabel: u.username, status: u.status,
+      departmentId: u.departmentId, version: u.version,
       description: u.departmentId ? deptsById.get(u.departmentId)?.name : undefined,
       canGrant: subjectGrantAllowed(actor, 'user', u.id)
     }))
@@ -1293,14 +1101,12 @@ export function queryAccessSubjects(
 }
 
 function policyTouchesTable(policy: AccessPolicy, tableId: number): boolean {
-  if (policy.rowRules.some(rr => rr.tableId === tableId)) return true
-  return policy.rules.some((r) => {
-    if (r.tableId === tableId) return true
-    if (r.resourceType === 'table' && r.resourceId === tableId) return true
-    if (r.resourceType === 'api') return accessCatalogue.apis.some(a => a.id === r.resourceId && apiTouchesTable(a, tableId))
-    if (r.resourceType === 'component') return accessCatalogue.components.some(c => c.id === r.resourceId && c.tableId === tableId)
-    return false
-  })
+  return policy.rowRules.some(rr => rr.tableId === tableId) || policy.rules.some(r =>
+    r.tableId === tableId
+    || (r.resourceType === 'table' && r.resourceId === tableId)
+    || (r.resourceType === 'api' && accessCatalogue.apis.some(a => a.id === r.resourceId && apiTouchesTable(a, tableId)))
+    || (r.resourceType === 'component' && accessCatalogue.components.some(c => c.id === r.resourceId && c.tableId === tableId))
+  )
 }
 
 export function queryAccessPolicies(params: {
@@ -1313,31 +1119,27 @@ export function queryAccessPolicies(params: {
 }): AccessPaginatedResult<AccessPolicy> {
   const q = (params.q ?? '').trim().toLowerCase()
   const excludeSet = new Set(params.excludeIds ?? [])
-  const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
-  const matched = accessPolicies.filter((p) => {
-    if (excludeSet.has(p.id)) return false
-    if (params.status === 'enabled' && !p.enabled) return false
-    if (params.status === 'disabled' && p.enabled) return false
-    if (params.tableId && params.tableId > 0 && !policyTouchesTable(p, params.tableId)) return false
-    if (!q) return true
-    return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
-  })
-  const start = (page - 1) * pageSize
-  const items = matched.slice(start, start + pageSize)
-  return { items, total: matched.length, page, pageSize, hasMore: start + items.length < matched.length }
+  const matched = accessPolicies.filter(p =>
+    !excludeSet.has(p.id)
+    && (params.status !== 'enabled' || p.enabled)
+    && (params.status !== 'disabled' || !p.enabled)
+    && (!(params.tableId && params.tableId > 0) || policyTouchesTable(p, params.tableId))
+    && (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.description.toLowerCase().includes(q))
+  )
+  return paginateAndSort(matched, { page: params.page, pageSize: params.pageSize })
 }
 
 export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId: number, actor?: AccessActor): AccessSubjectAccessDetail {
   const policyById = new Map(accessPolicies.map(p => [p.id, p]))
   const roles = workspaceRows('roles')
   const roleById = new Map(roles.map(r => [r.id, r]))
+  const activeRoleIds = new Set(roles.filter(r => r.status === 'active').map(r => r.id))
   const depts = accessDepartments()
   const deptById = new Map(depts.map(d => [d.id, d]))
   const rolePolicyCount = (roleId: number) =>
     accessBindings.filter(b => b.subjectType === 'role' && b.subjectId === roleId && b.enabled).length
   const breadcrumb = (deptId?: number) => {
-    const chain = collectAncestors(deptId, depts).map(id => deptById.get(id)?.name ?? `#${id}`)
+    const chain = collectDeptAncestors(deptId, depts).map(id => deptById.get(id)?.name ?? `#${id}`)
     return chain.length ? [...chain].reverse().join(' / ') : '—'
   }
 
@@ -1345,8 +1147,12 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
     const role = roleById.get(subjectId)
     if (!role) workspaceFailure(404, 'resource.not_found', `角色 #${subjectId} 不存在`)
     const directBindings = accessBindings.filter(b => b.subjectType === 'role' && b.subjectId === subjectId && b.enabled)
+    const isRoleActive = role!.status === 'active'
     const policies: AccessSubjectPolicyDetail[] = directBindings
-      .map(b => ({ policy: policyById.get(b.policyId)!, directBinding: b, effective: true }))
+      .map((b) => {
+        const policy = policyById.get(b.policyId)!
+        return { policy, directBinding: b, effective: Boolean(policy?.enabled && isRoleActive) }
+      })
       .filter(item => Boolean(item.policy))
     const allUsers = workspaceRows('users').filter(u => Array.isArray(u.roles) && u.roles.includes(subjectId))
     const sharedDepts = accessDepartmentRoles
@@ -1371,7 +1177,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
     const ensureEntry = (policy: AccessPolicy) => {
       let item = map.get(policy.id)
       if (!item) {
-        item = { policy, ...initArrays(), effective: true }
+        item = { policy, ...initArrays(), effective: Boolean(policy.enabled) }
         map.set(policy.id, item)
       }
       return item
@@ -1382,7 +1188,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
   if (subjectType === 'department') {
     const dept = deptById.get(subjectId)
     if (!dept) workspaceFailure(404, 'resource.not_found', `部门 #${subjectId} 不存在`)
-    const ancestors = collectAncestors(subjectId, depts).slice(1)
+    const ancestors = collectDeptAncestors(subjectId, depts).slice(1)
     const directRoles = accessDepartmentRoles
       .filter(dr => dr.departmentId === subjectId)
       .map(dr => ({
@@ -1418,7 +1224,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
           deptName: deptById.get(b.subjectId)?.name ?? `#${b.subjectId}`,
           includeChildren: Boolean(b.includeChildren)
         })
-      } else if (b.subjectType === 'role') {
+      } else if (b.subjectType === 'role' && activeRoleIds.has(b.subjectId)) {
         if (directRoles.some(r => r.roleId === b.subjectId)) {
           ensureEntry(policy).viaRoles!.push({ roleId: b.subjectId, roleName: roleById.get(b.subjectId)?.name ?? `#${b.subjectId}` })
         }
@@ -1452,7 +1258,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
 
   const user = accessUsers().find(u => u.id === subjectId)
   if (!user) workspaceFailure(404, 'resource.not_found', `用户 #${subjectId} 不存在`)
-  const deptChain = collectAncestors(user!.departmentId, depts)
+  const deptChain = collectDeptAncestors(user!.departmentId, depts)
   const deptRoles = (user!.resolvedRoles ?? []).filter(r => r.source === 'department')
   const { map, ensureEntry } = createPolicyMap(() => ({ viaUserRoles: [], viaDeptRoles: [], viaDeptDirect: [] }))
 
@@ -1463,7 +1269,7 @@ export function getSubjectAccessDetail(subjectType: AccessSubjectType, subjectId
     if (b.subjectType === 'user' && b.subjectId === subjectId) {
       ensureEntry(policy).directBinding = b
     } else if (b.subjectType === 'role') {
-      if (user!.roles.includes(b.subjectId)) {
+      if (user!.roles.includes(b.subjectId) && activeRoleIds.has(b.subjectId)) {
         ensureEntry(policy).viaUserRoles!.push({ roleId: b.subjectId, roleName: roleById.get(b.subjectId)?.name ?? `#${b.subjectId}` })
       }
       for (const dr of deptRoles) {
@@ -1524,21 +1330,40 @@ export function roleGrantAllowed(actor: AccessActor, roleId: number) {
 
 export function departmentGrantAllowed(actor: AccessActor, deptId: number) {
   const depts = accessDepartments()
-  const ancestors = collectAncestors(deptId, depts).slice(1)
-  return departmentDelegationDecision(accessPolicies, accessBindings, actor, deptId, ancestors).allowed
+  return departmentDelegationDecision(accessPolicies, accessBindings, actor, deptId, collectDeptAncestors(deptId, depts).slice(1)).allowed
 }
 
 export function userGrantAllowed(actor: AccessActor, userId: number) {
   const target = workspaceRows('users').find(u => u.id === userId)
-  if (!target) return false
-  return userDelegationDecision(accessPolicies, accessBindings, actor, { id: target.id, departmentId: target.departmentId }).allowed
+  return Boolean(target && userDelegationDecision(accessPolicies, accessBindings, actor, { id: target.id, departmentId: target.departmentId }).allowed)
 }
 
 export function subjectGrantAllowed(actor: AccessActor, subjectType: AccessSubjectType, subjectId: number): boolean {
-  if (tableAllowed(actor, 'policies', 'edit') && apiAllowed(actor, 'policies.edit')) return true
+  if (isPolicyAdmin(actor)) return true
+  if (subjectType === 'user' && subjectId === actor.id) return false
   if (subjectType === 'role') return roleGrantAllowed(actor, subjectId)
   if (subjectType === 'department') return departmentGrantAllowed(actor, subjectId)
   return userGrantAllowed(actor, subjectId)
+}
+
+export function cleanupDeletedSubjectReferences(subjectType: AccessSubjectType, subjectId: number) {
+  removeWhere(accessBindings, b => b.subjectType === subjectType && b.subjectId === subjectId)
+  if (subjectType === 'role') {
+    removeWhere(accessDepartmentRoles, r => r.roleId === subjectId)
+    for (const u of workspaceRows('users')) {
+      if (Array.isArray(u.roles)) u.roles = u.roles.filter((r: number) => r !== subjectId)
+    }
+  } else if (subjectType === 'department') {
+    removeWhere(accessDepartmentRoles, r => r.departmentId === subjectId)
+    Reflect.deleteProperty(departmentLeaders, subjectId)
+  } else if (subjectType === 'user') {
+    for (const [deptId, leaders] of Object.entries(departmentLeaders)) {
+      departmentLeaders[Number(deptId)] = leaders.filter(id => id !== subjectId)
+    }
+  }
+  for (const policy of accessPolicies) {
+    removeWhere(policy.rules, rule => rule.resourceType === subjectType && rule.resourceId === subjectId)
+  }
 }
 
 let initialPoliciesSnapshot: AccessPolicy[] = []

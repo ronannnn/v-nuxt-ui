@@ -8,7 +8,8 @@ import type {
   FieldMetadata,
   QueryMetadata,
   AggregateRequest,
-  RowHistoryEntry
+  RowHistoryEntry,
+  Sort
 } from '../../../src/runtime/infra/contracts'
 
 const now = '2026-11-08T09:30:00+08:00'
@@ -199,87 +200,74 @@ export function recordRowHistory(entry: {
 }
 
 function seedRowHistory() {
-  const push = (
-    tableName: string,
-    row: DemoRow,
-    updates: Array<{ actorId: number, hoursAgo: number, changes: Record<string, { before?: JsonValue, after?: JsonValue }> }>
-  ) => {
-    const createHoursAgo = updates.length ? updates[0]!.hoursAgo + 36 : 48
-    const createdAt = new Date(Date.parse('2026-12-08T10:00:00+08:00') - createHoursAgo * 3600 * 1000).toISOString()
+  type RawUpdate = [number, number, Record<string, [JsonValue, JsonValue]>]
+  const mapChanges = (raw: Record<string, [JsonValue, JsonValue]>) =>
+    Object.fromEntries(Object.entries(raw).map(([k, [before, after]]) => [k, { before, after }]))
+  const push = (tableName: string, row: DemoRow, updates: RawUpdate[]) => {
+    const t0 = Date.parse('2026-12-08T10:00:00+08:00')
+    const iso = (h: number) => new Date(t0 - h * 3600 * 1000).toISOString()
     recordRowHistory({
       tableName,
       rowId: row.id,
       rowVersion: 1,
       operation: 'create',
       actorId: Number(row.createdBy ?? 1),
-      createdAt,
+      createdAt: iso(updates.length ? updates[0]![1] + 36 : 48),
       changes: buildSnapshotChanges(row)
     })
-    let currentVersion = 1
-    for (const step of updates) {
-      currentVersion += 1
-      recordRowHistory({
-        tableName,
-        rowId: row.id,
-        rowVersion: currentVersion,
-        operation: 'update',
-        actorId: step.actorId,
-        createdAt: new Date(Date.parse('2026-12-08T10:00:00+08:00') - step.hoursAgo * 3600 * 1000).toISOString(),
-        changes: step.changes
-      })
+    let ver = 1
+    for (const [actorId, hoursAgo, raw] of updates) {
+      recordRowHistory({ tableName, rowId: row.id, rowVersion: ++ver, operation: 'update', actorId, createdAt: iso(hoursAgo), changes: mapChanges(raw) })
     }
-    row.version = currentVersion
+    row.version = ver
     if (updates.length) {
-      row.updatedBy = updates[updates.length - 1]!.actorId
-      row.updatedAt = new Date(Date.parse('2026-12-08T10:00:00+08:00') - updates[updates.length - 1]!.hoursAgo * 3600 * 1000).toISOString()
+      const last = updates[updates.length - 1]!
+      row.updatedBy = last[0]
+      row.updatedAt = iso(last[1])
     }
   }
 
-  const upd = (actorId: number, hoursAgo: number, changes: Record<string, { before?: JsonValue, after?: JsonValue }>) => ({
-    actorId, hoursAgo, changes
-  })
-  const seededOrders = store.orders!.slice(0, 6)
-  for (const [idx, row] of seededOrders.entries()) {
+  for (const [idx, row] of store.orders!.slice(0, 6).entries()) {
     const baseAmt = Number(row.amount) || 12000
+    const qty = Number(row.quantity ?? 1)
     if (idx === 0) {
       push('orders', row, [
-        upd(3, 210, { customer: { before: '青禾科技（上海）', after: String(row.customer ?? '青禾科技') }, region: { before: 'north', after: String(row.region ?? 'east') } }),
-        upd(2, 184, { quantity: { before: 1, after: 4 }, amount: { before: 1200, after: 4800 } }),
-        upd(1, 158, { status: { before: 'inactive', after: 'active' } }),
-        upd(2, 132, { description: { before: '初始客户立项需求单，待补充部署节点与验收周期说明', after: '华东交付中心一期部署工单，需同步财务对账与合同归档' } }),
-        upd(3, 108, { quantity: { before: 4, after: 6 }, amount: { before: 4800, after: 7200 } }),
-        upd(2, 84, { description: { before: '华东交付中心一期部署工单，需同步财务对账与合同归档', after: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款' } }),
-        upd(1, 64, { amount: { before: 7200, after: 5600 }, status: { before: 'active', after: 'pending' } }),
-        upd(3, 46, { quantity: { before: 6, after: 2 }, amount: { before: 5600, after: 2400 } }),
-        upd(2, 28, { description: { before: '已确认交付范围与接口清单，等待法务审核 SLA 补充条款', after: '待大区主管复核订单金额与交付排期' } }),
-        upd(2, 14, { amount: { before: 2400, after: baseAmt }, quantity: { before: 2, after: Number(row.quantity ?? 1) } }),
-        upd(1, 5, { status: { before: 'active', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
+        [3, 210, { customer: ['青禾科技（上海）', String(row.customer ?? '青禾科技')], region: ['north', String(row.region ?? 'east')] }],
+        [2, 184, { quantity: [1, 4], amount: [1200, 4800] }],
+        [1, 158, { status: ['inactive', 'active'] }],
+        [2, 132, { description: ['初始客户立项需求单，待补充部署节点与验收周期说明', '华东交付中心一期部署工单，需同步财务对账与合同归档'] }],
+        [3, 108, { quantity: [4, 6], amount: [4800, 7200] }],
+        [2, 84, { description: ['华东交付中心一期部署工单，需同步财务对账与合同归档', '已确认交付范围与接口清单，等待法务审核 SLA 补充条款'] }],
+        [1, 64, { amount: [7200, 5600], status: ['active', 'pending'] }],
+        [3, 46, { quantity: [6, 2], amount: [5600, 2400] }],
+        [2, 28, { description: ['已确认交付范围与接口清单，等待法务审核 SLA 补充条款', '待大区主管复核订单金额与交付排期'] }],
+        [2, 14, { amount: [2400, baseAmt], quantity: [2, qty] }],
+        [1, 5, { status: ['active', row.status], description: ['待大区主管复核订单金额与交付排期', String(row.description ?? '')] }]
       ])
     } else if (idx === 1) {
       push('orders', row, [
-        upd(3, 140, { region: { before: 'east', after: String(row.region ?? 'south') } }),
-        upd(2, 102, { quantity: { before: 1, after: 5 }, amount: { before: 3200, after: Math.max(1000, baseAmt - 6400) } }),
-        upd(1, 68, { status: { before: 'pending', after: 'inactive' } }),
-        upd(2, 36, { amount: { before: Math.max(1000, baseAmt - 6400), after: Math.max(1000, baseAmt - 1800) }, description: { before: '数据分析服务季度续签草案', after: '待大区主管复核订单金额与交付排期' } }),
-        upd(2, 20, { amount: { before: Math.max(1000, baseAmt - 1800), after: baseAmt }, quantity: { before: 5, after: Number(row.quantity ?? 2) } }),
-        upd(1, 7, { status: { before: 'inactive', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
+        [3, 140, { region: ['east', String(row.region ?? 'south')] }],
+        [2, 102, { quantity: [1, 5], amount: [3200, Math.max(1000, baseAmt - 6400)] }],
+        [1, 68, { status: ['pending', 'inactive'] }],
+        [2, 36, { amount: [Math.max(1000, baseAmt - 6400), Math.max(1000, baseAmt - 1800)], description: ['数据分析服务季度续签草案', '待大区主管复核订单金额与交付排期'] }],
+        [2, 20, { amount: [Math.max(1000, baseAmt - 1800), baseAmt], quantity: [5, Number(row.quantity ?? 2)] }],
+        [1, 7, { status: ['inactive', row.status], description: ['待大区主管复核订单金额与交付排期', String(row.description ?? '')] }]
       ])
     } else {
       push('orders', row, [
-        upd(2, 28 - idx * 2, { amount: { before: Math.max(1000, baseAmt - 4200), after: baseAmt }, quantity: { before: Number(row.quantity ?? 1) === 1 ? 3 : Number(row.quantity) - 1, after: Number(row.quantity ?? 1) } }),
-        upd(1, 8 - idx, { status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status }, description: { before: '待大区主管复核订单金额与交付排期', after: String(row.description ?? '') } })
+        [2, 28 - idx * 2, { amount: [Math.max(1000, baseAmt - 4200), baseAmt], quantity: [qty === 1 ? 3 : qty - 1, qty] }],
+        [1, 8 - idx, { status: [row.status === 'pending' ? 'active' : 'pending', row.status], description: ['待大区主管复核订单金额与交付排期', String(row.description ?? '')] }]
       ])
     }
   }
-
   for (const row of store.users!.slice(0, 5)) {
-    push('users', row, [upd(1, 18, { department: { before: row.department === 'operations' ? 'engineering' : 'operations', after: row.department }, status: { before: row.status === 'pending' ? 'active' : 'pending', after: row.status } })])
+    push('users', row, [[1, 18, { department: [row.department === 'operations' ? 'engineering' : 'operations', row.department], status: [row.status === 'pending' ? 'active' : 'pending', row.status] }]])
   }
   for (const row of store.departments!.slice(0, 4)) {
-    push('departments', row, [upd(1, 24, { owner: { before: row.owner === '陈若楠' ? '林知远' : '陈若楠', after: row.owner } })])
+    push('departments', row, [[1, 24, { owner: [row.owner === '陈若楠' ? '林知远' : '陈若楠', row.owner] }]])
   }
   for (const row of store.roles!.slice(0, 4)) {
-    push('roles', row, [upd(1, 32, { description: { before: '基础权限模板（待完善）', after: row.description } })])
+    push('roles', row, [[1, 32, { description: ['基础权限模板（待完善）', row.description] }]])
   }
 }
 
@@ -298,11 +286,19 @@ export function queryRowHistory(
 ) {
   const kw = options.search?.trim().toLowerCase()
   const filtered = rowHistoryStore
+    .filter(entry => entry.tableName === tableName && entry.rowId === rowId)
+    .map((entry) => {
+      if (!options.allowedColumns || !entry.changes) return entry
+      const filteredChanges = Object.fromEntries(
+        Object.entries(entry.changes).filter(([key]) => options.allowedColumns!.has(key))
+      )
+      return { ...entry, changes: filteredChanges }
+    })
     .filter((entry) => {
-      if (entry.tableName !== tableName || entry.rowId !== rowId) return false
       if (options.operation && entry.operation !== options.operation) return false
       if (options.field) {
-        const hasField = Boolean(entry.changes && Object.hasOwn(entry.changes, options.field)) || entry.key === options.field
+        const hasField = Boolean(entry.changes && Object.hasOwn(entry.changes, options.field))
+          || (entry.key === options.field && (!options.allowedColumns || options.allowedColumns.has(options.field)))
         if (!hasField) return false
       }
       if (kw) {
@@ -314,13 +310,6 @@ export function queryRowHistory(
         }
       }
       return true
-    })
-    .map((entry) => {
-      if (!options.allowedColumns || !entry.changes) return entry
-      const filteredChanges = Object.fromEntries(
-        Object.entries(entry.changes).filter(([key]) => options.allowedColumns!.has(key))
-      )
-      return { ...entry, changes: filteredChanges }
     })
 
   const number = Math.max(1, options.page?.number || 1)
@@ -434,6 +423,36 @@ export function workspaceMetadata(resource: string): QueryMetadata {
     maxPageSize: 500
   }
 }
+export function removeWhere<T>(list: T[], predicate: (item: T) => boolean) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (predicate(list[i]!)) list.splice(i, 1)
+  }
+}
+
+export function paginateAndSort<T extends Record<string, any>>(
+  rows: T[],
+  opts: { filter?: Filter, sort?: Sort[], page?: number, pageSize?: number, maxPageSize?: number }
+) {
+  const maxPageSize = opts.maxPageSize ?? 100
+  const page = Math.max(1, opts.page ?? 1)
+  const pageSize = Math.min(maxPageSize, Math.max(1, opts.pageSize ?? 20))
+  let list = opts.filter ? rows.filter(row => matches(row, opts.filter)) : rows
+  if (opts.sort?.length) {
+    list = [...list].sort((a, b) => {
+      for (const s of opts.sort!) {
+        const av = a[s.field]
+        const bv = b[s.field]
+        if (av === bv) continue
+        return (av > bv ? 1 : -1) * (s.direction === 'desc' ? -1 : 1)
+      }
+      return 0
+    })
+  }
+  const start = (page - 1) * pageSize
+  const items = list.slice(start, start + pageSize)
+  return { items, total: list.length, page, pageSize, hasMore: start + items.length < list.length }
+}
+
 export function matches(row: Record<string, any>, filter?: Filter): boolean {
   return matchesFilter(row, filter, {
     normalizeValue: (field, value) =>

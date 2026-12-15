@@ -1,5 +1,7 @@
 import type { Filter, ResourcePermission } from '../../src/runtime/infra/contracts'
 
+export const SYSTEM_READONLY_FIELDS = new Set(['id', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+
 export type AccessLayer = 'api' | 'table' | 'column' | 'row' | 'role' | 'department' | 'user' | 'menu' | 'component'
 export type AccessRuleLayer = 'api' | 'table' | 'column' | 'role' | 'department' | 'user' | 'menu' | 'component'
 export type AccessSubjectType = 'user' | 'role' | 'department'
@@ -345,6 +347,88 @@ export function resolveActorBindings(
   return active
 }
 
+function toMatchedGrant(
+  policy: AccessPolicy,
+  binding: AccessPolicyBinding,
+  viaAncestor: boolean,
+  rule: AccessPolicyRule
+): AccessMatchedGrant {
+  return {
+    policyId: policy.id,
+    policyCode: policy.code,
+    policyName: policy.name,
+    bindingId: binding.id,
+    subjectType: binding.subjectType,
+    subjectId: binding.subjectId,
+    includeChildren: binding.includeChildren,
+    viaAncestor,
+    ruleId: rule.id,
+    effect: rule.effect,
+    priority: rule.priority
+  }
+}
+
+function compareGrants(a: AccessMatchedGrant, b: AccessMatchedGrant): number {
+  return ((b.priority ?? 0) - (a.priority ?? 0))
+    || ((a.effect === 'deny' ? 0 : 1) - (b.effect === 'deny' ? 0 : 1))
+    || (a.policyId - b.policyId)
+    || ((a.ruleId ?? 0) - (b.ruleId ?? 0))
+    || (a.bindingId - b.bindingId)
+}
+
+export function createPolicyEvaluator(
+  policies: AccessPolicy[],
+  bindings: AccessPolicyBinding[],
+  actor: AccessActor
+) {
+  const activeBindings = resolveActorBindings(policies, bindings, actor)
+  const ruleIndex = new Map<string, AccessMatchedGrant[]>()
+  const resourceIndex = new Map<string, Map<number, AccessPolicySourceRef>>()
+
+  for (const { policy, binding, viaAncestor } of activeBindings) {
+    for (const rule of policy.rules) {
+      if (!rule.enabled) continue
+      const rKey = `${rule.resourceType}:${rule.resourceId ?? ''}`
+      const fullKey = `${rKey}:${rule.action}`
+      const grant = toMatchedGrant(policy, binding, viaAncestor, rule)
+      const list = ruleIndex.get(fullKey)
+      if (list) list.push(grant)
+      else ruleIndex.set(fullKey, [grant])
+
+      let srcMap = resourceIndex.get(rKey)
+      if (!srcMap) {
+        srcMap = new Map()
+        resourceIndex.set(rKey, srcMap)
+      }
+      if (!srcMap.has(policy.id)) srcMap.set(policy.id, { id: policy.id, name: policy.name })
+    }
+  }
+  for (const list of ruleIndex.values()) list.sort(compareGrants)
+
+  const decide = (resourceType: AccessRuleLayer, resourceId: number | undefined, action: string) => {
+    const trace = ruleIndex.get(`${resourceType}:${resourceId ?? ''}:${action}`) ?? []
+    return { allowed: trace[0]?.effect === 'allow', trace, matched: trace[0] }
+  }
+
+  const sourcePoliciesOf = (
+    resourceType: AccessRuleLayer,
+    resourceId: number | undefined,
+    matched?: AccessMatchedGrant
+  ): AccessPolicySourceRef[] => {
+    const indexed = resourceIndex.get(`${resourceType}:${resourceId ?? ''}`)
+    if (!matched?.policyId || !matched?.policyName) return indexed ? [...indexed.values()] : []
+    const out: AccessPolicySourceRef[] = [{ id: matched.policyId, name: matched.policyName }]
+    if (indexed) {
+      for (const ref of indexed.values()) {
+        if (ref.id !== matched.policyId) out.push(ref)
+      }
+    }
+    return out
+  }
+
+  return { activeBindings, decide, sourcePoliciesOf }
+}
+
 export function accessDecision(
   policies: AccessPolicy[],
   bindings: AccessPolicyBinding[],
@@ -357,37 +441,30 @@ export function accessDecision(
   for (const { policy, binding, viaAncestor } of resolveActorBindings(policies, bindings, actor)) {
     for (const rule of policy.rules) {
       if (!rule.enabled || rule.resourceType !== resourceType || rule.resourceId !== resourceId || rule.action !== action) continue
-      candidates.push({
-        policyId: policy.id,
-        policyCode: policy.code,
-        policyName: policy.name,
-        bindingId: binding.id,
-        subjectType: binding.subjectType,
-        subjectId: binding.subjectId,
-        includeChildren: binding.includeChildren,
-        viaAncestor,
-        ruleId: rule.id,
-        effect: rule.effect,
-        priority: rule.priority
-      })
+      candidates.push(toMatchedGrant(policy, binding, viaAncestor, rule))
     }
   }
-  candidates.sort((a, b) =>
-    ((b.priority ?? 0) - (a.priority ?? 0))
-    || ((a.effect === 'deny' ? 0 : 1) - (b.effect === 'deny' ? 0 : 1))
-    || (a.policyId - b.policyId)
-    || ((a.ruleId ?? 0) - (b.ruleId ?? 0))
-    || (a.bindingId - b.bindingId)
-  )
+  candidates.sort(compareGrants)
   return { allowed: candidates[0]?.effect === 'allow', trace: candidates, matched: candidates[0] }
 }
 
-interface DelegationCandidate {
-  grant: AccessMatchedGrant
-  specificity: number
-}
-
-function resolveDelegationCandidates(candidates: DelegationCandidate[]) {
+function evaluateDelegation(
+  policies: AccessPolicy[],
+  bindings: AccessPolicyBinding[],
+  actor: AccessActor,
+  resourceType: AccessRuleLayer,
+  matchRule: (rule: AccessPolicyRule) => number | null
+) {
+  const candidates: { grant: AccessMatchedGrant, specificity: number }[] = []
+  for (const { policy, binding, viaAncestor } of resolveActorBindings(policies, bindings, actor)) {
+    for (const rule of policy.rules) {
+      if (!rule.enabled || rule.resourceType !== resourceType) continue
+      const specificity = matchRule(rule)
+      if (specificity !== null) {
+        candidates.push({ specificity, grant: toMatchedGrant(policy, binding, viaAncestor, rule) })
+      }
+    }
+  }
   candidates.sort((a, b) =>
     ((b.grant.priority ?? 0) - (a.grant.priority ?? 0))
     || ((a.grant.effect === 'deny' ? 0 : 1) - (b.grant.effect === 'deny' ? 0 : 1))
@@ -407,32 +484,11 @@ export function roleDelegationDecision(
   roleId: number,
   action: 'assign' | 'grant' = 'assign'
 ) {
-  const candidates: DelegationCandidate[] = []
-  for (const { policy, binding, viaAncestor } of resolveActorBindings(policies, bindings, actor)) {
-    for (const rule of policy.rules) {
-      if (!rule.enabled || rule.resourceType !== 'role' || rule.action !== action) continue
-      const isSpecific = rule.resourceId === roleId
-      const isWildcard = rule.resourceId === 0
-      if (!isSpecific && !isWildcard) continue
-      candidates.push({
-        specificity: isSpecific ? 0 : 1,
-        grant: {
-          policyId: policy.id,
-          policyCode: policy.code,
-          policyName: policy.name,
-          bindingId: binding.id,
-          subjectType: binding.subjectType,
-          subjectId: binding.subjectId,
-          includeChildren: binding.includeChildren,
-          viaAncestor,
-          ruleId: rule.id,
-          effect: rule.effect,
-          priority: rule.priority
-        }
-      })
-    }
-  }
-  return resolveDelegationCandidates(candidates)
+  return evaluateDelegation(policies, bindings, actor, 'role', rule =>
+    rule.action === action && (rule.resourceId === roleId || rule.resourceId === 0)
+      ? (rule.resourceId === roleId ? 0 : 1)
+      : null
+  )
 }
 
 export function departmentDelegationDecision(
@@ -442,40 +498,16 @@ export function departmentDelegationDecision(
   deptId: number,
   ancestorDeptIds: number[] = []
 ) {
-  const candidates: DelegationCandidate[] = []
-  for (const { policy, binding, viaAncestor } of resolveActorBindings(policies, bindings, actor)) {
-    for (const rule of policy.rules) {
-      if (!rule.enabled || rule.resourceType !== 'department') continue
-      let specificity: number | null = null
-      if (rule.resourceId === deptId && (rule.action === 'grant' || rule.action === 'grant_tree')) {
-        specificity = 0
-      } else if (rule.resourceId && rule.resourceId > 0 && ancestorDeptIds.includes(rule.resourceId) && rule.action === 'grant_tree') {
-        specificity = 1
-      } else if (!rule.resourceId || rule.resourceId === 0) {
-        if (rule.action === 'grant_all') specificity = 2
-        else if (rule.action === 'grant_managed' && actor.managedDepartmentIds.includes(deptId)) specificity = 2
-        else if (rule.action === 'grant_own_tree' && actor.departmentTreeIds.includes(deptId)) specificity = 2
-      }
-      if (specificity === null) continue
-      candidates.push({
-        specificity,
-        grant: {
-          policyId: policy.id,
-          policyCode: policy.code,
-          policyName: policy.name,
-          bindingId: binding.id,
-          subjectType: binding.subjectType,
-          subjectId: binding.subjectId,
-          includeChildren: binding.includeChildren,
-          viaAncestor,
-          ruleId: rule.id,
-          effect: rule.effect,
-          priority: rule.priority
-        }
-      })
+  return evaluateDelegation(policies, bindings, actor, 'department', (rule) => {
+    if (rule.resourceId === deptId && (rule.action === 'grant' || rule.action === 'grant_tree')) return 0
+    if (rule.resourceId && rule.resourceId > 0 && ancestorDeptIds.includes(rule.resourceId) && rule.action === 'grant_tree') return 1
+    if (!rule.resourceId || rule.resourceId === 0) {
+      if (rule.action === 'grant_all') return 2
+      if (rule.action === 'grant_managed' && actor.managedDepartmentIds.includes(deptId)) return 2
+      if (rule.action === 'grant_own_tree' && actor.departmentTreeIds.includes(deptId)) return 2
     }
-  }
-  return resolveDelegationCandidates(candidates)
+    return null
+  })
 }
 
 export function userDelegationDecision(
@@ -484,38 +516,63 @@ export function userDelegationDecision(
   actor: AccessActor,
   targetUser: { id: number, departmentId?: number }
 ) {
-  const candidates: DelegationCandidate[] = []
-  for (const { policy, binding, viaAncestor } of resolveActorBindings(policies, bindings, actor)) {
-    for (const rule of policy.rules) {
-      if (!rule.enabled || rule.resourceType !== 'user') continue
-      let specificity: number | null = null
-      if (rule.resourceId === targetUser.id && rule.action === 'grant') {
-        specificity = 0
-      } else if (!rule.resourceId || rule.resourceId === 0) {
-        if (rule.action === 'grant_all') specificity = 1
-        else if (rule.action === 'grant_managed' && Boolean(targetUser.departmentId && actor.managedDepartmentIds.includes(targetUser.departmentId))) specificity = 1
-        else if (rule.action === 'grant_own_tree' && Boolean(targetUser.departmentId && actor.departmentTreeIds.includes(targetUser.departmentId))) specificity = 1
-      }
-      if (specificity === null) continue
-      candidates.push({
-        specificity,
-        grant: {
-          policyId: policy.id,
-          policyCode: policy.code,
-          policyName: policy.name,
-          bindingId: binding.id,
-          subjectType: binding.subjectType,
-          subjectId: binding.subjectId,
-          includeChildren: binding.includeChildren,
-          viaAncestor,
-          ruleId: rule.id,
-          effect: rule.effect,
-          priority: rule.priority
-        }
-      })
+  return evaluateDelegation(policies, bindings, actor, 'user', (rule) => {
+    if (rule.resourceId === targetUser.id && rule.action === 'grant') return 0
+    if (!rule.resourceId || rule.resourceId === 0) {
+      if (rule.action === 'grant_all') return 1
+      if (rule.action === 'grant_managed' && targetUser.departmentId && actor.managedDepartmentIds.includes(targetUser.departmentId)) return 1
+      if (rule.action === 'grant_own_tree' && targetUser.departmentId && actor.departmentTreeIds.includes(targetUser.departmentId)) return 1
     }
+    return null
+  })
+}
+
+export function collectDeptAncestors(
+  deptId: number | undefined,
+  depts: Pick<AccessDepartment, 'id' | 'parentId'>[]
+): number[] {
+  if (!deptId) return []
+  const byId = new Map(depts.map(d => [d.id, d]))
+  const out: number[] = []
+  const seen = new Set<number>()
+  let cursor: number | undefined = deptId
+  while (cursor && !seen.has(cursor)) {
+    const dept = byId.get(cursor)
+    if (!dept) break
+    seen.add(cursor)
+    out.push(cursor)
+    cursor = dept.parentId || undefined
   }
-  return resolveDelegationCandidates(candidates)
+  return out
+}
+
+export function collectDeptSubtree(
+  roots: number[],
+  depts: Pick<AccessDepartment, 'id' | 'parentId'>[]
+): number[] {
+  const childrenMap = new Map<number, number[]>()
+  for (const d of depts) {
+    if (d.parentId) childrenMap.set(d.parentId, [...(childrenMap.get(d.parentId) ?? []), d.id])
+  }
+  const out: number[] = []
+  const seen = new Set<number>()
+  const queue = [...roots]
+  while (queue.length) {
+    const id = queue.shift()!
+    if (seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    for (const child of childrenMap.get(id) ?? []) queue.push(child)
+  }
+  return out
+}
+
+export function formatAccessRowConditions(rowRule: Pick<AccessPolicyRowRule, 'conditions'>): string {
+  const enabled = rowRule.conditions.filter(c => c.enabled)
+  if (!enabled.length) return '—'
+  return enabled
+    .map(c => `${c.fieldKey} ${c.operator} ${c.valueSource === 'ctx' ? (c.valueExpr ?? 'ctx') : (c.valueLiteral ?? '')}`)
+    .join(' · ')
 }
 
 export function buildMenuTree(
@@ -571,22 +628,43 @@ function resolveCtxValue(expr: AccessConditionValueExpr | undefined, actor: Acce
   return null
 }
 
-export function conditionFilter(c: AccessCondition, actor: AccessActor): Filter {
-  const fieldType = c.fieldKey === 'id' || c.fieldKey.endsWith('Id') || c.fieldKey === 'createdBy' || c.fieldKey === 'updatedBy' ? 'number' : 'string'
+export function conditionFilter(c: AccessCondition, actor: AccessActor, fieldType?: string): Filter {
+  const numericTypes = new Set(['number', 'integer', 'unsigned', 'decimal'])
+  const resolvedType = fieldType
+    ?? (c.fieldKey === 'id' || c.fieldKey.endsWith('Id') || c.fieldKey === 'createdBy' || c.fieldKey === 'updatedBy'
+      ? 'number'
+      : 'string')
+  const isNumeric = numericTypes.has(resolvedType)
+  const isBoolean = resolvedType === 'boolean'
   const raw = c.valueSource === 'ctx' ? resolveCtxValue(c.valueExpr, actor) : c.valueLiteral ?? ''
-  const parse = (v: unknown) => (fieldType === 'number' && typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v)
+  if (c.operator === 'is_null' || c.operator === 'is_not_null') {
+    return { field: c.fieldKey, op: c.operator }
+  }
+  if (c.valueSource === 'ctx' && raw == null) {
+    return { field: 'id', op: 'in', value: [] }
+  }
+  const parse = (v: unknown) => {
+    if (isNumeric && typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v)
+    if (isBoolean && typeof v === 'string') {
+      const low = v.trim().toLowerCase()
+      if (low === 'true') return true
+      if (low === 'false') return false
+    }
+    return v
+  }
   let value: unknown
   if (c.operator === 'in' || c.operator === 'not_in') {
     if (Array.isArray(raw)) value = raw.map(parse)
-    else if (typeof raw === 'number') value = [raw]
+    else if (typeof raw === 'number' || typeof raw === 'boolean') value = [raw]
     else value = String(raw ?? '').split(',').map(v => v.trim()).filter(Boolean).map(parse)
+  } else if (Array.isArray(raw)) {
+    if (raw.length === 0) return { field: 'id', op: 'in', value: [] }
+    value = raw[0]
   } else {
-    value = Array.isArray(raw) ? raw[0] ?? null : parse(raw)
+    value = parse(raw)
   }
   const op = ({ like: 'contains', start_like: 'starts_with', end_like: 'ends_with' } as Record<string, string>)[c.operator] ?? c.operator
-  return c.operator === 'is_null' || c.operator === 'is_not_null'
-    ? { field: c.fieldKey, op: c.operator }
-    : { field: c.fieldKey, op: op as any, value: value as any }
+  return { field: c.fieldKey, op: op as any, value: value as any }
 }
 
 export function accessRowFilter(
@@ -597,8 +675,12 @@ export function accessRowFilter(
   action: string
 ): Filter | undefined {
   const effectiveAction = action === 'export' ? 'view' : action
+  const fieldTypeByKey = new Map(table.fields.map(f => [f.key, f.type]))
   const rows: AccessPolicyRowRule[] = []
+  const seenPolicyIds = new Set<number>()
   for (const { policy } of resolveActorBindings(policies, bindings, actor)) {
+    if (seenPolicyIds.has(policy.id)) continue
+    seenPolicyIds.add(policy.id)
     for (const rule of policy.rowRules) {
       if (rule.enabled && rule.tableId === table.id && rule.action === effectiveAction) rows.push(rule)
     }
@@ -607,9 +689,9 @@ export function accessRowFilter(
     const groups = new Map<number, AccessCondition[]>()
     for (const c of r.conditions.filter(c => c.enabled)) groups.set(c.groupNo, [...(groups.get(c.groupNo) ?? []), c])
     const filters = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => {
-      const andChunks: Filter[][] = [[conditionFilter(list[0]!, actor)]]
+      const andChunks: Filter[][] = [[conditionFilter(list[0]!, actor, fieldTypeByKey.get(list[0]!.fieldKey))]]
       for (const item of list.slice(1)) {
-        const f = conditionFilter(item, actor)
+        const f = conditionFilter(item, actor, fieldTypeByKey.get(item.fieldKey))
         if (item.joinType === 'or') andChunks.push([f])
         else andChunks[andChunks.length - 1]!.push(f)
       }
@@ -621,4 +703,273 @@ export function accessRowFilter(
   const allow = rows.map(group).filter(Boolean) as Filter[]
   if (!allow.length) return rows.length ? { field: 'id', op: 'in', value: [] } : undefined
   return allow.length > 1 ? { or: allow } : allow[0]
+}
+
+export function effectiveWriteRowFilter(
+  policies: AccessPolicy[],
+  bindings: AccessPolicyBinding[],
+  actor: AccessActor,
+  table: { id: number, fields: { key: string, type: string }[] },
+  action: 'create' | 'edit' | 'delete'
+): Filter | undefined {
+  if (action === 'create') {
+    return accessRowFilter(policies, bindings, actor, table, 'create')
+  }
+  const viewScope = accessRowFilter(policies, bindings, actor, table, 'view')
+  const actionScope = accessRowFilter(policies, bindings, actor, table, action)
+  if (viewScope && actionScope) return { and: [viewScope, actionScope] }
+  return actionScope ?? viewScope
+}
+
+export function wouldCreateDeptCycle(
+  deptId: number,
+  nextParentId: number | undefined,
+  depts: Pick<AccessDepartment, 'id' | 'parentId'>[]
+): boolean {
+  return Boolean(nextParentId && nextParentId > 0 && (nextParentId === deptId || collectDeptAncestors(nextParentId, depts).includes(deptId)))
+}
+
+export function canDelegatePolicy(
+  policies: AccessPolicy[],
+  bindings: AccessPolicyBinding[],
+  actor: AccessActor,
+  targetPolicy: Pick<AccessPolicy, 'rules'>,
+  allDepartments: Pick<AccessDepartment, 'id' | 'parentId'>[],
+  allUsers: { id: number, departmentId?: number }[] = []
+): boolean {
+  const userDeptById = new Map(allUsers.map(u => [u.id, u.departmentId]))
+  const evaluator = createPolicyEvaluator(policies, bindings, actor)
+
+  for (const rule of targetPolicy.rules) {
+    if (!rule.enabled || rule.effect !== 'allow') continue
+    if (rule.resourceType === 'role') {
+      const act = rule.action === 'grant' ? 'grant' : 'assign'
+      const ok = rule.resourceId && rule.resourceId > 0
+        ? roleDelegationDecision(policies, bindings, actor, rule.resourceId, act).allowed
+        : evaluator.decide('role', 0, act).allowed
+      if (!ok) return false
+      continue
+    }
+    if (rule.resourceType === 'department') {
+      if (rule.resourceId && rule.resourceId > 0) {
+        const targetIds = rule.action === 'grant_tree' ? collectDeptSubtree([rule.resourceId], allDepartments) : [rule.resourceId]
+        for (const tid of targetIds) {
+          if (!departmentDelegationDecision(policies, bindings, actor, tid, collectDeptAncestors(tid, allDepartments).slice(1)).allowed) return false
+        }
+      } else if (!evaluator.decide('department', 0, rule.action).allowed && !evaluator.decide('department', 0, 'grant_all').allowed) {
+        return false
+      }
+      continue
+    }
+    if (rule.resourceType === 'user') {
+      if (rule.resourceId && rule.resourceId > 0) {
+        if (!userDelegationDecision(policies, bindings, actor, { id: rule.resourceId, departmentId: userDeptById.get(rule.resourceId) }).allowed) return false
+      } else if (!evaluator.decide('user', 0, rule.action).allowed && !evaluator.decide('user', 0, 'grant_all').allowed) {
+        return false
+      }
+      continue
+    }
+    if (!evaluator.decide(rule.resourceType, rule.resourceId, rule.action).allowed) return false
+  }
+  return true
+}
+
+export function resolveEffectiveAllowedRuleSources<T extends { policy: AccessPolicy }>(entries: T[]): Map<string, T[]> {
+  const buckets = new Map<string, Array<{ entry: T, rule: AccessPolicyRule }>>()
+  for (const entry of entries) {
+    if (!entry.policy.enabled) continue
+    for (const rule of entry.policy.rules) {
+      if (!rule.enabled) continue
+      const key = `${rule.resourceType}:${rule.resourceId ?? 0}:${rule.action}`
+      const list = buckets.get(key)
+      if (list) list.push({ entry, rule })
+      else buckets.set(key, [{ entry, rule }])
+    }
+  }
+  const allowed = new Map<string, T[]>()
+  for (const [key, list] of buckets.entries()) {
+    list.sort((a, b) =>
+      ((b.rule.priority ?? 0) - (a.rule.priority ?? 0))
+      || ((a.rule.effect === 'deny' ? 0 : 1) - (b.rule.effect === 'deny' ? 0 : 1))
+      || (a.entry.policy.id - b.entry.policy.id)
+      || (a.rule.id - b.rule.id)
+    )
+    if (list[0]?.rule.effect !== 'allow') continue
+    const winEntries: T[] = []
+    const seenPolicyIds = new Set<number>()
+    for (const item of list) {
+      if (item.rule.effect !== 'allow') continue
+      if (seenPolicyIds.has(item.entry.policy.id)) continue
+      seenPolicyIds.add(item.entry.policy.id)
+      winEntries.push(item.entry)
+    }
+    allowed.set(key, winEntries)
+  }
+  return allowed
+}
+
+const NUMERIC_CONDITION_TYPES = new Set(['number', 'integer', 'unsigned', 'decimal'])
+
+function toAstFilterOp(op: AccessCondition['operator']): string {
+  if (op === 'like') return 'contains'
+  if (op === 'start_like') return 'starts_with'
+  if (op === 'end_like') return 'ends_with'
+  return op
+}
+
+function toAccessConditionOp(op: string): AccessCondition['operator'] {
+  if (op === 'contains') return 'like'
+  if (op === 'starts_with') return 'start_like'
+  if (op === 'ends_with') return 'end_like'
+  return op as AccessCondition['operator']
+}
+
+function isAstCtxExpr(val: unknown): val is AccessConditionValueExpr {
+  return typeof val === 'string' && val.startsWith('ctx.')
+}
+
+function conditionToAstFilter(c: AccessCondition, fields: { key: string, type: string }[]): Filter {
+  const op = toAstFilterOp(c.operator)
+  if (op === 'is_null' || op === 'is_not_null') return { field: c.fieldKey, op }
+  if (c.valueSource === 'ctx') {
+    const expr = c.valueExpr ?? 'ctx.userId'
+    if (op === 'in' || op === 'not_in') return { field: c.fieldKey, op, value: [expr] } as Filter
+    return { field: c.fieldKey, op, value: expr } as Filter
+  }
+  const raw = c.valueLiteral ?? ''
+  if (op === 'in' || op === 'not_in') {
+    const parts = raw ? raw.split(',').map(v => v.trim()).filter(Boolean) : []
+    return { field: c.fieldKey, op, value: parts } as Filter
+  }
+  const field = fields.find(f => f.key === c.fieldKey)
+  if (field && NUMERIC_CONDITION_TYPES.has(field.type)) {
+    const num = raw.trim() ? Number(raw) : null
+    return { field: c.fieldKey, op, value: Number.isFinite(num) ? num : null } as Filter
+  }
+  return { field: c.fieldKey, op, value: raw } as Filter
+}
+
+function astLeafToCondition(rule: Filter, groupNo: number, joinType: 'and' | 'or'): AccessCondition | null {
+  if (!('field' in rule)) return null
+  const op = toAccessConditionOp(rule.op)
+  if (op === 'is_null' || op === 'is_not_null') {
+    return { groupNo, joinType, fieldKey: rule.field, operator: op, valueSource: 'literal', valueLiteral: '', enabled: true }
+  }
+  const value = 'value' in rule ? rule.value : undefined
+  if (isAstCtxExpr(value)) {
+    return { groupNo, joinType, fieldKey: rule.field, operator: op, valueSource: 'ctx', valueExpr: value, enabled: true }
+  }
+  if (Array.isArray(value) && value.length === 1 && isAstCtxExpr(value[0])) {
+    return { groupNo, joinType, fieldKey: rule.field, operator: op, valueSource: 'ctx', valueExpr: value[0], enabled: true }
+  }
+  const literal = Array.isArray(value)
+    ? value.map(v => String(v)).join(',')
+    : value == null
+      ? ''
+      : String(value)
+  return { groupNo, joinType, fieldKey: rule.field, operator: op, valueSource: 'literal', valueLiteral: literal, enabled: true }
+}
+
+export function conditionsToFilterState(
+  list: AccessCondition[],
+  fields: { key: string, type: string }[]
+): { filters: Filter[], logic: 'and' | 'or' } {
+  const enabled = list.filter(c => c.enabled)
+  if (!enabled.length) return { filters: [], logic: 'and' }
+  const groups = new Map<number, AccessCondition[]>()
+  for (const c of enabled) {
+    const g = groups.get(c.groupNo) ?? []
+    g.push(c)
+    groups.set(c.groupNo, g)
+  }
+  const sorted = [...groups.entries()].sort((a, b) => a[0] - b[0])
+  const buildChunks = (items: AccessCondition[]): Filter[][] => {
+    const chunks: Filter[][] = [[conditionToAstFilter(items[0]!, fields)]]
+    for (const item of items.slice(1)) {
+      const f = conditionToAstFilter(item, fields)
+      if (item.joinType === 'or') chunks.push([f])
+      else chunks[chunks.length - 1]!.push(f)
+    }
+    return chunks
+  }
+
+  if (sorted.length === 1) {
+    const [, items] = sorted[0]!
+    const chunks = buildChunks(items)
+    if (chunks.length === 1) {
+      return { filters: chunks[0]!, logic: 'and' }
+    }
+    return {
+      filters: chunks.map(c => c.length > 1 ? { and: c } : c[0]!),
+      logic: 'or'
+    }
+  }
+
+  const topFilters: Filter[] = []
+  for (const [, items] of sorted) {
+    const chunks = buildChunks(items)
+    if (chunks.length === 1) {
+      topFilters.push(...chunks[0]!)
+    } else {
+      topFilters.push({ or: chunks.map(c => c.length > 1 ? { and: c } : c[0]!) })
+    }
+  }
+  return { filters: topFilters, logic: 'and' }
+}
+
+export function filterStateToConditions(filters: Filter[], logic: 'and' | 'or'): AccessCondition[] {
+  if (logic === 'or') {
+    const out: AccessCondition[] = []
+    for (const item of filters) {
+      if ('field' in item) {
+        const cond = astLeafToCondition(item, 1, 'or')
+        if (cond) out.push(cond)
+      } else if ('and' in item) {
+        let first = true
+        for (const sub of item.and) {
+          const cond = astLeafToCondition(sub, 1, first ? 'or' : 'and')
+          if (cond) {
+            out.push(cond)
+            first = false
+          }
+        }
+      } else if ('or' in item) {
+        for (const sub of item.or) {
+          const cond = astLeafToCondition(sub, 1, 'or')
+          if (cond) out.push(cond)
+        }
+      }
+    }
+    return out
+  }
+
+  const flatLeaves: AccessCondition[] = []
+  const out: AccessCondition[] = []
+  let groupCursor = 1
+  for (const item of filters) {
+    if ('field' in item) {
+      const cond = astLeafToCondition(item, 1, 'and')
+      if (cond) flatLeaves.push(cond)
+    } else if ('and' in item || 'or' in item) {
+      const subJoin: 'and' | 'or' = 'or' in item ? 'or' : 'and'
+      const subList = 'or' in item ? item.or : item.and
+      groupCursor += 1
+      for (const sub of subList) {
+        if ('field' in sub) {
+          const cond = astLeafToCondition(sub, groupCursor, subJoin)
+          if (cond) out.push(cond)
+        } else if (subJoin === 'or' && 'and' in sub) {
+          let first = true
+          for (const leaf of sub.and) {
+            const cond = astLeafToCondition(leaf, groupCursor, first ? 'or' : 'and')
+            if (cond) {
+              out.push(cond)
+              first = false
+            }
+          }
+        }
+      }
+    }
+  }
+  return [...flatLeaves, ...out]
 }
