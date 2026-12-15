@@ -34,21 +34,21 @@ const showBorder = computed(() => props.data.showBorder !== false)
 <template>
   <div
     :ref="setNodeRef"
-    class="bg-background relative flex"
-    :class="{ border: showBorder }"
+    class="relative flex"
+    :class="{ 'bg-background': showBorder, 'border': showBorder }"
     :style="{
       boxSizing: 'border-box',
       width: data.width ? `${data.width}px` : GRID_SIZE * 6 + 'px',
       height: data.height ? `${data.height}px` : 'auto',
-      minWidth: GRID_SIZE * 2 + 'px',
-      minHeight: GRID_SIZE * 2 + 'px',
+      minWidth: showBorder ? `${GRID_SIZE * 2}px` : undefined,
+      minHeight: showBorder ? `${GRID_SIZE * 2}px` : undefined,
       borderWidth: showBorder ? (data.borderWidth ? `${data.borderWidth}px` : '2px') : '0px',
       borderStyle: showBorder ? 'solid' : 'none',
       borderColor: showBorder ? borderColor : 'transparent',
-      borderRadius: data.borderRadius !== undefined ? `${data.borderRadius}px` : '6px',
-      ...(data.bgColor ? { backgroundColor: data.bgColor } : {}),
-      ...(data.fontColor ? { color: data.fontColor } : {}),
-      fontSize: data.fontSize ? `${data.fontSize}px` : '14px'
+      borderRadius: showBorder ? (data.borderRadius !== undefined ? `${data.borderRadius}px` : '6px') : undefined,
+      ...(showBorder && data.bgColor ? { backgroundColor: data.bgColor } : {}),
+      ...(showBorder && data.fontColor ? { color: data.fontColor } : {}),
+      ...(showBorder ? { fontSize: data.fontSize ? `${data.fontSize}px` : '14px' } : {})
     }"
     @mouseenter="isHoveredLocal = true"
     @mouseleave="isHoveredLocal = false"

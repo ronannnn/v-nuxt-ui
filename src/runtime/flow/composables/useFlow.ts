@@ -129,7 +129,8 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
       id: node.id,
       name: node.name,
       width: node.width,
-      height: node.height
+      height: node.height,
+      ...(node.data ? { meta: node.data } : {})
     }
   })
 
@@ -141,7 +142,8 @@ export function useFlow(options: UseFlowOptions): UseFlowReturn {
     target: String(edge.targetNodeId),
     sourceHandle: edge.sourceNodeHandlePos ?? undefined,
     targetHandle: edge.targetNodeHandlePos ?? undefined,
-    label: edge.label
+    label: edge.label,
+    ...(edge.data ? { data: { ...edge.data } } : {})
   })
 
   let lastEmittedFlow: Flow | undefined

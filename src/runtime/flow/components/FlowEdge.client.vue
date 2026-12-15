@@ -23,7 +23,11 @@ const {
 } = inject(FLOW_STYLES_KEY) ?? useFlowStyles()
 
 const path = computed(() => {
-  switch (edgePathType.value) {
+  if (Array.isArray(props.data?.customPath) && props.data.customPath.length === 3) {
+    return props.data.customPath as [string, number, number]
+  }
+  const activePathType = props.data?.pathType ?? edgePathType.value
+  switch (activePathType) {
     case 'bezier':
       return getBezierPath(props)
     case 'step':
@@ -42,10 +46,16 @@ function markerUrl(type: FlowArrowType, direction: 'start' | 'end'): string | un
   return `url(#marker-${type}-${direction}-${props.id})`
 }
 
-const customMarkerEnd = computed(() => markerUrl(edgeMarkerEnd.value, 'end'))
-const customMarkerStart = computed(() => markerUrl(edgeMarkerStart.value, 'start'))
+const effectiveMarkerStart = computed<FlowArrowType>(() => props.data?.markerStart ?? edgeMarkerStart.value)
+const effectiveMarkerEnd = computed<FlowArrowType>(() => props.data?.markerEnd ?? edgeMarkerEnd.value)
+const markerSize = computed<number>(() => props.data?.markerSize ?? 12)
+const isDimmed = computed(() => Boolean(props.data?.getDimmed?.() ?? props.data?.dimmed))
+
+const customMarkerEnd = computed(() => markerUrl(effectiveMarkerEnd.value, 'end'))
+const customMarkerStart = computed(() => markerUrl(effectiveMarkerStart.value, 'start'))
 
 const strokeColor = computed(() => {
+  if (props.data?.strokeColor) return String(props.data.strokeColor)
   if (props.selected) return 'var(--ui-primary)'
   return effectiveEdgeColor.value || 'var(--ui-text-dimmed)'
 })
@@ -96,8 +106,8 @@ const MARKER_DEFS: Record<Exclude<FlowArrowType, 'none'>, { end: MarkerDef, star
 /** 需要渲染的 marker 列表 */
 const markersToRender = computed(() => {
   const markers: Array<{ id: string, def: MarkerDef }> = []
-  const startType = edgeMarkerStart.value
-  const endType = edgeMarkerEnd.value
+  const startType = effectiveMarkerStart.value
+  const endType = effectiveMarkerEnd.value
 
   if (startType !== 'none') {
     const defs = MARKER_DEFS[startType]
@@ -111,13 +121,19 @@ const markersToRender = computed(() => {
 })
 
 const edgeStyle = computed(() => {
+  const baseOpacity = typeof props.data?.opacity === 'number'
+    ? props.data.opacity
+    : edgeColorOpacity.value / 100
   const base: Record<string, any> = {
-    ...props.style,
+    ...(props.data?.customStyle ? {} : props.style),
     stroke: strokeColor.value,
-    opacity: edgeColorOpacity.value / 100
+    ...(props.data?.strokeWidth !== undefined ? { strokeWidth: props.data.strokeWidth } : {}),
+    ...(props.data?.strokeDasharray !== undefined && props.data.strokeDasharray !== '' ? { strokeDasharray: props.data.strokeDasharray } : {}),
+    opacity: isDimmed.value ? 0.18 : baseOpacity,
+    transition: 'opacity 150ms ease'
   }
 
-  if (edgeAnimated.value) {
+  if (edgeAnimated.value && !props.data?.customStyle) {
     const strokeOpt = FLOW_EDGE_STROKE_TYPES.find(t => t.type === edgeStrokeType.value)
     const dasharray = strokeOpt?.dasharray || ''
     // solid 用 '8 4' 做流动效果，非实线用原有 dasharray
@@ -173,8 +189,8 @@ const labelBorderColorStyle = computed(() => effectiveNodeBorderColor.value ? { 
         :viewBox="m.def.viewBox"
         :refX="m.def.refX"
         :refY="m.def.refY"
-        markerWidth="12"
-        markerHeight="12"
+        :markerWidth="markerSize"
+        :markerHeight="markerSize"
         markerUnits="userSpaceOnUse"
         orient="auto"
       >
@@ -229,9 +245,9 @@ const labelBorderColorStyle = computed(() => effectiveNodeBorderColor.value ? { 
       >
       <!-- Display mode: show label or invisible placeholder for no-label edges -->
       <div
-        v-else-if="label"
-        class="bg-default border border-default rounded px-2 py-1 text-xs shadow-sm"
-        :style="{
+        v-else-if="label && !isDimmed"
+        :class="props.data?.labelClass || 'bg-default border border-default rounded px-2 py-1 text-xs shadow-sm'"
+        :style="props.data?.labelClass ? undefined : {
           ...labelColorStyle,
           ...labelBorderColorStyle
         }"

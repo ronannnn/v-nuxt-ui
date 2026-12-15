@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, provide, watchEffect, watch, nextTick, onMounted, onBeforeUnmount, toRef } from 'vue'
-import { VueFlow, useVueFlow, Panel } from '@vue-flow/core'
+import { ConnectionMode, VueFlow, useVueFlow, Panel } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import type { Flow, FlowNode as FlowNodeType, FlowMousePosition, FlowApi, UseFlowResizeDimensions } from '#v/types/index'
 import { FLOW_MOUSE_POSITION_KEY, FLOW_EDITABLE_KEY, FLOW_EDGE_STROKE_TYPES, FLOW_STYLES_KEY } from '#v/flow/constants/flow'
@@ -34,6 +34,8 @@ const props = withDefaults(defineProps<{
   zoomable?: boolean
   /** 是否允许拖拽画布（平移） */
   draggable?: boolean
+  /** 是否允许拖拽节点（默认跟随 draggable） */
+  nodesDraggable?: boolean
   /** 是否可编辑（false 时：工具栏新增按钮禁用、edge 不能增删改、node handles 不显示） */
   editable?: boolean
   /** 是否允许点击选中节点（默认跟随 editable） */
@@ -53,6 +55,7 @@ const props = withDefaults(defineProps<{
   defaultZoom: 1,
   zoomable: true,
   draggable: true,
+  nodesDraggable: undefined,
   editable: true,
   fitView: false,
   fitViewPadding: 0.01
@@ -157,7 +160,8 @@ const selectedNode = computed<FlowNodeType | null>(() => selectedNodes.value[0] 
 
 defineExpose({
   selectedNode,
-  selectedNodes
+  selectedNodes,
+  fitView: () => vueFlowFitView({ padding: props.fitViewPadding })
 })
 
 // 共享鼠标位置（通过 provide/inject 传递给子组件，避免每个 FlowNode 都添加独立的 mousemove 监听）
@@ -203,6 +207,7 @@ watchEffect(() => {
 watchEffect(() => {
   const dasharray = FLOW_EDGE_STROKE_TYPES.find(t => t.type === edgeStrokeType.value)?.dasharray || ''
   edges.value.forEach((edge) => {
+    if (edge.data?.customStyle) return
     edge.style = {
       strokeWidth: edgeStrokeWidth.value,
       ...(dasharray ? { strokeDasharray: dasharray } : {}),
@@ -375,9 +380,10 @@ const isValidConnection = () => true
     :default-zoom="defaultZoom"
     :min-zoom="minZoom"
     :max-zoom="maxZoom"
-    :snap-to-grid="true"
+    :snap-to-grid="editable"
     :snap-grid="[GRID_SIZE, GRID_SIZE]"
     :default-edge-options="defaultEdgeOptions"
+    :connection-mode="ConnectionMode.Loose"
     :is-valid-connection="isValidConnection"
     :edges-updatable="editable"
     :zoom-on-scroll="zoomable"
@@ -385,7 +391,7 @@ const isValidConnection = () => true
     :zoom-on-double-click="zoomable"
     :pan-on-drag="draggable"
     :pan-on-scroll="false"
-    :nodes-draggable="draggable"
+    :nodes-draggable="nodesDraggable ?? draggable"
     :nodes-connectable="editable"
     :elements-selectable="isNodeSelectable"
     :class="{ 'flow-fit-view': fitView }"

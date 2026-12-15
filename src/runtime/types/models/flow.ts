@@ -16,6 +16,7 @@ export type FlowNode = {
   positionY?: number
   width?: number
   height?: number
+  data?: Record<string, any>
   sourceEdges?: FlowEdge[]
   targetEdges?: FlowEdge[]
 } & BaseModel
@@ -32,6 +33,7 @@ export type FlowEdge = {
   label?: string
   condition?: string
   order?: number
+  data?: Record<string, any>
 } & BaseModel
 
 /**
