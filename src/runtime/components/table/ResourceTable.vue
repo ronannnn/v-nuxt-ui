@@ -1694,7 +1694,8 @@ defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection:
                         color="neutral"
                         variant="ghost"
                         size="xs"
-                        class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                        data-row-quick-action
+                        class="opacity-0 transition-opacity group-focus-within:opacity-100 focus-visible:opacity-100"
                         :aria-label="text('查看详情', 'View details')"
                         @click.stop="emit('detail', row.original)"
                       />
@@ -1705,7 +1706,8 @@ defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection:
                         color="neutral"
                         variant="ghost"
                         size="xs"
-                        class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                        data-row-quick-action
+                        class="opacity-0 transition-opacity group-focus-within:opacity-100 focus-visible:opacity-100"
                         :aria-label="text('编辑记录', 'Edit record')"
                         @click.stop="emit('edit', row.original)"
                       />
@@ -1928,8 +1930,14 @@ defineExpose({ refresh, state, table, selectedIds, selectedRows, clearSelection:
 .resource-table :deep(tbody > tr:has(> td[colspan]):hover > td) {
   background-color: var(--ui-bg);
 }
-.resource-no-hover :deep(tbody > tr:not([data-selected=true]):hover > td:not([colspan])) {
+.resource-table:not(.resource-no-hover) :deep(tbody > tr:not([data-selected=true]):not(:has(> td[colspan])):hover > td:not([colspan])) {
+  background-color: var(--ui-bg-muted);
+}
+.resource-table.resource-no-hover :deep(tbody > tr:not([data-selected=true]):not(:has(> td[colspan])):hover > td:not([colspan])) {
   background-color: var(--ui-bg);
+}
+.resource-table :deep(tbody > tr:not(:has(> td[colspan])):hover > td [data-row-quick-action]) {
+  opacity: 1;
 }
 .resource-striped :deep(tbody > tr:nth-child(even of :not(:has(> td[colspan]))):not([data-selected=true]) > td:not([colspan])) {
   background-color: var(--ui-bg-muted);

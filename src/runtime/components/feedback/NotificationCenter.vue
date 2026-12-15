@@ -79,9 +79,10 @@ function toneClass(tone?: NotificationCenterItem['tone']) {
     <UChip
       :text="unreadCount > 0 ? String(unreadCount) : undefined"
       :show="unreadCount > 0"
+      inset
       color="error"
       size="2xl"
-      :ui="{ base: 'h-3.5 min-w-3.5 px-1 text-[9px] font-semibold' }"
+      :ui="{ base: 'h-3.5 min-w-3.5 px-1 text-[9px] leading-none font-semibold' }"
     >
       <UButton
         color="neutral"

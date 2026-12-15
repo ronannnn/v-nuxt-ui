@@ -34,6 +34,43 @@ const toast = useToast()
 const { text } = useLibraryLocale()
 
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
+
+const colorNamesZh: Record<string, string> = {
+  black: '曜石黑',
+  red: '绯红',
+  orange: '暖橙',
+  amber: '琥珀',
+  yellow: '明黄',
+  lime: '青柠',
+  green: '翠绿',
+  emerald: '祖母绿',
+  teal: '青碧',
+  cyan: '天青',
+  sky: '晴空蓝',
+  blue: '标准蓝',
+  indigo: '靛蓝',
+  violet: '紫罗兰',
+  purple: '绛紫',
+  fuchsia: '品红',
+  pink: '樱粉',
+  rose: '玫红',
+  slate: '板岩灰',
+  gray: '冷灰',
+  zinc: '锌灰',
+  neutral: '中性灰',
+  stone: '暖石灰',
+  taupe: '灰褐',
+  mauve: '紫灰',
+  mist: '雾蓝灰',
+  olive: '橄榄灰'
+}
+
+const colorLabel = (color: string) => {
+  const zh = colorNamesZh[color]
+  const en = titleCase(color)
+  return zh ? text(zh, en) : en
+}
+
 const neutralSwatch = (color: string) =>
   color === 'neutral' ? 'var(--color-old-neutral-500, oklch(55.6% 0 none))' : `var(--color-${color}-500)`
 
@@ -45,8 +82,14 @@ const layoutOptions = computed<Array<{ value: LayoutMode, label: string }>>(() =
 ])
 
 const isSidebarSplitMode = computed(() => theme.layoutMode.value === 'sidebar' || theme.layoutMode.value === 'sidebar-mixed')
-const activePrimaryLabel = computed(() => (theme.blackAsPrimary.value ? 'Black' : titleCase(theme.primary.value)))
-const activeNeutralLabel = computed(() => titleCase(theme.neutral.value))
+const activePrimaryLabel = computed(() =>
+  theme.blackAsPrimary.value
+    ? text('曜石黑 · Black', 'Black')
+    : text(`${colorNamesZh[theme.primary.value] ?? titleCase(theme.primary.value)} · ${titleCase(theme.primary.value)}`, titleCase(theme.primary.value))
+)
+const activeNeutralLabel = computed(() =>
+  text(`${colorNamesZh[theme.neutral.value] ?? titleCase(theme.neutral.value)} · ${titleCase(theme.neutral.value)}`, titleCase(theme.neutral.value))
+)
 
 const compactTabsUi = {
   list: 'rounded-md bg-elevated/80 p-0.5',
@@ -87,50 +130,58 @@ function resetAllPreferences() {
 
 <template>
   <DefineSwatchGrid v-slot="{ title, activeLabel, includeBlack, colors, isSelected, onSelect, bgStyle }">
-    <div class="space-y-2">
+    <div class="space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-medium text-highlighted">{{ title }}</span>
         <span class="font-mono text-[11px] text-muted">{{ activeLabel }}</span>
       </div>
-      <div class="grid grid-cols-9 justify-items-center gap-2">
-        <UTooltip
+      <div
+        class="grid gap-1.5"
+        :class="props.embedded ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6' : 'grid-cols-3'"
+      >
+        <button
           v-if="includeBlack"
-          text="Black / Neutral"
+          type="button"
+          class="flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2 text-left text-xs transition-colors"
+          :class="theme.blackAsPrimary.value
+            ? 'border-primary bg-primary/[0.08] font-medium text-highlighted ring-1 ring-primary/25'
+            : 'border-default bg-default text-toned hover:border-accented hover:bg-muted/40 hover:text-highlighted'"
+          :aria-label="colorLabel('black')"
+          @click="theme.blackAsPrimary.value = true"
         >
-          <button
-            type="button"
-            class="flex size-5 cursor-pointer items-center justify-center rounded-full bg-neutral-900 text-white transition-transform hover:scale-110 dark:bg-white dark:text-neutral-900"
-            :class="theme.blackAsPrimary.value && 'ring-2 ring-primary ring-offset-2 ring-offset-default'"
-            aria-label="Black"
-            @click="theme.blackAsPrimary.value = true"
-          >
+          <span class="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white ring-1 ring-black/15 dark:bg-white dark:text-neutral-900 dark:ring-white/20">
             <UIcon
               v-if="theme.blackAsPrimary.value"
               name="i-lucide-check"
-              class="size-3"
+              class="size-2.5"
             />
-          </button>
-        </UTooltip>
-        <UTooltip
+          </span>
+          <span class="truncate">{{ colorLabel('black') }}</span>
+        </button>
+
+        <button
           v-for="color in colors"
           :key="color"
-          :text="titleCase(color)"
+          type="button"
+          class="flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2 text-left text-xs transition-colors"
+          :class="isSelected(color)
+            ? 'border-primary bg-primary/[0.08] font-medium text-highlighted ring-1 ring-primary/25'
+            : 'border-default bg-default text-toned hover:border-accented hover:bg-muted/40 hover:text-highlighted'"
+          :aria-label="colorLabel(color)"
+          @click="onSelect(color)"
         >
-          <button
-            type="button"
-            class="flex size-5 cursor-pointer items-center justify-center rounded-full text-white transition-transform hover:scale-110"
-            :class="isSelected(color) && 'ring-2 ring-primary ring-offset-2 ring-offset-default'"
+          <span
+            class="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full text-white ring-1 ring-black/10 dark:ring-white/15"
             :style="{ backgroundColor: bgStyle(color) }"
-            :aria-label="color"
-            @click="onSelect(color)"
           >
             <UIcon
               v-if="isSelected(color)"
               name="i-lucide-check"
-              class="size-3"
+              class="size-2.5"
             />
-          </button>
-        </UTooltip>
+          </span>
+          <span class="truncate">{{ colorLabel(color) }}</span>
+        </button>
       </div>
     </div>
   </DefineSwatchGrid>
@@ -146,7 +197,7 @@ function resetAllPreferences() {
         <ReuseSwatchGrid
           :title="text('主色调', 'Primary')"
           :active-label="activePrimaryLabel"
-          include-black
+          :include-black="true"
           :colors="theme.primaryColors"
           :is-selected="color => !theme.blackAsPrimary.value && theme.primary.value === color"
           :on-select="color => { theme.primary.value = color as typeof theme.primary.value }"

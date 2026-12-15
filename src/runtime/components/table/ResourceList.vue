@@ -41,6 +41,7 @@ const props = withDefaults(defineProps<{
   hideFilter?: boolean
   hideSort?: boolean
   hidePagination?: boolean
+  hidePaginationWhenSinglePage?: boolean
   placeholder?: string
   emptyTitle?: string
   emptyDescription?: string
@@ -62,7 +63,8 @@ const props = withDefaults(defineProps<{
   hideSearch: false,
   hideFilter: false,
   hideSort: false,
-  hidePagination: false
+  hidePagination: false,
+  hidePaginationWhenSinglePage: false
 })
 
 const modelValue = defineModel<string | number | undefined>('modelValue')
@@ -112,6 +114,15 @@ const {
   prevCursorPage,
   refresh
 } = state
+
+const showPagination = computed(() => {
+  if (props.hidePagination) return false
+  if (!props.hidePaginationWhenSinglePage) return true
+  if (activePaginationMode.value === 'cursor') {
+    return cursorStack.value.length > 0 || Boolean(pageInfo.value?.hasMore)
+  }
+  return (total.value ?? items.value.length) > pageSize.value
+})
 
 const filterLabels = computed<Record<string, string>>(() => {
   const map: Record<string, string> = {}
@@ -469,7 +480,7 @@ defineExpose({
           />
           <span
             v-if="title"
-            class="truncate text-xs font-semibold text-highlighted"
+            class="truncate text-sm font-semibold text-highlighted"
           >
             {{ title }}
           </span>
@@ -598,7 +609,7 @@ defineExpose({
     <div
       v-if="error"
       class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
-      :class="!hidePagination && 'border-b border-default'"
+      :class="showPagination && 'border-b border-default'"
       role="alert"
     >
       <UIcon name="i-lucide-circle-alert" class="size-6 text-error" />
@@ -617,13 +628,13 @@ defineExpose({
     <ScrollArea
       v-else
       class="min-h-0 flex-1"
-      :class="!hidePagination && 'border-b border-default'"
+      :class="showPagination && 'border-b border-default'"
       :enable-horizontal="false"
     >
       <div
         v-if="loading && !items.length"
-        class="grid gap-2 p-3"
-        :class="[gridColumnsClass, listClass]"
+        class="grid"
+        :class="[gridColumnsClass, listClass || 'gap-2 p-3']"
       >
         <div
           v-for="idx in 4"
@@ -667,8 +678,8 @@ defineExpose({
       <ul
         v-else
         role="list"
-        class="grid gap-2 p-3"
-        :class="[gridColumnsClass, listClass]"
+        class="grid"
+        :class="[gridColumnsClass, listClass || 'gap-2 p-3']"
       >
         <li
           v-for="(item, index) in items"
@@ -720,7 +731,7 @@ defineExpose({
     </ScrollArea>
 
     <TablePagination
-      v-if="!hidePagination"
+      v-if="showPagination"
       size="xs"
       :compact="compactPagination"
       :data="items"
@@ -737,7 +748,7 @@ defineExpose({
       :on-update-page="value => { page = value }"
       :page-size-options="pageSizeOptions"
       :on-update-page-size="updatePageSize"
-      :class="['shrink-0', footerClass]"
+      :class="['shrink-0 bg-default', footerClass]"
     />
   </section>
 </template>

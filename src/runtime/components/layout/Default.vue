@@ -775,7 +775,7 @@ const mainSurfaceStyle = computed(() => {
                   : 'hidden',
                 footer: (activeLayout === 'sidebar' || app.isSidebarMobile.value)
                   ? [
-                    'shrink-0',
+                    'shrink-0 overflow-visible',
                     collapsedToIcons && !app.isSidebarMobile.value
                       ? 'h-auto flex-col-reverse gap-1 px-0 py-2'
                       : 'h-(--ui-footer-height) ps-3 pe-2 py-0 group-data-[collapsible=icon]/sidebar:px-0'
