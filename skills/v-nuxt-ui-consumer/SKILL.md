@@ -14,12 +14,12 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui', 'v-nuxt-ui'],
   vNuxtUI: {
     prefix: 'V', // 默认前缀；仓库 Playground 配置为 'Pro'
-    features: { flow: true, code: true, excel: true }
+    features: { flow: true, code: true, excel: true, access: true }
   }
 })
 ```
 
-- 按需裁剪可选依赖：`features.flow` 对应 `@vue-flow/core`、`@vue-flow/background`；`features.code` 对应 `monaco-editor`、`shiki`、`sql-formatter`；`features.excel` 对应 `exceljs`。
+- 按需裁剪可选依赖：`features.access`（默认 `true`）注册开箱即用的权限中心套件；`features.flow` 对应 `@vue-flow/core`、`@vue-flow/background`（若需在权限中心渲染权限溯源图谱 `VAccessPermissionPreview`，需保留 `features.flow: true` 并安装 `@vue-flow/core` 与 `@vue-flow/background`，否则自动降级为提示占位）；`features.code` 对应 `monaco-editor`、`shiki`、`sql-formatter`；`features.excel` 对应 `exceljs`。
 - 所有用户界面文案内置中英双语切换，直接调用 `useLibraryLocale()` 即可与 `@nuxtjs/i18n` 协同。
 
 ## 2. 组件选型矩阵（默认前缀 `V`，严守 `@nuxt/ui` v4 原生优先）
@@ -57,11 +57,49 @@ export default defineNuxtConfig({
 - **纯前端内存数据源**：`createLocalQuerySource({ rows, fields, resource, permissions })` 默认已实现 `query`、`exportAll`、`metadata`、`permissions`。
   - **关键提醒**：默认 `permissions.actions.export` 与各列 `export` 为 `false`；若要在本地表中使用 `VResourceTable` 原生 `Excel`/`CSV` 导出，需在 `permissions` 中显式授予 `actions: { ..., export: true }` 及对应列的 `export: true`。
 - **领域客户端**：`client.views()`（查询视图与列元数据）、`client.audit()`（行变更历史）、`client.permissions()`（RBAC/策略诊断/菜单权限）、`client.system()`（认证与部门角色）。
-- 全量 90 个组件目录与协议详情见 [references/components-and-infra.md](./references/components-and-infra.md)。
+- 全量 94 个组件目录与协议详情见 [references/components-and-infra.md](./references/components-and-infra.md)。
+
+### 3.1 权限中心套件（`v-nuxt-ui/access`，1:1 复用库内规范界面与交互）
+
+- **内置整页套件**（由 `features.access` 控制，默认开启）：
+  - `VAccessCatalog`：规则库视图（左栏资源目录导航 + 右栏全量接口/表/列/行/菜单/组件/委派能力清单与动作映射）。
+  - `VAccessPolicies`：权限策略工作台（`VResourceTable` + 策略分类展开 `rules` 与行范围 `rowRules` + 新建/编辑策略与规则抽屉 + 单策略生效预览）。
+  - `VAccessGrants`：授权管理工作台（按角色 / 按部门 / 按成员三轨矩阵、批量授权与继承关系说明、`VAccessPermissionPreview` 生效权限预览、单点权限诊断 + 权限溯源 DAG 图谱）。
+  - `VAccessPermissionPreview`：独立可复用的生效权限预览 + 权限溯源组件（支持 `target-type="user" | "role" | "department" | "policy"`）。
+- **直连 `go-infra` 后端（标准接入模式，推荐）**：
+
+```ts
+// app/composables/useAppAccess.ts
+import { createInfraAccessAdapter, useAccessManagement } from 'v-nuxt-ui/access'
+
+export function useAppAccess() {
+  const client = useInfraClient() // 宿主封装好的 createInfraClient({ baseURL: '/api', ... })
+  const adapter = createInfraAccessAdapter(client, {
+    // 默认按 go-infra 约定路径映射，可按后端路由覆盖：
+    // paths: { policies: '/policies', bindings: '/policy-bindings', tables: '/tables', columns: '/columns', roles: '/roles', departments: '/departments', users: '/users' }
+  })
+  return useAccessManagement(adapter)
+}
+```
+
+```vue
+<!-- app/pages/access/grants.vue（catalog.vue / policies.vue 同理使用 <VAccessCatalog> / <VAccessPolicies>） -->
+<script setup lang="ts">
+const access = useAppAccess()
+</script>
+
+<template>
+  <VAccessGrants :manager="access" />
+</template>
+```
+
+- **直连自定义 BFF**：若业务层像 Playground 一样自建了聚合 BFF（`/context`、`/subjects`、`/policies`、`/preview` 等），使用 `createAccessBffAdapter({ client, workspaceResource, usersSource, onMutated })` 创建适配器后传入 `<VAccessGrants :adapter="adapter" />` 或 `useAccessManagement(adapter)`；若多页面共享状态或需追加自定义按钮，可由宿主 composable 创建一次 `manager` 并通过 `:manager="access"` 传入，利用 `#header-end`（`VAccessCatalog`）、`#toolbar-start`（`VAccessPolicies`）、`#readonly-banner-action`（`VAccessGrants`）与 `#no-access-actions` 插槽扩展交互。
+- **溯源图谱依赖**：权限溯源 DAG 需要安装 `@vue-flow/core`、`@vue-flow/background` 且保持 `vNuxtUI.features.flow: true`；未启用时组件自动安全降级为 `UEmpty`/`UAlert` 提示，不阻断构建与运行。
 
 ## 4. 类型导入与子路径约定
 
-- 按领域子目录导入组件导出类型（推荐规范路径，均由模块自动建立 `#v` 别名）：
+- 从 `v-nuxt-ui/types` 或按领域子目录导入组件导出类型（推荐规范子路径，均由模块自动建立 `#v` 别名）：
+  - `v-nuxt-ui/access`：`AccessManagementAdapter`、`AccessManagementState`、`AccessContext`、`AccessPolicy`、`AccessPolicyRule`、`AccessPolicyRowRule`、`AccessPolicyBinding`、`AccessPreview`、`AccessCapabilities`、`createInfraAccessAdapter`、`createAccessBffAdapter`、`useAccessManagement`、`buildLocalAccessPreview`、`buildProvenanceGraph`、`evaluatePermissionTrace`
   - `#v/components/data/EditableSubtable.vue`（`EditableSubtableColumn`）
   - `#v/components/data/DescriptionList.vue`（`DescriptionItem`）
   - `#v/components/data/KpiStrip.vue`（`KpiStripItem`）

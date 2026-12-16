@@ -22,6 +22,7 @@ description: 维护 v-nuxt-ui 仓库的组件、composable、示例或依赖时�
     - 剪贴板与下载/文件辅助：`utils/clipboard.ts`（`writeClipboardText`、`copyTextWithToast`）、`utils/download.ts`（`triggerFileDownload*`、`formatFileSize`、`detectFileKind`）
     - 零依赖差异计算与缓存日期：`utils/lineDiff.ts`（`computeLineDiff`、`diffTextTokens`、`stringifyDiffValue`、`countDiffStats`）、`utils/date.ts`（`formatDateTimeCached`）
   - `src/runtime/constants/`：共享常量（如 `layout.ts` 中的 `PAGE_TOOLBAR_NAV_UI`）。
+  - `src/runtime/access/`：可独立开关（`features.access`）且经 `v-nuxt-ui/access` 导出的权限中心套件，含纯引擎（`engine.ts`）、溯源图谱计算（`provenance.ts`）、Adapter 适配层（`adapter.ts`，含 `createInfraAccessAdapter` 与 `createAccessBffAdapter`）、状态管理（`useAccessManagement.ts`）与 `components/`（`AccessCatalog`、`AccessPolicies`、`AccessGrants`、`AccessPermissionPreview`、`AccessProvenanceGraph.client` 及降级组件 `ProvenanceGraphUnavailable`）。
   - `src/runtime/flow/` 与 `src/runtime/code/`：按 `vNuxtUI.features` 隔离的可选模块。
 - 组件与自动导入注册表：
   - 新增或迁移公开组件时同步更新 `src/registrations/components.ts` 与 `tests/fixtures/component-names.json`。

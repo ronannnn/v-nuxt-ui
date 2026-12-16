@@ -4,11 +4,12 @@
 
 | 导出入口 | 说明 |
 |---|---|
-| `v-nuxt-ui` | Nuxt 模块主入口（按 `prefix` 自动注册全部 90 个组件、Composables 与工具函数） |
+| `v-nuxt-ui` | Nuxt 模块主入口（按 `prefix` 自动注册全部 94 个组件、Composables 与工具函数） |
 | `v-nuxt-ui/infra` | Go `ronannnn/infra` 标准协议客户端、本地查询源与响应式 Query / Aggregate / Form / Session Hooks |
-| `v-nuxt-ui/types` | 表单、表格、布局、工作流、主题、审计与时间线完整 TypeScript 类型定义 |
+| `v-nuxt-ui/access` | 权限中心纯算法引擎、溯源图谱构图、`createInfraAccessAdapter` / `createAccessBffAdapter` 与 `useAccessManagement` |
+| `v-nuxt-ui/types` | 表单、表格、布局、工作流、权限中心、主题、审计与时间线完整 TypeScript 类型定义 |
 
-## 二、全量注册组件清单（默认前缀 `V`，共 90 个）
+## 二、全量注册组件清单（默认前缀 `V`，共 94 个）
 
 ### 1. 表格与资源工作台（`table/` & `workspace/`）
 - `VResourceTable`：全功能资源表（支持 `layout: 'table' | 'card'`、`:card-view`、`#card`、`#quick-filters`、`:fill`、`:show-history`、`j`/`k`/`ArrowUp`/`ArrowDown`/`Enter` 行导航、游标/偏移分页、CSV/Excel 流式导出、单按钮 `⋯` 行菜单）
@@ -35,6 +36,7 @@
 - **基础能力**：`VCopyableText`、`VSensitiveText`、`VScrollArea`、`VTruncateTooltip`、`VWatermark`、`VGlowBorder`、`VPermissionWrapper`、`VDnd`、`VSpin`、`VPlaceholderSvg`
 
 ### 5. 可选特性组件（受 `vNuxtUI.features` 开关控制）
+- `features.access`（默认 `true`）：`VAccessCatalog`（规则库）、`VAccessPolicies`（策略表与编辑/展开）、`VAccessGrants`（角色/部门/成员三轨授权台）、`VAccessPermissionPreview`（生效权限预览与溯源图谱；图谱本身由 `features.flow` 控制并按需降级）
 - `features.flow`：`VFlowEditor`、`VFlowNode`、`VFlowEdge`、`VFlowToolbar`、`VFlowToolbarItemWrapper`、`VFlowStats`
 - `features.code`：`VSqlEditor`、`VBadgeCodeModal`、`VBadgeCodeTooltip`
 
