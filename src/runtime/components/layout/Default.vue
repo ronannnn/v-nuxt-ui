@@ -572,7 +572,7 @@ const mainSurfaceStyle = computed(() => {
       <!-- Primary Module Rail for Double-Column Sidebar Layout -->
       <aside
         v-if="hasLeftRail"
-        class="flex w-[72px] shrink-0 flex-col items-center pb-2.5"
+        class="flex w-20 shrink-0 flex-col items-center pb-2.5"
         :class="[
           semiDarkClass || 'bg-transparent',
           theme.sidebarSide.value === 'right' && 'order-last',
@@ -600,8 +600,11 @@ const mainSurfaceStyle = computed(() => {
           </span>
         </div>
 
-        <ScrollArea class="my-2 w-full flex-1">
-          <div class="flex flex-col items-center gap-1.5 px-2">
+        <ScrollArea
+          class="my-2 w-full flex-1"
+          :enable-horizontal="false"
+        >
+          <div class="flex w-full min-w-0 flex-col items-center gap-1.5 px-1">
             <UTooltip
               v-for="item in sidebarMenus"
               :key="menuItemKey(item)"
@@ -610,17 +613,26 @@ const mainSurfaceStyle = computed(() => {
             >
               <button
                 type="button"
-                class="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset"
-                :class="menuItemKey(item) === menuItemKey(activePrimaryMenu ?? {})
-                  ? 'bg-primary/12 text-primary'
-                  : 'text-muted hover:bg-muted/60 hover:text-highlighted'"
+                class="group flex w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-[11px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset"
                 @click="selectPrimaryMenu(item)"
               >
-                <UIcon
-                  :name="item.icon ?? 'i-lucide-circle-dot'"
-                  class="size-4 shrink-0"
-                />
-                <span class="w-full truncate text-center leading-tight">{{ item.label }}</span>
+                <span
+                  class="flex h-8 w-11 shrink-0 items-center justify-center rounded-lg transition-colors"
+                  :class="menuItemKey(item) === menuItemKey(activePrimaryMenu ?? {})
+                    ? 'bg-primary/12 text-primary'
+                    : 'text-muted group-hover:bg-muted/75 group-hover:text-highlighted dark:group-hover:bg-white/[0.08]'"
+                >
+                  <UIcon
+                    :name="item.icon ?? 'i-lucide-circle-dot'"
+                    class="size-4 shrink-0"
+                  />
+                </span>
+                <span
+                  class="block w-full truncate text-center leading-tight transition-colors"
+                  :class="menuItemKey(item) === menuItemKey(activePrimaryMenu ?? {})
+                    ? 'font-medium text-primary'
+                    : 'font-normal text-muted group-hover:text-highlighted'"
+                >{{ item.shortLabel ?? item.label }}</span>
               </button>
             </UTooltip>
           </div>
@@ -748,7 +760,7 @@ const mainSurfaceStyle = computed(() => {
                   activeLayout === 'mixed' && theme.showBreadcrumb.value ? 'h-10' : 'h-11'
                 ]"
             >
-              <span class="truncate text-xs font-semibold tracking-wide text-highlighted">
+              <span class="min-w-0 truncate text-xs font-semibold tracking-wide text-highlighted">
                 {{ activePrimaryMenu?.label }}
               </span>
               <LayoutButtonCollapse
@@ -812,7 +824,10 @@ const mainSurfaceStyle = computed(() => {
 
               <template #default>
                 <div class="flex h-full min-h-0 flex-col">
-                  <ScrollArea class="min-h-0 flex-1">
+                  <ScrollArea
+                    class="min-h-0 flex-1"
+                    :enable-horizontal="false"
+                  >
                     <div
                       class="flex flex-col"
                       :class="collapsedToIcons ? 'items-center gap-1.5 px-0 py-2.5' : (showTabs ? 'gap-2 px-2.5 py-2' : 'gap-2 p-3')"

@@ -254,7 +254,7 @@ onActivated(() => {
       :class="[
         'size-full outline-none',
         enableVertical ? 'overscroll-contain' : 'overscroll-x-contain !overflow-y-hidden',
-        !enableHorizontal && '[&>div]:w-full [&>div]:min-w-0',
+        !enableHorizontal && '[&>div]:w-full [&>div]:min-w-0 [&>div]:table-fixed',
         viewportClass
       ]"
       :style="viewportStyle"

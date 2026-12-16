@@ -4,6 +4,7 @@ export type ShallowNavigationMenuItem = {
   triggerTo?: string
   children?: ShallowNavigationMenuItem[]
   label?: string
+  shortLabel?: string
   icon?: string
   disabled?: boolean
   open?: boolean
@@ -14,6 +15,7 @@ export type ShallowNavigationMenuItem = {
 
 export type ShallowBreadcrumbItem = {
   label?: string
+  shortLabel?: string
   icon?: string
   to?: string
   children?: ShallowBreadcrumbItem[]

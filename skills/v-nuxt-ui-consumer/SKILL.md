@@ -25,7 +25,7 @@ export default defineNuxtConfig({
 ## 2. 组件选型矩阵（默认前缀 `V`，严守 `@nuxt/ui` v4 原生优先）
 
 - **多布局外壳、工具栏与状态页**：
-  - `VLayoutDefault`：统一多布局容器（`sidebar` / `sidebar-mixed` / `header` / `mixed`），支持 Chrome 多页签 + `keepalive`、`brand`、`#sidebar-bottom` 槽位、`onLogout` 与 `onUnlock`；
+  - `VLayoutDefault`：统一多布局容器（`sidebar` / `sidebar-mixed` / `header` / `mixed`），支持 Chrome 多页签 + `keepalive`、`brand`、`#sidebar-bottom` 槽位、菜单 `shortLabel`（双列左轨短标签）、`onLogout` 与 `onUnlock`；
   - `VLayoutLogin`：企业居中登录页与分栏布局（`variant="centered" | "split"`、`#logo` / `#sso` / `#footer` 槽位、`embedded` 模式）；
   - `VLayoutLockScreen`：6 位 OTP PIN / 密码锁屏（`mode="pin" | "password"`，按锁屏态按需启停计时器）；
   - `VLayoutThemeEditor`：外观/布局偏好抽屉（支持 `embedded` 嵌入独立设置页）；
