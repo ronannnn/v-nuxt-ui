@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToast } from '#imports'
 import { computed } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useApp } from '#v/composables/useApp'

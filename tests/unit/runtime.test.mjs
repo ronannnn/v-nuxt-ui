@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { parseDateStrict, calendarQuarter, formatDateTimeCached } from '../../src/runtime/utils/date.ts'
 import { createRequestGate } from '../../src/runtime/utils/requestGate.ts'
 import { buildRowTree, treeifyModels } from '../../src/runtime/utils/tree.ts'
@@ -355,4 +355,39 @@ test('zero-dep text diff, diff stats, file helpers, and cached date formatting',
   assert.equal(detectFileKind({ name: 'packing.xlsx' }), 'spreadsheet')
   assert.equal(formatDateTimeCached('2026-05-01T12:30:00Z', 'sv-SE', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }), '2026-05-01')
   assert.equal(formatDateTimeCached('not-a-date', 'sv-SE', { year: 'numeric' }), 'not-a-date')
+})
+
+test('runtime files explicitly import or declare every use* composable call', () => {
+  const runtimeDir = new URL('../../src/runtime/', import.meta.url)
+  const walk = (dirUrl) => {
+    const files = []
+    for (const entry of readdirSync(dirUrl, { withFileTypes: true })) {
+      const entryUrl = new URL(entry.isDirectory() ? `${entry.name}/` : entry.name, dirUrl)
+      if (entry.isDirectory()) {
+        files.push(...walk(entryUrl))
+      } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.ts')) {
+        files.push(entryUrl)
+      }
+    }
+    return files
+  }
+
+  const missing = []
+  for (const fileUrl of walk(runtimeDir)) {
+    let source = readFileSync(fileUrl, 'utf8')
+    if (fileUrl.pathname.endsWith('.vue')) {
+      source = [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n')
+    }
+    const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    const importBlocks = [...stripped.matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\s+["'][^"']+["']/g)].map(m => m[1]).join('\n')
+    const calls = new Set([...stripped.matchAll(/(?<![.\w$])(use[A-Z][A-Za-z0-9_]*)\s*\(/g)].map(m => m[1]))
+    for (const name of calls) {
+      const importedRe = new RegExp(`\\b${name}\\b`)
+      const declaredRe = new RegExp(`(?:function|const|let|var)\\s+${name}\\b`)
+      if (!importedRe.test(importBlocks) && !declaredRe.test(stripped)) {
+        missing.push(`${fileUrl.pathname}: ${name}`)
+      }
+    }
+  }
+  assert.deepEqual(missing, [])
 })
