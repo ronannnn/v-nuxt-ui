@@ -3,7 +3,7 @@ import type { FieldMetadata } from '#v/infra/contracts'
 import { createLocalQuerySource } from '#v/infra/local'
 import type { ApprovalFlowStep } from '#v/components/feedback/ApprovalFlow.vue'
 import type { ActivityFeedItem } from '#v/components/feedback/ActivityFeed.vue'
-import { makeField } from '../../composables/useAccessCatalogHelpers'
+import { makeField } from '#v/access'
 
 interface TicketComment {
   id: number
