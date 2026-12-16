@@ -1,11 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
+import { registerHooks } from 'node:module'
+
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier === './engine' && context.parentURL?.includes('/access/')) return nextResolve('./engine.ts', context)
+  return nextResolve(specifier, context)
+} })
+
+const {
   buildPermissionCatalog,
   buildProvenanceGraph,
   buildTargetActorFromContext,
   evaluatePermissionTrace
-} from '../../playground/app/utils/accessProvenance.ts'
+} = await import('../../src/runtime/access/provenance.ts')
 
 const actionLabel = a => ({ view: '可查看', create: '可新增', edit: '可编辑', delete: '可删除', export: '可导出', invoke: '调用', assign: '分配', grant: '授权' }[a] ?? a)
 

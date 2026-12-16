@@ -88,5 +88,9 @@ export const componentEntries = [
   { name: 'ExportModal', path: 'components/files/ExportModal.vue' },
   { name: 'BatchTaskCenter', path: 'components/feedback/BatchTaskCenter.vue' },
   { name: 'Sparkline', path: 'components/data/Sparkline.vue' },
-  { name: 'KpiStrip', path: 'components/data/KpiStrip.vue' }
+  { name: 'KpiStrip', path: 'components/data/KpiStrip.vue' },
+  { name: 'AccessCatalog', path: 'access/components/AccessCatalog.vue', feature: 'access' },
+  { name: 'AccessPolicies', path: 'access/components/AccessPolicies.vue', feature: 'access' },
+  { name: 'AccessGrants', path: 'access/components/AccessGrants.vue', feature: 'access' },
+  { name: 'AccessPermissionPreview', path: 'access/components/AccessPermissionPreview.vue', feature: 'access' }
 ] as const

@@ -7,7 +7,7 @@ export interface ModuleOptions {
   /** Component prefix. @default 'V' */
   prefix?: string
   /** Keep optional feature registrations enabled unless explicitly disabled. */
-  features?: { flow?: boolean, code?: boolean, excel?: boolean }
+  features?: { flow?: boolean, code?: boolean, excel?: boolean, access?: boolean }
 }
 
 export default defineNuxtModule<ModuleOptions>({
@@ -19,7 +19,7 @@ export default defineNuxtModule<ModuleOptions>({
   },
   defaults: {
     prefix: 'V',
-    features: { flow: true, code: true, excel: true }
+    features: { flow: true, code: true, excel: true, access: true }
   },
   async setup(options, nuxt) {
     const { resolve } = createResolver(import.meta.url)
@@ -52,6 +52,13 @@ export default defineNuxtModule<ModuleOptions>({
       ? './runtime/utils/excel'
       : './runtime/utils/resourceExcelUnavailable')
     nuxt.options.alias['#v-code-editor'] = resolve(enabled('code') ? './runtime/code/components/SqlEditor.vue' : './runtime/components/common/FeatureUnavailable.vue')
+    const hasVueFlow = enabled('flow') && Boolean(
+      await tryResolveModule('@vue-flow/core', import.meta.url)
+      || await tryResolveModule('@vue-flow/core', nuxt.options.rootDir)
+    )
+    nuxt.options.alias['#v-access-provenance-graph'] = resolve(hasVueFlow
+      ? './runtime/access/components/AccessProvenanceGraph.client.vue'
+      : './runtime/access/components/ProvenanceGraphUnavailable.vue')
     for (const entry of componentEntries) {
       if (!enabled('feature' in entry ? entry.feature : undefined)) continue
       addComponent({ name: `${options.prefix}${entry.name}`, filePath: resolve(`./runtime/${entry.path}`), ...entry.path.endsWith('.client.vue') && { mode: 'client' as const } })

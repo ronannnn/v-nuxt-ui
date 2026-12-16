@@ -126,5 +126,13 @@ export const importEntries = [
   { name: 'FLOW_RESIZE_HANDLES', path: 'flow/constants/flow', feature: 'flow' },
   { name: 'useAsyncOptions', path: 'composables/useAsyncOptions' },
   { name: 'parseDateStrict', path: 'utils/date' },
-  { name: 'calendarQuarter', path: 'utils/date' }
+  { name: 'calendarQuarter', path: 'utils/date' },
+  { name: 'useAccessManagement', path: 'access/useAccessManagement', feature: 'access' },
+  { name: 'createInfraAccessAdapter', path: 'access/adapter', feature: 'access' },
+  { name: 'createAccessBffAdapter', path: 'access/adapter', feature: 'access' },
+  { name: 'buildActorFromAccessContext', path: 'access/engine', feature: 'access' },
+  { name: 'buildLocalAccessPreview', path: 'access/adapter', feature: 'access' },
+  { name: 'buildLocalSubjectAccessDetail', path: 'access/adapter', feature: 'access' },
+  { name: 'queryLocalAccessSubjects', path: 'access/adapter', feature: 'access' },
+  { name: 'queryLocalAccessPolicies', path: 'access/adapter', feature: 'access' }
 ] as const

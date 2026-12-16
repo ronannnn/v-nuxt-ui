@@ -86,5 +86,9 @@
   "ExportModal",
   "BatchTaskCenter",
   "Sparkline",
-  "KpiStrip"
+  "KpiStrip",
+  "AccessCatalog",
+  "AccessPolicies",
+  "AccessGrants",
+  "AccessPermissionPreview"
 ]

@@ -20,7 +20,7 @@ import {
   roleDelegationDecision,
   userDelegationDecision,
   wouldCreateDeptCycle
-} from '../../playground/shared/access.ts'
+} from '../../src/runtime/access/engine.ts'
 import { matchesFilter } from '../../src/runtime/infra/local.ts'
 
 const actor = {

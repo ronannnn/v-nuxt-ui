@@ -17,6 +17,10 @@
       "types": "./dist/runtime/infra/index.d.ts",
       "import": "./dist/runtime/infra/index.js"
     },
+    "./access": {
+      "types": "./dist/runtime/access/index.d.ts",
+      "import": "./dist/runtime/access/index.js"
+    },
     "./types": {
       "types": "./dist/runtime/types/index.d.ts",
       "import": "./dist/runtime/types/index.js"
