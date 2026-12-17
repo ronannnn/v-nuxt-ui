@@ -22,18 +22,27 @@ function createMockInfraClient() {
     request: async (path, method = 'GET', body) => {
       requests.push({ path, method, body })
       if (path === '/tables/query' && method === 'POST') {
+        assert.equal(body?.expand, undefined)
+        const pageNo = body?.page?.number ?? 1
+        if (pageNo === 1) {
+          return {
+            items: [{ id: 10, name: 'orders', label: 'Orders' }],
+            pageInfo: { hasMore: true }
+          }
+        }
         return {
-          items: [{ id: 10, name: 'orders', displayName: 'Orders' }],
+          items: [{ id: 11, name: 'customers', displayName: 'Customers' }],
           pageInfo: { hasMore: false }
         }
       }
       if (path === '/table-columns/query' && method === 'POST') {
         return {
-          items: [{ id: 101, tableId: 10, columnKey: 'amount', displayName: 'Amount', dataType: 'number' }],
+          items: [{ id: 101, tableId: 10, columnKey: 'amount', label: 'Amount', dataType: 'number' }],
           pageInfo: { hasMore: false }
         }
       }
       if (path === '/policies/query' && method === 'POST') {
+        assert.equal(body?.expand, undefined)
         return {
           items: [
             {
@@ -42,17 +51,27 @@ function createMockInfraClient() {
               code: 'ord-read',
               name: 'Order Reader',
               description: 'Read orders',
-              enabled: true,
-              rules: [
-                { id: 1, resourceType: 'table', tableId: 10, resourceId: 10, action: 'view', effect: 'allow', priority: 100, enabled: true },
-                { id: 2, resourceType: 'column', tableId: 10, resourceId: 101, action: 'view', effect: 'allow', priority: 100, enabled: true },
-                { id: 3, resourceType: 'menu', resourceId: 30, action: 'view', effect: 'allow', priority: 100, enabled: true },
-                { id: 4, resourceType: 'api', tableId: 10, resourceId: 20, action: 'invoke', effect: 'allow', priority: 100, enabled: true }
-              ],
-              rowRules: []
+              enabled: true
             }
           ],
           pageInfo: { hasMore: false }
+        }
+      }
+      if (path === '/policies/50' && method === 'GET') {
+        return {
+          id: 50,
+          version: 3,
+          code: 'ord-read',
+          name: 'Order Reader',
+          description: 'Read orders',
+          enabled: true,
+          rules: [
+            { id: 1, resourceType: 'table', tableId: 10, resourceId: 10, action: 'view', effect: 'allow', priority: 100, enabled: true },
+            { id: 2, resourceType: 'column', tableId: 10, resourceId: 101, action: 'view', effect: 'allow', priority: 100, enabled: true },
+            { id: 3, resourceType: 'menu', resourceId: 30, action: 'view', effect: 'allow', priority: 100, enabled: true },
+            { id: 4, resourceType: 'api', tableId: 10, resourceId: 20, action: 'invoke', effect: 'allow', priority: 100, enabled: true }
+          ],
+          rowRules: []
         }
       }
       if (path === '/policy-bindings/query' && method === 'POST') {
@@ -153,7 +172,12 @@ test('createInfraAccessAdapter normalizes infra DTOs, forwards department versio
   assert.deepEqual(ctx.departments.find(d => d.id === 100)?.leaderIds, [1])
   assert.equal(ctx.departments.find(d => d.id === 100)?.owner, 'Alice')
   assert.equal(ctx.users.find(u => u.id === 2)?.status, 'disabled')
+  assert.equal(ctx.catalogue.tables.length, 2)
+  assert.equal(ctx.catalogue.tables[0]?.label, 'Orders')
+  assert.equal(ctx.catalogue.tables[1]?.label, 'Customers')
   assert.equal(ctx.catalogue.tables[0]?.fields[0]?.key, 'amount')
+  assert.equal(ctx.catalogue.tables[0]?.fields[0]?.label, 'Amount')
+  assert.equal(ctx.policies[0]?.rules.length, 4)
   assert.deepEqual(ctx.catalogue.apis[0]?.tableIds, [10])
   assert.equal(ctx.catalogue.menus[0]?.name, 'Orders Page')
   assert.equal(ctx.departmentRoles[0]?.departmentId, 100)

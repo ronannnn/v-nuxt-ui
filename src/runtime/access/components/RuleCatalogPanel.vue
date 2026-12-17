@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { defineShortcuts } from '@nuxt/ui/composables/defineShortcuts'
 import { computed, onActivated, onDeactivated, ref, useTemplateRef } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import type { NavigationMenuItem, SplitterItem } from '@nuxt/ui'
@@ -6,6 +7,7 @@ import USplitter from '@nuxt/ui/components/Splitter.vue'
 import ProScrollArea from '#v/components/common/ScrollArea.vue'
 import ProPageToolbar from '#v/components/layout/PageToolbar.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import AccessResourceNav from './AccessResourceNav.vue'
 import { apiTouchesTable, type AccessContext } from '../engine'
 import {
   type AccessBadgeColor as BadgeColor,
@@ -491,6 +493,16 @@ const filteredDepartments = computed(() => {
           </section>
         </div>
       </ProScrollArea>
+      <div
+        v-else
+        class="flex flex-1 items-center justify-center p-6"
+      >
+        <UEmpty
+          icon="i-lucide-database-zap"
+          :title="text('规则库暂无资源目录', 'Rule catalog is empty')"
+          :description="text('请先在后端初始化阶段调用 RegisterResources / RegisterAPIs / RegisterMenus 登记资源目录，并为当前管理员授予 /tables、/table-columns、/apis 与 /menu-resources 的查询权限。', 'Run RegisterResources / RegisterAPIs / RegisterMenus during backend bootstrap and grant query permissions for /tables, /table-columns, /apis, and /menu-resources.')"
+        />
+      </div>
     </DefineDataDetail>
 
     <div
@@ -552,15 +564,12 @@ const filteredDepartments = computed(() => {
                 :enable-horizontal="false"
               >
                 <div class="px-4 pt-1 pb-5">
-                  <UContentNavigation
+                  <AccessResourceNav
                     v-if="tableContentNav.length"
                     :key="`catalog-nav-${tableSearch ? 'filtered' : 'all'}`"
-                    :collapsible="false"
-                    :navigation="tableContentNav"
-                    highlight
-                    :ui="{ link: 'cursor-pointer' }"
+                    :items="tableContentNav"
                   >
-                    <template #link-trailing="{ link }">
+                    <template #trailing="{ item: link }">
                       <span
                         v-if="link.tableKey"
                         class="font-mono text-[11px] opacity-60"
@@ -568,12 +577,12 @@ const filteredDepartments = computed(() => {
                         {{ link.tableKey }}
                       </span>
                     </template>
-                  </UContentNavigation>
+                  </AccessResourceNav>
                   <div
                     v-else
                     class="py-6 text-center text-xs text-muted"
                   >
-                    {{ text('无匹配资源表', 'No matching tables') }}
+                    {{ tableSearch ? text('无匹配资源表', 'No matching tables') : text('暂无已登记的数据表与接口', 'No tables or APIs registered') }}
                   </div>
                 </div>
               </ProScrollArea>

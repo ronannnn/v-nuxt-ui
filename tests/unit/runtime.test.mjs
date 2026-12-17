@@ -357,8 +357,18 @@ test('zero-dep text diff, diff stats, file helpers, and cached date formatting',
   assert.equal(formatDateTimeCached('not-a-date', 'sv-SE', { year: 'numeric' }), 'not-a-date')
 })
 
-test('runtime files explicitly import or declare every use* composable call', () => {
+test('runtime files explicitly import or declare every use* composable and auto-import helper call', () => {
   const runtimeDir = new URL('../../src/runtime/', import.meta.url)
+  const autoImportHelpers = [
+    'defineShortcuts', 'navigateTo', 'createError', 'showError', 'clearError',
+    'abortNavigation', 'reloadNuxtApp', 'refreshNuxtData', 'clearNuxtData',
+    'ref', 'reactive', 'computed', 'readonly', 'watch', 'watchEffect', 'nextTick',
+    'shallowRef', 'shallowReactive', 'toRef', 'toRefs', 'toValue', 'unref', 'isRef',
+    'markRaw', 'provide', 'inject', 'h', 'resolveComponent', 'defineAsyncComponent', 'defineComponent',
+    'onMounted', 'onUnmounted', 'onBeforeUnmount', 'onBeforeMount', 'onUpdated',
+    'onActivated', 'onDeactivated', 'onClickOutside', 'whenever', 'tryOnScopeDispose',
+    'createReusableTemplate', 'refDebounced', 'extractShortcuts'
+  ]
   const walk = (dirUrl) => {
     const files = []
     for (const entry of readdirSync(dirUrl, { withFileTypes: true })) {
@@ -373,14 +383,33 @@ test('runtime files explicitly import or declare every use* composable call', ()
   }
 
   const missing = []
+  const unimportedTags = []
+  const builtinTags = new Set([
+    'Transition', 'TransitionGroup', 'Teleport', 'KeepAlive', 'Suspense',
+    'ClientOnly', 'NuxtLink', 'Component', 'RouterLink'
+  ])
   for (const fileUrl of walk(runtimeDir)) {
-    let source = readFileSync(fileUrl, 'utf8')
+    const raw = readFileSync(fileUrl, 'utf8')
+    let source = raw
     if (fileUrl.pathname.endsWith('.vue')) {
-      source = [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n')
+      source = [...raw.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n')
+      const template = raw.replace(/<script[^>]*>[\s\S]*?<\/script>/g, '').replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')
+      const selfBasename = fileUrl.pathname.split('/').pop()?.replace(/(\.client)?\.vue$/, '') ?? ''
+      for (const m of template.matchAll(/<([A-Z][A-Za-z0-9]+)/g)) {
+        const tag = m[1]
+        if (tag.startsWith('UContent') || tag.startsWith('UColorMode')) {
+          if (!new RegExp(`\\b${tag}\\b`).test(source)) unimportedTags.push(`${fileUrl.pathname}: ${tag} (optional @nuxt/ui tag)`)
+          continue
+        }
+        if (tag.startsWith('U') || tag.startsWith('Define') || tag.startsWith('Reuse') || tag === selfBasename || builtinTags.has(tag)) continue
+        if (!new RegExp(`\\b${tag}\\b`).test(source)) unimportedTags.push(`${fileUrl.pathname}: ${tag}`)
+      }
     }
     const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     const importBlocks = [...stripped.matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\s+["'][^"']+["']/g)].map(m => m[1]).join('\n')
-    const calls = new Set([...stripped.matchAll(/(?<![.\w$])(use[A-Z][A-Za-z0-9_]*)\s*\(/g)].map(m => m[1]))
+    const useCalls = [...stripped.matchAll(/(?<![.\w$])(use[A-Z][A-Za-z0-9_]*)\s*\(/g)].map(m => m[1])
+    const helperCalls = autoImportHelpers.filter(name => new RegExp(`(?<![.\\w$])${name}\\s*\\(`).test(stripped))
+    const calls = new Set([...useCalls, ...helperCalls])
     for (const name of calls) {
       const importedRe = new RegExp(`\\b${name}\\b`)
       const declaredRe = new RegExp(`(?:function|const|let|var)\\s+${name}\\b`)
@@ -390,4 +419,5 @@ test('runtime files explicitly import or declare every use* composable call', ()
     }
   }
   assert.deepEqual(missing, [])
+  assert.deepEqual(unimportedTags, [])
 })

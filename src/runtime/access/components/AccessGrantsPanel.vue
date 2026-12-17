@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { defineShortcuts } from '@nuxt/ui/composables/defineShortcuts'
 import { computed, nextTick, onActivated, onDeactivated, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate, refDebounced } from '@vueuse/core'
 import type { NavigationMenuItem, SplitterItem } from '@nuxt/ui'

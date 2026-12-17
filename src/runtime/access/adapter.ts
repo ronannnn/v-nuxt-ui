@@ -871,17 +871,38 @@ function toAccessMenuTree(nodes: MenuNode[]): AccessContext['catalogue']['menuTr
   }))
 }
 
+async function collectAllPages<T>(
+  fetchPage: (pageNumber: number) => Promise<{ items?: T[], pageInfo?: { hasMore?: boolean } }>,
+  maxPages = 10
+): Promise<T[]> {
+  const all: T[] = []
+  try {
+    for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
+      const res = await fetchPage(pageNumber)
+      const batch = Array.isArray(res?.items) ? res.items : []
+      all.push(...batch)
+      if (!res?.pageInfo?.hasMore || batch.length === 0) break
+    }
+    return all
+  } catch {
+    return all
+  }
+}
+
 async function queryAllInfraRows(
   client: InfraClientInstance,
   basePath: string,
-  req: QueryRequest = { page: { mode: 'offset', number: 1, size: 500 } }
+  req: QueryRequest = {}
 ): Promise<Record<string, any>[]> {
-  try {
-    const res = await client.request<{ items?: Record<string, any>[] }>(`${basePath.replace(/\/$/, '')}/query`, 'POST', req)
-    return Array.isArray(res?.items) ? res.items : []
-  } catch {
-    return []
-  }
+  const endpoint = `${basePath.replace(/\/$/, '')}/query`
+  const size = req.page?.size ?? 500
+  return collectAllPages(pageNumber =>
+    client.request<{ items?: Record<string, any>[], pageInfo?: { hasMore?: boolean } }>(
+      endpoint,
+      'POST',
+      { ...req, page: { mode: 'offset', number: pageNumber, size } }
+    )
+  )
 }
 
 export function createInfraAccessAdapter(
@@ -905,20 +926,20 @@ export function createInfraAccessAdapter(
   const usersRes = client.resource<Record<string, any>>(paths.users, 'users')
 
   async function loadContext(): Promise<AccessContext> {
-    const [me, policyPerm, bindingPerm, tableRows, columnRows, apiRes, compRes, menuTreeNodes, rawPolicyRows, rawBindingRows, rawRoles, rawDepts, rawUsers] = await Promise.all([
+    const [me, policyPerm, bindingPerm, tableRows, columnRows, apiItems, compItems, menuTreeNodes, rawPolicyRows, rawBindingRows, rawRoles, rawDepts, rawUsers] = await Promise.all([
       client.system().me().catch(() => undefined),
       client.permissions().get('policies').catch((): ResourcePermission => ({ resource: 'policies', controlled: true, rowControlled: false, actions: {}, columns: {} })),
       client.permissions().get('policy-bindings').catch((): ResourcePermission => ({ resource: 'policy-bindings', controlled: true, rowControlled: false, actions: {}, columns: {} })),
-      queryAllInfraRows(client, paths.tables, { page: { mode: 'offset', number: 1, size: 200 }, expand: { columns: {} } }),
-      queryAllInfraRows(client, paths.columns, { page: { mode: 'offset', number: 1, size: 500 } }),
-      client.permissions().queryApis({ page: { mode: 'offset', number: 1, size: 500 } }).catch(() => ({ items: [] })),
-      client.permissions().queryComponents({ page: { mode: 'offset', number: 1, size: 500 } }).catch(() => ({ items: [] })),
+      queryAllInfraRows(client, paths.tables),
+      queryAllInfraRows(client, paths.columns),
+      collectAllPages(pageNumber => client.permissions().queryApis({ page: { mode: 'offset', number: pageNumber, size: 500 } })),
+      collectAllPages(pageNumber => client.permissions().queryComponents({ page: { mode: 'offset', number: pageNumber, size: 500 } })),
       client.permissions().menuCatalogTree().catch(() => [] as MenuNode[]),
-      queryAllInfraRows(client, paths.policies, { page: { mode: 'offset', number: 1, size: 500 }, expand: { rules: {}, rowRules: {} } }),
-      queryAllInfraRows(client, paths.bindings, { page: { mode: 'offset', number: 1, size: 500 } }),
-      queryAllInfraRows(client, paths.roles, { page: { mode: 'offset', number: 1, size: 500 } }),
-      queryAllInfraRows(client, paths.departments, { page: { mode: 'offset', number: 1, size: 500 } }),
-      queryAllInfraRows(client, paths.users, { page: { mode: 'offset', number: 1, size: 500 } })
+      queryAllInfraRows(client, paths.policies),
+      queryAllInfraRows(client, paths.bindings),
+      queryAllInfraRows(client, paths.roles),
+      queryAllInfraRows(client, paths.departments),
+      queryAllInfraRows(client, paths.users)
     ])
 
     // Hydrate detail for policies if list query omitted nested rules/rowRules
@@ -942,18 +963,18 @@ export function createInfraAccessAdapter(
       return {
         id: Number(t.id),
         key: String(t.name ?? t.key ?? ''),
-        label: String(t.displayName ?? t.label ?? t.name ?? `#${t.id}`),
+        label: String(t.label || t.displayName || t.name || `#${t.id}`),
         fields: rawCols.map((c: Record<string, any>) => ({
           id: Number(c.id),
           key: String(c.columnKey ?? c.key ?? ''),
-          label: String(c.displayName ?? c.label ?? c.columnKey ?? c.key ?? `#${c.id}`),
+          label: String(c.label || c.displayName || c.columnKey || c.key || `#${c.id}`),
           type: String(c.dataType ?? c.type ?? 'string')
         }))
       }
     })
     const tableByKey = new Map(tables.map(t => [t.key, t]))
 
-    const apis: AccessContext['catalogue']['apis'] = (apiRes.items ?? []).map((a: any) => {
+    const apis: AccessContext['catalogue']['apis'] = apiItems.map((a: any) => {
       const prefix = String(a.key ?? '').split('.')[0]
       const guessedTable = prefix ? tableByKey.get(prefix) : undefined
       const tableIds = options.mapApiTableIds
@@ -970,7 +991,7 @@ export function createInfraAccessAdapter(
       }
     })
 
-    const components: AccessContext['catalogue']['components'] = (compRes.items ?? []).map((c: any) => ({
+    const components: AccessContext['catalogue']['components'] = compItems.map((c: any) => ({
       id: Number(c.id),
       key: String(c.key ?? ''),
       kind: c.kind ?? 'button',

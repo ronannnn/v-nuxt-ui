@@ -2,11 +2,13 @@
 import { ref } from 'vue'
 import * as z from 'zod'
 import type { FormTemplateProps } from 'v-nuxt-ui/types'
+import { createAccessBffAdapter } from 'v-nuxt-ui/access'
 import { createInfraClient, createDirtyPatch } from 'v-nuxt-ui/infra'
 import type { QueryRequest } from 'v-nuxt-ui/infra'
 
 const request: QueryRequest = { filter: { field: 'title', op: 'contains', value: 'test' }, page: { size: 10 } }
 const source = createInfraClient({ baseURL: '/api' }).resource<{ id: number, version: number, title: string }>('/items', 'items')
+const accessAdapter = createAccessBffAdapter({ client: createInfraClient({ baseURL: '/api/access' }) })
 const patch = createDirtyPatch({ enabled: true }, { enabled: false }, ['enabled'])
 void request
 void patch
@@ -48,6 +50,9 @@ const fields: FormTemplateProps<typeof model.value>['fields'] = [{ name: 'title'
       </VSettingsSection>
       <UEmpty description="消费者可以收到上游属性和插槽。" />
       <VForm :model-value="model" :fields="fields" />
+      <VAccessCatalog :adapter="accessAdapter" />
+      <VAccessPolicies :adapter="accessAdapter" />
+      <VAccessGrants :adapter="accessAdapter" />
     </div>
   </UApp>
 </template>

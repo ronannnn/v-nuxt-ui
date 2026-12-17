@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { defineShortcuts } from '@nuxt/ui/composables/defineShortcuts'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import ProScrollArea from '#v/components/common/ScrollArea.vue'
 import { useLibraryLocale } from '#v/composables/useLibraryLocale'
+import AccessResourceNav from './AccessResourceNav.vue'
 import {
   methodColor,
   useAccessMenuTree,
@@ -1450,15 +1452,12 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
               :enable-horizontal="false"
             >
               <div class="px-4 pt-1 pb-5">
-                <UContentNavigation
+                <AccessResourceNav
                   v-if="tableContentNav.length"
                   :key="`editor-nav-${tableSearch ? 'filtered' : 'all'}`"
-                  :collapsible="false"
-                  :navigation="tableContentNav"
-                  highlight
-                  :ui="{ link: 'cursor-pointer' }"
+                  :items="tableContentNav"
                 >
-                  <template #link-trailing="{ link }">
+                  <template #trailing="{ item: link }">
                     <div class="flex items-center gap-1">
                       <span
                         v-if="link.existingCount"
@@ -1477,7 +1476,7 @@ const rowScopeRows = computed<RowScopeSec[]>(() => {
                       />
                     </div>
                   </template>
-                </UContentNavigation>
+                </AccessResourceNav>
                 <div
                   v-else
                   class="py-6 text-center text-xs text-muted"
