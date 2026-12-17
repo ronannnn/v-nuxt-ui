@@ -35,8 +35,8 @@ description: 维护 v-nuxt-ui 仓库的组件、composable、示例或依赖时�
 - **代码风格**：遵守 `@nuxt/eslint-config` 与 Nuxt UI stylistic 规则（无尾随逗号、1tbs 大括号风格）。
 
 ## 3. UI/UX 与交互一致性规范
-- 设计系统基线以 [DESIGN.md](../../DESIGN.md) 为准，跨页面与跨组件的通用排版、导航层级、卡片微交互与工具栏规范详见 [references/ui-ux-guidelines.md](./references/ui-ux-guidelines.md)。
-- 每次处理用户的 UI/UX 纠偏或审美反馈后，评估其是否合理且具共性；合理共性准则需同步补充到 `references/ui-ux-guidelines.md`（若同时面向业务消费端，则同步精简要点到 `v-nuxt-ui-consumer`）。
+- **视觉与一致性同步**：设计系统基线以 [DESIGN.md](../../DESIGN.md) 为准；全局 `@nuxt/ui` 主题默认值统一维护在 `src/runtime/constants/appConfig.ts`（`showBreadcrumb` 默认为 `false`），跨页面交互与排版准则详见 [references/ui-ux-guidelines.md](./references/ui-ux-guidelines.md)。
+- 每次调整 Playground 外壳、主题基线、权限中心或核心页面范式后，须同步更新 `skills/v-nuxt-ui-consumer/references/app-bootstrap.md`、`page-blueprints.md` 与 `references/ui-ux-guidelines.md`，确保外部消费端按 Skill 即可 1:1 复现效果。
 
 ## 4. 验证门禁
 每次修改完成后依次运行以下验证（详见 [references/verification-checklist.md](./references/verification-checklist.md)）：

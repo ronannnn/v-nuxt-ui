@@ -1,5 +1,7 @@
 # `v-nuxt-ui` 组件与 `v-nuxt-ui/infra` 速查参考
 
+> 应用级搭建模板与页面蓝图请参阅 [app-bootstrap.md](./app-bootstrap.md) 与 [page-blueprints.md](./page-blueprints.md)。模块已在 `src/runtime/constants/appConfig.ts` 与全局样式中默认打包 Playground 同款 `@nuxt/ui` 主题配置及所有目录 `@source` 扫描（`defaultAppSettings.showBreadcrumb` 默认 `false`）。
+
 ## 一、核心导出入口
 
 | 导出入口 | 说明 |
@@ -76,7 +78,7 @@ import type { ActivityFeedItem } from '#v/components/feedback/ActivityFeed.vue'
 - **外壳与状态**：`useApp`、`useTheme`、`useLayoutTabs`、`useSidebarMenus`、`usePermission`、`useLibraryLocale`、`PAGE_TOOLBAR_NAV_UI`
 - **文件、时间与差异工具**：`triggerFileDownload`、`triggerFileDownloadFromUrl`、`getNextCronDates`、`cronToCn`、`computeLineDiff`、`smartDiff`、`parseDateStrict`、`calendarQuarter`
 - **表格与表单 Hooks**：`useResourceTableActions`、`useResourceTableColumns`、`useResourceTableFilters`、`useResourceColumnSettings`、`useFormValues`、`useFormSubmission`、`useConfirmDiff`
-- **`v-nuxt-ui/infra`**：
+- **`v-nuxt-ui/infra` 与 `v-nuxt-ui/access`**：
   - `createInfraClient` / `useInfraSession`：统一认证刷新、并发 401 重放与领域客户端（`client.views()`、`client.audit()`、`client.permissions()`、`client.system()`）。
   - `useResourceQuery(source, initial)`：自动加载 `metadata` + `permissions`，支持偏移分页与游标分页。
   - `useResourceAggregate(source, initial)`：配合 `VAggregateChart` 完成分桶聚合查询。
