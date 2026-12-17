@@ -62,7 +62,7 @@ export function useTheme() {
   const layoutMode = computed<LayoutMode>({ get: () => app.appConfig.value.layoutMode ?? 'sidebar', set: app.updateLayoutMode })
   const semiDarkSidebar = computed<boolean>({ get: () => app.appConfig.value.semiDarkSidebar ?? false, set: app.updateSemiDarkSidebar })
   const contentWidth = computed<ContentWidthMode>({ get: () => app.appConfig.value.contentWidth ?? 'fluid', set: app.updateContentWidth })
-  const showBreadcrumb = computed<boolean>({ get: () => app.appConfig.value.showBreadcrumb ?? true, set: app.updateShowBreadcrumb })
+  const showBreadcrumb = computed<boolean>({ get: () => app.appConfig.value.showBreadcrumb ?? false, set: app.updateShowBreadcrumb })
   const sidebarSide = computed({ get: () => app.appConfig.value.side ?? 'left', set: app.updateSidebarSide })
   const sidebarVariant = computed({ get: () => app.appConfig.value.variant ?? 'sidebar', set: app.updateSidebarVariant })
   const sidebarCollapsible = computed({ get: () => app.appConfig.value.collapsible ?? 'icon', set: app.updateSidebarCollapsible })

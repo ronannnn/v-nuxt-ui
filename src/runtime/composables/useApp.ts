@@ -10,7 +10,7 @@ export const defaultAppSettings: CustomAppConfig = {
   layoutMode: 'sidebar',
   semiDarkSidebar: false,
   contentWidth: 'fluid',
-  showBreadcrumb: true,
+  showBreadcrumb: false,
   headerHeight: 44,
   tabHeight: 40,
   tabStyle: 'chrome',

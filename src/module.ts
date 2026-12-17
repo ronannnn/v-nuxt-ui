@@ -2,6 +2,7 @@ import { defineNuxtModule, createResolver, addComponent, addImports, addPlugin, 
 import { defu } from 'defu'
 import { componentEntries } from './registrations/components'
 import { importEntries } from './registrations/imports'
+import { defaultVNuxtUIAppConfig } from './runtime/constants/appConfig'
 
 export interface ModuleOptions {
   /** Component prefix. @default 'V' */
@@ -65,7 +66,7 @@ export default defineNuxtModule<ModuleOptions>({
     }
     addImports(importEntries.filter(entry => enabled('feature' in entry ? entry.feature : undefined)).map(entry => ({ name: entry.name, from: resolve(`./runtime/${entry.path}`) })))
 
-    nuxt.options.appConfig = defu(nuxt.options.appConfig, { theme: { radius: 0.25, blackAsPrimary: false, font: 'System', icons: 'lucide', preset: 'default' } })
+    nuxt.options.appConfig = defu(nuxt.options.appConfig, defaultVNuxtUIAppConfig as Record<string, any>)
     for (const plugin of ['02.dayjs', '03.theme', '04.head']) addPlugin(resolve(`./runtime/plugins/${plugin}`))
 
     nuxt.options.vite ??= {}
